@@ -6,7 +6,6 @@ import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { VectorScene } from '@workspace/lib/vector';
 import { elementsInFrame, SLIDE_SIZES, slidePxToPt } from '@workspace/lib/vector';
 import { ApiError } from '../../../core/errors';
-import type { LossCounter } from '../../../document/transform/protocol';
 import { THEME_TYPE, themeXml } from '../../../ooxml/drawingml';
 import { A_NS, EMU_PER_POINT, R_NS } from '../../../ooxml/ooxml';
 import type { PackagePart } from '../../../ooxml/opc';
@@ -20,8 +19,8 @@ import {
     SLIDE_MASTER_TYPE,
     SLIDE_TYPE,
 } from '../../../ooxml/presentationml';
-import type { OfficeMedia } from '../../export-image';
-import { OFFICE_IMAGE_CONTENT_TYPES, officeImages } from '../../export-image';
+import type { WriteOptions } from '../../export-image';
+import { OFFICE_IMAGE_CONTENT_TYPES, packageImages } from '../../export-image';
 import { officeChartContentTypes, officeCharts } from '../../office-chart';
 import { NOTES_PAGE, notesParts } from './notes';
 import type { Deck } from './package';
@@ -30,10 +29,7 @@ import { LAYOUT_XML, MASTER_XML, NAMESPACES, slideXml } from './package';
 // A deck → hand-written PresentationML, one slide per frame, each element as the DrawingML shape that draws it. Takes
 // the scene sanitizeSceneHtml returns, and media by name as the main thread's media prep hands it over (an SVG beside
 // its PNG).
-export function writePptx(
-    scene: VectorScene,
-    { title, media, lost }: { title: string; media: OfficeMedia[]; lost: LossCounter['lost'] },
-): Uint8Array {
+export function writePptx(scene: VectorScene, { title, media, lost }: WriteOptions): Uint8Array {
     if (scene.frames.length === 0) throw new ApiError(400, 'The deck is empty');
     // The deck's own physical size: its width, and its slide size's height at the deck's pt per px.
     const { slideSize, slideWidth } = scene.meta;
@@ -43,7 +39,7 @@ export function writePptx(
     const deck: Deck = {
         scale: slidePxToPt(1, slideWidth) * EMU_PER_POINT,
         slideWidth,
-        images: officeImages(media, 'ppt/media'),
+        images: packageImages(media, 'ppt/media'),
         charts: officeCharts('ppt'),
         byId: new Map(scene.elements.map((el) => [el.id, el])),
         lost,

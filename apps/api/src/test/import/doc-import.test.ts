@@ -1,8 +1,11 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
+import { readChartSpec } from '@workspace/lib/charts';
+import { ODT_MIME } from '@workspace/lib/constants/mime';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { ConvertResult, DocumentImportOptions, ImportResult } from '@workspace/lib/types/drive-convert';
 import { SSEventType } from '@workspace/lib/types/sse';
+import sharp from 'sharp';
 import { getPublicOrigin } from '../../lib/config/server-config';
 import { ApiError } from '../../lib/core';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../../lib/core/zip';
@@ -12,7 +15,7 @@ import { documentTransformRunner } from '../../lib/document/transform/runner';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { docxToPmJson } from '../../lib/import/doc/docx/from-docx';
-import { importDocxToEigendocUpdate } from '../../lib/import/doc/transform';
+import { importToEigendocUpdate } from '../../lib/import/doc/transform';
 import { importIntoDocument } from '../../lib/import/import-document';
 import { descendantIds } from '../../lib/mount/helpers';
 import { getUserById } from '../../lib/user';
@@ -26,6 +29,8 @@ import {
     GOLDEN_DOCX_LINK,
     nodesOfType,
 } from '../fixtures/golden-docx';
+import { buildOdt, shapeOf } from '../fixtures/odf';
+import { chartContent, chartEntry, chartFile } from '../fixtures/odf-charts';
 import { buildDeclaredSizeBombZip } from '../fixtures/zip-bomb';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
@@ -38,6 +43,7 @@ import {
     drivePost,
     drivePut,
     driveUpload,
+    exportRequest,
     getTestContext,
     listVersions,
     restoreVersion,
@@ -96,7 +102,7 @@ function convertRequest(pathId: string, targetType = 'eigendoc'): Promise<Respon
 function importRequest(pathId: string, body: ArrayBuffer, mode = 'replace'): Promise<Response> {
     return authedRequest(
         ctx.alice.user.sessionToken,
-        `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/import?mode=${mode}`,
+        `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/import?format=docx&mode=${mode}`,
         { method: 'POST', body },
     );
 }
@@ -272,7 +278,7 @@ describe('Eigendoc docx import/convert', () => {
         const altBytes = new Uint8Array([...TEST_PNG_BYTES, 0]);
         const res = await authedRequest(
             ctx.bob.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${mountId}/file/${docPath.id}/import?mode=replace`,
+            `/drive/${ctx.alice.user.id}/${mountId}/file/${docPath.id}/import?format=docx&mode=replace`,
             { method: 'POST', body: await buildGoldenDocx(altBytes) },
         );
         expect((await assertJson<{ success: boolean }>(res)).success).toBe(true);
@@ -315,11 +321,11 @@ describe('Eigendoc docx import/convert', () => {
         expect(JSON.stringify(await readDocJson(docPath.id))).toContain('"href":"/doc/x?y#z"');
     });
 
-    test('convert rejects non-.docx files', async () => {
+    test('convert rejects a file no doc reads', async () => {
         const uploaded = await upload('not a document', 'notes.txt', 'text/plain');
         const res = await convertRequest(uploaded.id);
         expect(res.status).toBe(400);
-        expect(await res.text()).toBe('Only .docx files can be converted to Docs');
+        expect(await res.text()).toBe('Only .docx and .odt files can be converted to Docs');
     });
 
     test('convert of a garbage .docx returns 400 Not a valid docx file', async () => {
@@ -370,9 +376,9 @@ describe('Eigendoc docx import/convert', () => {
 
         const before = await readDocJson(docPath.id);
         const buffer = Buffer.from(await buildGoldenDocx(TEST_PNG_BYTES));
-        expect(await rejectionOf(importIntoDocument(bobDrive, path, buffer, REPLACE, bob, 'foreground'))).toEqual(
-            new ApiError(403, 'No write permission'),
-        );
+        expect(
+            await rejectionOf(importIntoDocument(bobDrive, path, buffer, 'docx', REPLACE, bob, 'foreground')),
+        ).toEqual(new ApiError(403, 'No write permission'));
         expect(await readDocJson(docPath.id)).toEqual(before);
     });
 
@@ -392,7 +398,16 @@ describe('Eigendoc docx import/convert', () => {
         try {
             expect(
                 await rejectionOf(
-                    importIntoDocument(home.drive, path, buffer, REPLACE, home.user, 'foreground', controller.signal),
+                    importIntoDocument(
+                        home.drive,
+                        path,
+                        buffer,
+                        'docx',
+                        REPLACE,
+                        home.user,
+                        'foreground',
+                        controller.signal,
+                    ),
                 ),
             ).toMatchObject({ name: 'AbortError' });
         } finally {
@@ -431,9 +446,9 @@ describe('Eigendoc docx import/convert', () => {
         const before = await readDocJson(docPath.id);
         const buffer = Buffer.from(await buildGoldenDocx(TEST_PNG_BYTES));
         try {
-            expect(await rejectionOf(importIntoDocument(bobDrive, path, buffer, REPLACE, bob, 'foreground'))).toEqual(
-                new ApiError(403, 'No write permission'),
-            );
+            expect(
+                await rejectionOf(importIntoDocument(bobDrive, path, buffer, 'docx', REPLACE, bob, 'foreground')),
+            ).toEqual(new ApiError(403, 'No write permission'));
         } finally {
             saveSpy.mockRestore();
         }
@@ -490,7 +505,7 @@ describe('docx import and convert priority', () => {
         const run = spyOn(documentTransformRunner, 'run');
         try {
             for (const [i, [who, token, expected]] of readers().entries()) {
-                const url = `/drive/${ctx.alice.user.id}/${mountId}/file/${docs[i].id}/import?mode=replace`;
+                const url = `/drive/${ctx.alice.user.id}/${mountId}/file/${docs[i].id}/import?format=docx&mode=replace`;
                 const seen = await importPriorities(run, () => authedRequest(token, url, { method: 'POST', body }));
                 expect([who, seen]).toEqual([who, [200, [expected]]]);
             }
@@ -610,7 +625,7 @@ describe('docx import quota', () => {
             try {
                 const res = await authedRequest(
                     ctx.bob.user.sessionToken,
-                    `/drive/${ctx.alice.user.id}/${mountId}/file/${docPath.id}/import?mode=replace`,
+                    `/drive/${ctx.alice.user.id}/${mountId}/file/${docPath.id}/import?format=docx&mode=replace`,
                     { method: 'POST', body: docx },
                 );
                 expect([res.status, await res.text()]).toEqual([507, 'Not enough storage left']);
@@ -635,6 +650,88 @@ describe('docx import quota', () => {
     });
 });
 
+describe('an odt takes the path a docx takes', () => {
+    const importOdt = (pathId: string, body: ArrayBuffer) =>
+        authedRequest(
+            ctx.alice.user.sessionToken,
+            `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/import?format=odt&mode=replace`,
+            { method: 'POST', body },
+        );
+    const png = { name: 'Pictures/a.png', data: Buffer.from(TEST_PNG_BYTES) };
+    const picture =
+        '<text:p><draw:frame svg:width="2cm" svg:height="2cm"><draw:image xlink:href="Pictures/a.png"/></draw:frame></text:p>';
+
+    test('downloaded as an odt and converted back, a doc is what it was', async () => {
+        const uploaded = await upload(await buildGoldenDocx(TEST_PNG_BYTES), 'golden.docx');
+        const { path: source } = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
+        const download = await exportRequest(ctx.alice.user, mountId, source.id, 'odt');
+        expect(download.headers.get('content-type')).toBe(ODT_MIME);
+        const odt = await upload(await download.arrayBuffer(), 'golden-again.odt', ODT_MIME);
+        const { path: converted, summary } = await assertJson<ConvertResult>(await convertRequest(odt.id));
+        expect([converted.name, summary]).toEqual(['golden-again.eigendoc', null]);
+        expect(shapeOf(await readDocJson(converted.id))).toBe(shapeOf(await readDocJson(source.id)));
+        // An export re-encodes its pictures.
+        const sizeOf = async (bytes: Uint8Array) => {
+            const { width, height } = await sharp(bytes).metadata();
+            return [width, height];
+        };
+        const picture = await readDocMedia(converted.id, await docImageName(converted.id));
+        expect(await sizeOf(picture)).toEqual(await sizeOf(TEST_PNG_BYTES));
+    });
+
+    test('its chart is the same one after Convert, Download as and Import', async () => {
+        const body = `<text:p><draw:frame svg:width="9cm" svg:height="6cm"><draw:object xlink:href="./Object 1"/></draw:frame></text:p>`;
+        const file = toTransferableBuffer(
+            buildOdt({ body, manifest: chartEntry(), files: [chartFile(chartContent({ title: 'Sales' }))] }),
+        );
+        const uploaded = await upload(file, 'chart.odt', ODT_MIME);
+        const { path: source, summary } = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
+        const download = await exportRequest(ctx.alice.user, mountId, source.id, 'odt');
+        const target = await createDoc('chart-target');
+        const result = await assertJson<ImportResult>(await importOdt(target.id, await download.arrayBuffer()));
+        expect([summary, result]).toEqual([null, { success: true, summary: null }]);
+        const chartsOf = async (id: string) => nodesOfType(await readDocJson(id), 'chart').map(({ attrs }) => attrs);
+        const charts = await chartsOf(source.id);
+        expect(charts.map((attrs) => readChartSpec(attrs ?? {}).spec?.title.text)).toEqual(['Sales']);
+        expect(await chartsOf(target.id)).toEqual(charts);
+    });
+
+    test('an import replaces the document, and says what did not come over', async () => {
+        const docPath = await createDoc('odt-import-target');
+        const body = `<text:p>From the odt</text:p>${picture}${picture.replace('a.png', 'gone.png')}`;
+        const file = toTransferableBuffer(buildOdt({ body, files: [png] }));
+        const result = await assertJson<ImportResult>(await importOdt(docPath.id, file));
+        expect(result).toEqual({ success: true, summary: '1 picture was not imported.' });
+        const json = await readDocJson(docPath.id);
+        expect(nodeTypes(json)).toEqual(['paragraph', 'paragraph', 'paragraph']);
+        expect(await readDocMedia(docPath.id, await docImageName(docPath.id))).toEqual(Buffer.from(TEST_PNG_BYTES));
+    });
+
+    test.each([
+        [
+            'a spreadsheet by the name of one',
+            { mimetype: 'application/vnd.oasis.opendocument.spreadsheet' },
+            'This file is an OpenDocument spreadsheet, not an OpenDocument text document',
+        ],
+        [
+            'an encrypted one',
+            {
+                manifest:
+                    '<manifest:file-entry manifest:full-path="content.xml"><manifest:encryption-data/></manifest:file-entry>',
+            },
+            'This document is password-protected. Remove the password in LibreOffice and import it again.',
+        ],
+    ])('%s is refused by what it is, and no document is made', async (_name, parts, message) => {
+        const name = `refused-${crypto.randomUUID()}`;
+        const uploaded = await upload(toTransferableBuffer(buildOdt(parts)), `${name}.odt`, ODT_MIME);
+        const res = await convertRequest(uploaded.id);
+        expect([res.status, await res.text()]).toEqual([400, message]);
+        const { mount } = await (await getHome(ctx.alice.user.id)).drive.resolveFile(mountId, uploaded.id);
+        const names = (await mount.listFolder(rootId)).map((child) => child.name);
+        expect(names.filter((other) => other.startsWith(name))).toEqual([`${name}.odt`]);
+    });
+});
+
 // What a user reads when a file is no docx Eigen reads: no message names an archive, markup or a part.
 describe('docx import errors', () => {
     // An OLE compound file: its signature, then a directory entry naming a stream in UTF-16.
@@ -648,7 +745,11 @@ describe('docx import errors', () => {
     async function importError(data: ArrayBuffer): Promise<[number, string]> {
         let error: unknown;
         try {
-            importDocxToEigendocUpdate(data, { publicOrigin: undefined, maxMediaBytes: MAX_DECOMPRESSED_BYTES });
+            importToEigendocUpdate(data, {
+                sourceFormat: 'docx',
+                publicOrigin: undefined,
+                maxMediaBytes: MAX_DECOMPRESSED_BYTES,
+            });
         } catch (e) {
             error = e;
         }

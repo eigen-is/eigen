@@ -3,15 +3,14 @@
 // shares.
 
 import type { NewVectorElement } from '@workspace/lib/vector';
-import type { Budget } from '../../../core/budget';
 import { ApiError } from '../../../core/errors';
 import type { XmlElement } from '../../../core/xml';
-import type { CountedWarningCode } from '../../../document/transform/protocol';
+import { optional } from '../../../core/xml-package';
 import { DIAGRAM_DATA_TYPE, DIAGRAM_DRAWING_TYPE, diagramDrawingId, THEME_TYPE } from '../../../ooxml/drawingml';
 import { A_NS, ASVG_NS, alternativeFor, P_NS, R_NS } from '../../../ooxml/ooxml';
 import { chartPart } from '../../../ooxml/ooxml-chart';
 import type { OoxmlPackage, Part } from '../../../ooxml/opc';
-import { openPackage, optional, relOfType, relTarget } from '../../../ooxml/opc';
+import { openPackage, relOfType, relTarget } from '../../../ooxml/opc';
 import {
     NOTES_SLIDE_TYPE,
     PML,
@@ -20,12 +19,12 @@ import {
     SLIDE_MASTER_TYPE,
     SLIDE_TYPE,
 } from '../../../ooxml/presentationml';
-import type { MediaPart } from '../../image-types';
-import { pictureMediaPart } from '../../image-types';
+import type { MediaPart } from '../../media';
 import { IMPORT_MESSAGES, SAVE_AS_PPTX } from '../../messages';
+import { pictureMediaPart } from '../../office-media';
+import type { DeckWalkBase } from '../deck';
+import { MAX_SLIDES } from '../deck';
 import { cachedBy, charge, childOf, childrenOf, firstChildOf, prefixedAttrOf } from './lookup';
-
-const MAX_SLIDES = 500;
 
 // What PowerPoint saves a macro-enabled deck, a template and a slideshow as: each a presentation too, refused by name.
 const NOT_A_PRESENTATION = new Set([
@@ -69,27 +68,13 @@ export type PptxPackage = {
 
 type Diagram = { data: XmlElement | undefined; drawing: Part | undefined };
 
-export type Frame = { width: number; height: number };
-
-// What a walk over one deck shares: its budget, its pictures, its losses.
-export type DeckWalk = {
+// What a walk over one deck shares.
+export type DeckWalk = DeckWalkBase & {
     pkg: PptxPackage;
-    // The frame's px per EMU, where the slide's origin lands in the frame, and the slide's extent there.
-    scale: number;
-    // The deck's width in pt, whose half points a text size snaps to.
-    slideWidth: number;
-    offset: { x: number; y: number };
-    slide: Frame;
-    // The elements written and the update's weight, charged as each frame and element is written.
-    elements: Budget;
-    weight: Budget;
     // A layout's or master's elements, by part and color map: read once, copied onto every slide that shows them.
     decorations: Map<string, NewVectorElement[]>;
     // A picture part's media name, its bytes read the first time a slide shows it; none when they don't read.
     mediaName(part: MediaPart): string | undefined;
-    // Counts what the import leaves out or draws simpler, once for the shape of the file it is in (or the background),
-    // however many slides show that shape.
-    lost(code: CountedWarningCode, source: XmlElement): void;
 };
 
 // The package is read only through relationships and [Content_Types].xml, so an entry named outside them is never read.
@@ -158,13 +143,10 @@ function isSvgExtension(extension: XmlElement): boolean {
 
 // The picture an a:blip shows: its svgBlip extension's, else its own.
 export function blipMedia(pkg: PptxPackage, from: Part, blip: XmlElement | undefined): MediaPart | undefined {
-    const extensions = blip && childOf(blip, A_NS, 'extLst');
-    const extension = extensions && firstChildOf(extensions, isSvgExtension);
-    const svg = extension && childOf(extension, ASVG_NS, 'svgBlip');
-    return (
-        pkg.media(from, svg && prefixedAttrOf(svg, R_NS, 'embed')) ??
-        pkg.media(from, blip && prefixedAttrOf(blip, R_NS, 'embed'))
-    );
+    const extensions = childOf(blip, A_NS, 'extLst');
+    const extension = firstChildOf(extensions, isSvgExtension);
+    const svg = childOf(extension, ASVG_NS, 'svgBlip');
+    return pkg.media(from, prefixedAttrOf(svg, R_NS, 'embed')) ?? pkg.media(from, prefixedAttrOf(blip, R_NS, 'embed'));
 }
 
 // Requires names prefixes, not namespaces: PowerPoint's spellings of the namespaces this reader reads. Not a14, whose

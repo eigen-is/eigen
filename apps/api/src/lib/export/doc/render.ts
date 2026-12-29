@@ -1,6 +1,6 @@
 // A doc's body or band as HTML, the DOM the editor holds, for the HTML and PDF exports and the doc preview alike. Each
 // node the static renderer draws otherwise is mapped here, such as a code block, a table, a figure, a text box, a note,
-// a table of contents or a small-caps run on paper. The docx writer shares its link rule.
+// a table of contents or a small-caps run on paper.
 
 import type { JSONContent } from '@tiptap/core';
 import { createColGroup } from '@tiptap/extension-table';
@@ -412,20 +412,4 @@ function renderTextSynthesizingSmallCaps(doc: Node, normalFont: string): ({ node
 
 function smaller(capitals: string): string {
     return capitals && `<span style="font-size: ${SYNTHESIZED_SMALL_CAPS_SIZE}">${escapeHtml(capitals)}</span>`;
-}
-
-// Outside Eigen a root-relative href means nothing, and a protocol-relative one would open as file:.
-export function absoluteHref(href: string, publicOrigin: string | undefined): string {
-    if (href.startsWith('//')) return `https:${href}`;
-    return publicOrigin && href.startsWith('/') ? `${publicOrigin}${href}` : href;
-}
-
-export function withAbsoluteLinks(node: JSONContent, publicOrigin: string | undefined): JSONContent {
-    const content = node.content?.map((child) => withAbsoluteLinks(child, publicOrigin));
-    const marks = node.marks?.map((mark) => {
-        const href = mark.attrs?.['href'];
-        if (mark.type !== 'link' || typeof href !== 'string') return mark;
-        return { ...mark, attrs: { ...mark.attrs, href: absoluteHref(href.trim(), publicOrigin) } };
-    });
-    return { ...node, ...(content && { content }), ...(marks && { marks }) };
 }

@@ -3,14 +3,8 @@
 
 import { EIGEN_FONTS } from '@workspace/lib/constants/fonts';
 import type { BorderSide, CellBorderSides, RuleLook } from '@workspace/lib/sheets';
-import {
-    BORDER_STYLES,
-    cellFontName,
-    cellFontSize,
-    lookBorderSides,
-    SHEET_DEFAULT_FONT,
-    SHEET_DEFAULT_FONT_SIZE,
-} from '@workspace/lib/sheets';
+import { BORDER_STYLES, cellFontName, cellFontSize, lookBorderSides, SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
+import { MAX_NUMBER_FORMAT_LENGTH } from '@workspace/lib/sheets/limits';
 import type { CellAttrs, RunStyle } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
 import { cssColorToHex } from '../../../document/colors';
@@ -20,7 +14,6 @@ import {
     BUILTIN_NUMBER_FORMATS,
     FONT_FAMILY_NUMBER,
     MAX_CELL_FORMATS,
-    MAX_NUMBER_FORMAT_LENGTH,
     NUMBER_FORMAT_LITERAL,
 } from '../../../ooxml/spreadsheetml';
 import { HORIZONTAL_ALIGN, isNumericRotation, VERTICAL_ALIGN } from '../cell-style';
@@ -64,12 +57,12 @@ function fontXml(style: Readonly<RunStyle>, face: 'name' | 'rFont'): string {
 
 // The workbook's default font, the one a column width counts the digit of. No color, so automatic: the import gives a
 // cell of any other format its font whole, and a color would read as one the cell picked.
-const DEFAULT_FONT = `<font><sz val="${SHEET_DEFAULT_FONT_SIZE}"/><name val="${escapeXml(SHEET_DEFAULT_FONT.name)}"/><family val="${FONT_FAMILY_NUMBER[SHEET_DEFAULT_FONT.category]}"/></font>`;
+const DEFAULT_FONT = `<font>${fontXml({}, 'name')}</font>`;
 const DEFAULT_FILLS = [
     '<fill><patternFill patternType="none"/></fill>',
     '<fill><patternFill patternType="gray125"/></fill>',
 ];
-const NO_BORDER = '<border><left/><right/><top/><bottom/><diagonal/></border>';
+const NO_BORDER = borderXml({});
 
 // Ids 14 to 22 show dates and times in the reader's locale, so only the others are written by id.
 const BUILTIN_FORMAT_IDS = new Map(
@@ -114,17 +107,7 @@ export function styleRegistry(lost: Lost): StyleRegistry {
         return BUILTIN_FORMAT_IDS.get(code) ?? FIRST_CUSTOM_FORMAT + intern(formats, code);
     };
     const partsOf = (look: Readonly<CellAttrs>): Parts => {
-        const fc = argbOf(look.fc);
-        const hasFont =
-            look.bl === 1 ||
-            look.it === 1 ||
-            look.un === 1 ||
-            look.cl === 1 ||
-            look.fs !== undefined ||
-            fc !== undefined ||
-            cellFontName(look.ff) !== undefined;
         const bg = argbOf(look.bg);
-        const sides = lookBorderSides(look);
         const horizontal = look.ht === undefined ? undefined : HORIZONTAL_ALIGN[look.ht];
         const vertical = look.vt === undefined ? undefined : VERTICAL_ALIGN[look.vt];
         // Whole degrees only, as Excel repairs a file with a fraction. 255 stacks the characters; 91 to 180 turn down by
@@ -139,14 +122,14 @@ export function styleRegistry(lost: Lost): StyleRegistry {
         ].join('');
         return {
             numFmt: numFmtOf(look.fa),
-            font: hasFont ? intern(fonts, `<font>${fontXml(look, 'name')}</font>`) : 0,
+            font: intern(fonts, `<font>${fontXml(look, 'name')}</font>`),
             fill: bg
                 ? intern(
                       fills,
                       `<fill><patternFill patternType="solid"><fgColor rgb="${bg}"/><bgColor indexed="64"/></patternFill></fill>`,
                   )
                 : 0,
-            border: sides ? intern(borders, borderXml(sides)) : 0,
+            border: intern(borders, borderXml(lookBorderSides(look) ?? {})),
             alignment: alignment && `<alignment${alignment}/>`,
         };
     };

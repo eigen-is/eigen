@@ -8,7 +8,7 @@ import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlElements } from '../../../core/xml';
 import { A_NS, W_NS } from '../../../ooxml/ooxml';
 import { FONT_FAMILY } from '../../../ooxml/wordml';
-import { descendants, w, wChild } from './package';
+import { descendants, w, wChild } from './lookup';
 
 const MONOSPACE_FONT = bundledFontOfCategory('monospace');
 
@@ -21,9 +21,9 @@ export type Languages = { bidi?: string; eastAsia?: string };
 // which the document's default language answers when the run names none; *EastAsia the a:ea face the same way.
 export function readTheme(root: XmlElement | undefined, defaults: Languages): Theme {
     const [scheme] = root ? descendants(root, A_NS, 'fontScheme') : [];
-    const typeface = (font: XmlElement | undefined) => (font && xmlAttr(font, '', 'typeface')) || undefined;
+    const typeface = (font: XmlElement | undefined) => xmlAttr(font, '', 'typeface') || undefined;
     const faces = (local: string) => {
-        const collection = scheme && xmlChild(scheme, A_NS, local);
+        const collection = xmlChild(scheme, A_NS, local);
         if (!collection) return undefined;
         const byScript = new Map(
             xmlElements(collection)

@@ -6,22 +6,23 @@ import type { Border } from '@workspace/lib/docs/eigendoc';
 import { BORDER_STYLES, fitBorderPx } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlElements } from '../../../core/xml';
+import { codeBlockLanguage } from '../../../document/code-block';
 import { lowlight } from '../../../document/lowlight';
 import { isOn, W_NS } from '../../../ooxml/ooxml';
 import {
     BORDER_EIGHTHS_PER_PX,
     BORDER_SIDES,
-    codeBlockLanguage,
     headingLevel,
     LINK_THEME_COLORS,
     PAGE_SECTION_TYPES,
     STYLE_NAMES,
     WORD_BORDER_STYLES,
 } from '../../../ooxml/wordml';
+import { CODE_CHARACTER_STYLES, CODE_PARAGRAPH_STYLES } from '../code-styles';
 import { hexColor, markColor } from '../colors';
 import type { Fonts, Script, Theme } from './fonts';
 import { FONT_SLOTS } from './fonts';
-import { halfPointsOf, onOff, roundedInt, twipsOf, w, wChild } from './package';
+import { halfPointsOf, onOff, roundedInt, twipsOf, w, wChild } from './lookup';
 
 // '' is an explicit none (auto color, no highlight), undefined inherits.
 export type DocxRunProps = {
@@ -366,19 +367,18 @@ export function mergePara(...layers: ParaProps[]): ParaProps {
     return merged;
 }
 
-// The styles other writers set code in (Word's HTML ones, pandoc's Source Code and Verbatim Char), plus Eigen's own;
-// `Plain Text` is letters and survey routing, no code.
-export const CODE_PARAGRAPH_STYLES = [STYLE_NAMES.CodeBlock, 'HTML Preformatted', 'Source Code', 'Code', 'Macro Text'];
-export const CODE_CHARACTER_STYLES = [
-    STYLE_NAMES.Code,
-    'Verbatim Char',
-    'HTML Code',
-    'Source Text',
-    'Terminal',
-    'Code Char',
-    'HTML Typewriter',
-    'HTML Keyboard',
-];
+// The styles other writers set code in, plus Eigen's own.
+export const DOCX_CODE_PARAGRAPH_STYLES = [STYLE_NAMES.CodeBlock, ...CODE_PARAGRAPH_STYLES];
+export const DOCX_CODE_CHARACTER_STYLES = [STYLE_NAMES.Code, ...CODE_CHARACTER_STYLES];
+
+// A table style's looks: its cells' fill and borders, and its first row's run props, fill and borders.
+type TableLook = {
+    fill?: string;
+    borders: TableBorders;
+    firstRowRun: DocxRunProps;
+    firstRowFill?: string;
+    firstRowBorders: TableBorders;
+};
 
 type Style = {
     id: string;
@@ -390,13 +390,7 @@ type Style = {
     basedOn?: string;
     pPr: ParaProps;
     rPr: DocxRunProps;
-    firstRowRun?: DocxRunProps;
-    // A table style's cell fill and borders, whole and in its first row.
-    fill?: string;
-    firstRowFill?: string;
-    borders: TableBorders;
-    firstRowBorders: TableBorders;
-};
+} & TableLook;
 
 // What a paragraph style means in eigendoc. Its look is the node's, so the props it absorbs are no marks.
 export type Role =
@@ -420,7 +414,7 @@ const ROLE_BY_NAME = new Map<string, Role>([
     [STYLE_NAMES.Subtitle.toLowerCase(), { kind: 'subtitle' }],
     [STYLE_NAMES.Quote.toLowerCase(), { kind: 'quote' }],
     ['intense quote', { kind: 'quote' }],
-    ...lowercase(CODE_PARAGRAPH_STYLES).map((name): [string, Role] => [name, { kind: 'code', language: null }]),
+    ...lowercase(DOCX_CODE_PARAGRAPH_STYLES).map((name): [string, Role] => [name, { kind: 'code', language: null }]),
     [STYLE_NAMES.Caption.toLowerCase(), { kind: 'caption' }],
     [STYLE_NAMES.TaskDone.toLowerCase(), { kind: 'taskDone' }],
     [STYLE_NAMES.HorizontalRule.toLowerCase(), { kind: 'hr' }],
@@ -428,7 +422,7 @@ const ROLE_BY_NAME = new Map<string, Role>([
     [STYLE_NAMES.PageBreak.toLowerCase(), { kind: 'structural' }],
 ]);
 
-const CODE_CHARACTER_NAMES = new Set(lowercase(CODE_CHARACTER_STYLES));
+const CODE_CHARACTER_NAMES = new Set(lowercase(DOCX_CODE_CHARACTER_STYLES));
 
 function roleOf({ name, language }: Style): Role | undefined {
     const level = headingLevel(name);
@@ -453,15 +447,6 @@ export const ABSORBED: Record<Role['kind'], (keyof DocxRunProps)[] | 'all'> = {
 
 // How far a basedOn or numStyleLink chain is followed: deeper than any a person builds, and each walk stays short.
 export const MAX_CHAIN = 32;
-
-// A table style's looks: its cells' fill and borders, and its first row's run props, fill and borders.
-type TableLook = {
-    fill?: string;
-    borders: TableBorders;
-    firstRowRun: DocxRunProps;
-    firstRowFill?: string;
-    firstRowBorders: TableBorders;
-};
 
 // What a style answers once its basedOn chain is merged.
 type Resolved = { run: DocxRunProps; para: ParaProps; role: Role | undefined; code: boolean; table: TableLook };
@@ -495,7 +480,7 @@ export class Styles {
                 basedOn: w(wChild(element, 'basedOn'), 'val'),
                 pPr: readParaProps(wChild(element, 'pPr')),
                 rPr: readRunProps(wChild(element, 'rPr'), theme),
-                firstRowRun: firstRow && readRunProps(wChild(firstRow, 'rPr'), theme),
+                firstRowRun: readRunProps(wChild(firstRow, 'rPr'), theme),
                 fill:
                     shadingOf(wChild(wChild(element, 'tcPr'), 'shd')) ??
                     shadingOf(wChild(wChild(element, 'tblPr'), 'shd')),
@@ -541,7 +526,7 @@ export class Styles {
                 fill: chain.find((style) => style.fill !== undefined)?.fill,
                 // Each side from the nearest style that sets it.
                 borders: Object.assign({}, ...rootFirst.map((style) => style.borders)),
-                firstRowRun: mergeRun(...rootFirst.flatMap((style) => style.firstRowRun ?? [])),
+                firstRowRun: mergeRun(...rootFirst.map((style) => style.firstRowRun)),
                 firstRowFill: chain.find((style) => style.firstRowFill !== undefined)?.firstRowFill,
                 firstRowBorders: Object.assign({}, ...rootFirst.map((style) => style.firstRowBorders)),
             },

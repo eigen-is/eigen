@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2958 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2976 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -793,7 +793,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (572)
+## Types (575)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -955,6 +955,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DirectAccessItem` | `@workspace/lib/types` | packages/lib/src/types/drive-access.ts |
 | `DocsTextWidth` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `DocumentImportOptions` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
+| `DocumentUploadOptions` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `DraftAttachmentUpload` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `DraftInput` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `DraftUpdateOptions` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
@@ -1021,6 +1022,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ImageDimensions` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `ImipMethod` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `ImportCountsResult` | `@workspace/lib/types` | packages/lib/src/types/transfer.ts |
+| `ImportFormat` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `ImportMailResult` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `ImportMode` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `ImportResult` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
@@ -1273,6 +1275,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SlideSize` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `SnapLine` | `@workspace/lib/vector` | packages/lib/src/vector/snap.ts |
 | `SnapTargets` | `@workspace/lib/vector` | packages/lib/src/vector/snap.ts |
+| `Stroke` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
 | `StrokeStyle` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
 | `StyleDefaults` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/kind.ts |
 | `TextAlign` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
@@ -1370,7 +1373,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1624)
+## Utilities & constants (1639)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1391,6 +1394,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `staysFixed` | `@workspace/formula` | packages/formula/src/eval/facts.ts |
 | `VALUE` | `@workspace/formula` | packages/formula/src/values/errors.ts |
 | `formatKind` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
+| `formatLanguage` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
+| `formatLanguageNumbers` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `isError` | `@workspace/formula/format` | packages/formula/src/values/value.ts |
 | `numberColor` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
 | `numberDisplay` | `@workspace/formula/format` | packages/formula/src/format/number-display.ts |
@@ -1412,6 +1417,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `GRID_COLUMNS` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `GRID_ROWS` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `hostClasses` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
+| `inQuotes` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
 | `intersect` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `isLegacy` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `isLine` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
@@ -1425,15 +1431,18 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAX_STORED_LENGTH` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `MOST_TEXT` | `@workspace/formula/text` | packages/formula/src/store/workbook.ts |
 | `NodeKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
+| `openFormulaText` | `@workspace/formula/text` | packages/formula/src/text/openformula.ts |
 | `parseA1` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseA1Range` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseDateTime` | `@workspace/formula/text` | packages/formula/src/values/parse-number.ts |
 | `parseNumber` | `@workspace/formula/text` | packages/formula/src/values/parse-number.ts |
+| `parseOpenRange` | `@workspace/formula/text` | packages/formula/src/text/openformula.ts |
 | `parseRangeText` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseStored` | `@workspace/formula/text` | packages/formula/src/text/parser.ts |
 | `parseXlsx` | `@workspace/formula/text` | packages/formula/src/text/xlsx.ts |
 | `pinReferences` | `@workspace/formula/text` | packages/formula/src/edit/pin.ts |
 | `printA1` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
+| `printOpenFormula` | `@workspace/formula/text` | packages/formula/src/text/openformula.ts |
 | `printStored` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
 | `printXlsx` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
 | `quoteSheetName` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
@@ -1443,6 +1452,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `RefKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `repointSheet` | `@workspace/formula/text` | packages/formula/src/edit/sheets.ts |
 | `resolveTables` | `@workspace/formula/text` | packages/formula/src/text/tables.ts |
+| `serialAt` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
 | `serialDate` | `@workspace/formula/text` | packages/formula/src/values/dates.ts |
 | `sheetEdit` | `@workspace/formula/text` | packages/formula/src/edit/transform.ts |
 | `sheetFinder` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
@@ -1897,6 +1907,9 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MOUSE_DRAG` | `@workspace/lib/constants` | packages/lib/src/constants/drag.ts |
 | `NEW_EVENT_MINUTES` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
 | `nextFontSize` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
+| `ODP_MIME` | `@workspace/lib/constants` | packages/lib/src/constants/mime.ts |
+| `ODS_MIME` | `@workspace/lib/constants` | packages/lib/src/constants/mime.ts |
+| `ODT_MIME` | `@workspace/lib/constants` | packages/lib/src/constants/mime.ts |
 | `ORG_NAME_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/settings.ts |
 | `parseRgb` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `PASTE_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
@@ -2258,8 +2271,10 @@ rather than inlining `queryClient.invalidateQueries`.
 | `freezesRows` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isMediaName` | `@workspace/lib/sheets` | packages/lib/src/sheets/ops-validate.ts |
 | `isMerge` | `@workspace/lib/sheets` | packages/lib/src/sheets/defaults.ts |
+| `isRuleNumber` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `isSheetName` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `isValueCondition` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
+| `legalSheetNames` | `@workspace/lib/sheets` | packages/lib/src/sheets/sheet-name.ts |
 | `listOptions` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `lookBorderSides` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `MAX_CONDITIONAL_FORMATS` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
@@ -2334,6 +2349,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `contactFullName` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
 | `contactPicture` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
 | `CONVERT_SOURCES` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
+| `convertSourceFormat` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `DEFAULT_MOUNT_ID` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `describeFileEvent` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
 | `DOCS_TEXT_WIDTHS` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -2435,6 +2451,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `VCARD_ACCEPT` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `VCARD_MIMES` | `@workspace/lib/types` | packages/lib/src/types/file-kinds.ts |
 | `withEigenExtension` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
+| `wrongFormatMessage` | `@workspace/lib/types` | packages/lib/src/types/drive-convert.ts |
 | `BACKUP_JOB_STATES` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `BACKUP_KINDS` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
 | `BACKUP_LEVELS` | `@workspace/lib/types/backup` | packages/lib/src/types/backup.ts |
@@ -2853,6 +2870,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `writeLatex` | `@workspace/math` | packages/math/src/latex.ts |
 | `writeMathml` | `@workspace/math` | packages/math/src/mathml.ts |
 | `writeOmml` | `@workspace/math` | packages/math/src/omml.ts |
+| `writeStarMath` | `@workspace/math` | packages/math/src/starmath.ts |
 | `writeText` | `@workspace/math` | packages/math/src/text.ts |
 | `attachmentKeyAt` | `@workspace/ui/components/attachment` | packages/ui/src/components/attachment/simple-attachment-chip.tsx |
 | `buttonVariants` | `@workspace/ui/components/button` | packages/ui/src/components/button.tsx |

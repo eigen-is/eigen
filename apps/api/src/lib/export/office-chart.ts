@@ -5,13 +5,15 @@
 
 import { XLSX_MIME } from '@workspace/lib/constants/mime';
 import type { ChartSpec } from '@workspace/lib/types/chart';
+import type { ChartLayer } from '../charts/written-chart';
+import { chartLookSimplified } from '../charts/written-chart';
 import type { ZipWriteEntry } from '../core/zip';
 import type { Lost } from '../document/transform/protocol';
 import { CHART_CONTENT_TYPE } from '../ooxml/ooxml-chart';
 import type { ChartWriteOptions } from '../ooxml/ooxml-chart-writer';
-import { chartAxesSimplified, chartLookSimplified, embeddedChartBook, writeChart } from '../ooxml/ooxml-chart-writer';
+import { chartAxesSimplified, embeddedChartBook, writeChart } from '../ooxml/ooxml-chart-writer';
 import type { PackagePart, PartRelationships } from '../ooxml/opc';
-import { partRelationships, relationshipsXml, relsPathOf } from '../ooxml/opc';
+import { partRelationships, relatedParts } from '../ooxml/opc';
 import { writeXlsx } from './sheets/xlsx/to-xlsx';
 
 // The charts of one docx or pptx, or of one sheet of an xlsx. Each part is named `name` and its number. `parts` are the
@@ -33,13 +35,12 @@ export function officeChartContentTypes({ workbooks }: OfficeCharts): Record<str
     return workbooks.length > 0 ? { xlsx: XLSX_MIME } : {};
 }
 
-// The part that shows the chart: `target` is the charts folder as that part's relationships name it, and `layer` the
-// turn and the fade a host draws the chart with, which no chart part carries.
+// The part that shows the chart. `target` is the charts folder as that part's relationships name it.
 type ChartShowingPart = {
     target: string;
     relate: PartRelationships['relate'];
     lost: Lost;
-    layer?: { angle: number; opacity: number };
+    layer?: ChartLayer;
 };
 
 // Adds the chart's part and returns the r:id the host relates it by. A spec that doesn't parse writes nothing and is
@@ -68,8 +69,7 @@ export function addOfficeChart(
     const own = partRelationships();
     const rId = own.relate('package', `../embeddings/${workbook}`);
     charts.parts.push(
-        [path, writeChart(spec, { ...options, workbook: rId }), CHART_CONTENT_TYPE],
-        [relsPathOf(path), relationshipsXml(own.relationships)],
+        ...relatedParts([path, writeChart(spec, { ...options, workbook: rId }), CHART_CONTENT_TYPE], own.relationships),
     );
     charts.workbooks.push({
         name: `${charts.folder}/embeddings/${workbook}`,

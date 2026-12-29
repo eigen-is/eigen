@@ -1,13 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 import { parseStored, printA1, storedText } from '@workspace/formula/text';
 import type { CellLink } from '@workspace/lib/sheets';
+import { REFERENCE_COLUMN_COUNT } from '@workspace/lib/sheets';
+import { MAX_ROW_HEIGHT_PT } from '@workspace/lib/sheets/limits';
 import type { Span } from '@workspace/lib/sheets/ops';
-import { cellKey, readGrid } from '../../../../lib/import/sheets/xlsx/cells';
-import { readBudget, readInBatches } from '../../../../lib/import/sheets/xlsx/package';
+import { readBudget } from '../../../../lib/import/sheets/batches';
+import { cellKey } from '../../../../lib/import/sheets/grid';
+import { readGrid } from '../../../../lib/import/sheets/xlsx/cells';
+import { readInBatches } from '../../../../lib/import/sheets/xlsx/package';
 import { readSharedStrings } from '../../../../lib/import/sheets/xlsx/strings';
 import { readLooks } from '../../../../lib/import/sheets/xlsx/styles';
 import { parseOoxml } from '../../../../lib/ooxml/ooxml';
-import { MAX_ROW_HEIGHT_PT } from '../../../../lib/ooxml/spreadsheetml';
 import { SML, sheetXml } from '../../../fixtures/xlsx';
 
 // A worksheet's grid: each cell's value, formula and look, the row heights and hidden rows.
@@ -33,7 +36,7 @@ function read(
         `<sst xmlns="${SML}">${(options.strings ?? []).map((si) => `<si>${si}</si>`).join('')}</sst>`,
     );
     const part = new TextEncoder().encode(sheetXml({ data }));
-    const budget = readBudget();
+    const budget = readBudget('Too large');
     const looks = readLooks(parseOoxml(`<styleSheet xmlns="${SML}">${STYLES}</styleSheet>`) ?? undefined, PALETTE);
     const grid = readGrid(readInBatches(part, 'sheetData', 'row', budget).children, {
         looks,
@@ -136,7 +139,7 @@ describe('a value', () => {
 
     test('a number in a date format is a date serial; an ISO date cell too, which wears a date format', () => {
         const { cell, look } = read(
-            `<row r="1"><c r="A1" s="${DATE}"><v>45000</v></c><c r="B1" s="${CUSTOM_DATE}"><v>45000.5</v></c><c r="C1" t="d"><v>2023-03-15T12:00:00</v></c><c r="D1" t="d"><v>not a date</v></c></row>`,
+            `<row r="1"><c r="A1" s="${DATE}"><v>45000</v></c><c r="B1" s="${CUSTOM_DATE}"><v>45000.5</v></c><c r="C1" t="d"><v>2023-03-15T12:00:00</v></c><c r="D1" t="d"><v>not a date</v></c><c r="E1" t="d"><v>2023-02-30</v></c></row>`,
         );
         expect(cell('A1')).toEqual({ v: 45000 });
         expect(look('A1')).toEqual({ fa: 'MM-dd-yy' });
@@ -145,6 +148,7 @@ describe('a value', () => {
         expect(cell('C1')).toEqual({ v: 45000.5 });
         expect(look('C1')).toEqual({ fa: 'M/d/yyyy' });
         expect(cell('D1')).toBeUndefined();
+        expect(cell('E1')).toBeUndefined();
     });
 
     test("a 1904 workbook's dates move to the 1900 system; its other numbers stay", () => {
@@ -246,7 +250,9 @@ describe('a look', () => {
         expect([look('A1'), look('B1'), look('B2'), look('C2'), look('D2')]).toEqual([{}, {}, {}, undefined, {}]);
         // A link the grid holds no cell for wears what its place does.
         expect([look('F1'), look('B5')]).toEqual([{ bl: 1, bg: '#FFFF00' }, { bdb: { style: 1, color: '#000000' } }]);
-        expect([...grid.looks].map(([row, { attrs }]) => [row, attrs])).toEqual([[0, { bl: 1, bg: '#FFFF00' }]]);
+        expect(grid.looks.map(({ look: { attrs }, ...span }) => ({ ...span, attrs }))).toEqual([
+            { rows: [0, 0], columns: [0, REFERENCE_COLUMN_COUNT - 1], attrs: { bl: 1, bg: '#FFFF00' } },
+        ]);
     });
 
     test("a cell wears its format's keys; an aligned number keeps its alignment; format 0 is none", () => {
@@ -291,20 +297,19 @@ describe('the grid', () => {
         const { grid } = read(
             '<row r="1" ht="30" customHeight="1"><c r="A1"><v>1</v></c></row><row r="2" ht="15"/><row r="3" hidden="1" ht="0"/><row r="4" hidden="true" ht="abc"><c r="A4"><v>1</v></c></row><row r="5" ht="0" customHeight="1"/><row r="6" ht="0.05" customHeight="1"/>',
         );
-        expect([...grid.heights]).toEqual([
-            [0, 30],
-            [1, 15],
+        expect(grid.rows).toEqual([
+            [[0, 0], { height: 30, custom: true }],
+            [[1, 1], { height: 15 }],
+            [[2, 2], { hidden: true }],
+            [[3, 3], { hidden: true }],
+            [[4, 4], { hidden: true }],
+            [[5, 5], { hidden: true }],
         ]);
-        expect([...grid.custom]).toEqual([0]);
-        expect([...grid.hidden]).toEqual([2, 3, 4, 5]);
     });
 
     test('no row is taller than a person may set, whatever height a file names', () => {
         const { grid } = read('<row r="1" ht="1e400" customHeight="1"/><row r="2" ht="500"/>');
-        expect([...grid.heights]).toEqual([
-            [0, MAX_ROW_HEIGHT_PT],
-            [1, MAX_ROW_HEIGHT_PT],
-        ]);
+        expect(grid.rows.map(([, { height }]) => height)).toEqual([MAX_ROW_HEIGHT_PT, MAX_ROW_HEIGHT_PT]);
     });
 
     test('a row or column past the grid has too many cells; a reference that is none is no valid file', () => {

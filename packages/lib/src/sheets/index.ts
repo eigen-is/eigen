@@ -40,6 +40,7 @@ export {
 } from './range-rules';
 export {
     isSheetName,
+    legalSheetNames,
     MAX_SHEET_NAME_LENGTH,
     SHEET_NAME_END_QUOTES,
     SHEET_NAME_FORBIDDEN,

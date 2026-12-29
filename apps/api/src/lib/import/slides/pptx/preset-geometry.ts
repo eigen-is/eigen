@@ -3,19 +3,17 @@
 // and pathLst, as a custGeom spells them. The shape reader calls it for every preset shape.
 
 import { readFileSync } from 'node:fs';
-import type { Corners } from '@workspace/lib/vector';
+import type { NewVectorElement } from '@workspace/lib/vector';
 import type { XmlElement } from '../../../core/xml';
 import { parseXml, xmlElements } from '../../../core/xml';
 import { A_NS } from '../../../ooxml/ooxml';
-import type { GeometryPath } from './custom-geometry';
+import type { GeometryPath } from '../geometry';
 import { customGeometry } from './custom-geometry';
 import type { GuideList } from './guides';
 import { guideListOf } from './guides';
 import { cachedBy, childOf } from './lookup';
 
-export type PresetKind = { type: 'ellipse' } | { type: 'rectangle' | 'diamond'; corners: Corners };
-
-export const PRESET_KINDS: ReadonlyMap<string, PresetKind> = new Map<string, PresetKind>([
+export const PRESET_KINDS: ReadonlyMap<string, NewVectorElement> = new Map<string, NewVectorElement>([
     ['rect', { type: 'rectangle', corners: 'straight' }],
     ['flowChartProcess', { type: 'rectangle', corners: 'straight' }],
     ['roundRect', { type: 'rectangle', corners: 'curved' }],

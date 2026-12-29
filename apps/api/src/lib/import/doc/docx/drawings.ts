@@ -3,10 +3,9 @@
 // SmartArt and of a group's boxes. The paragraph walk calls it for each w:drawing and VML shape it meets.
 
 import type { JSONContent } from '@tiptap/core';
-import { CHART_DEFAULT_SIZE, CHART_MAX_SIDE, newChartSpecParts } from '@workspace/lib/charts';
+import { CHART_DEFAULT_SIZE, newChartSpecParts } from '@workspace/lib/charts';
 import type { FigureAttrs, FigureFrameAttrs } from '@workspace/lib/docs/eigendoc';
 import {
-    fitFrame,
     heightAtWidth,
     isFigureFrameNode,
     MAX_PAPER_PX,
@@ -15,16 +14,12 @@ import {
     readFrameSide,
 } from '@workspace/lib/docs/eigendoc';
 import { normalizeAngle } from '@workspace/lib/vector';
+import type { ChartPartRead } from '../../../charts/file-chart';
+import { CHART_NOT_IMPORTED, droppedChart } from '../../../charts/file-chart';
+import { IMAGE_MIME_BY_EXTENSION } from '../../../core/image-types';
 import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlChildren, xmlElements, xmlText } from '../../../core/xml';
-import {
-    blipEmbeds,
-    DEGREE,
-    diagramDrawingId,
-    diagramTextBodies,
-    IMAGE_MIME_BY_EXTENSION,
-    readCrop,
-} from '../../../ooxml/drawingml';
+import { blipEmbeds, DEGREE, diagramDrawingId, diagramTextBodies, readCrop } from '../../../ooxml/drawingml';
 import {
     A_NS,
     C_NS,
@@ -41,21 +36,15 @@ import {
     WP_NS,
     WPG_NS,
 } from '../../../ooxml/ooxml';
-import type { ChartPartRead } from '../../../ooxml/ooxml-chart';
-import {
-    CHART_NOT_IMPORTED,
-    chartCost,
-    chartPart,
-    droppedChart,
-    readChart,
-    readChartPartLook,
-} from '../../../ooxml/ooxml-chart';
+import { chartCost, chartPart, readChart, readChartPartLook } from '../../../ooxml/ooxml-chart';
 import { EMU_PER_TWIP, FLOATING_WRAPS } from '../../../ooxml/wordml';
-import { declaredImageType, IMAGE_TYPES, mediaPart, PICTURE_NOT_IMPORTED } from '../../image-types';
+import { IMAGE_TYPES, mediaPart, PICTURE_NOT_IMPORTED } from '../../media';
+import { declaredImageType } from '../../office-media';
+import { alignedIn, chartSize, floatSide, inlineText, isFigureOnly, pictureSize, UNSIZED } from '../figures';
 import type { Item, ParagraphItem } from './assemble';
-import { inlineText, isCaptionLike, isFigureOnly, paraOf } from './assemble';
-import { descendants, extentOf, floatSide, loneGraphic, roundedInt, vmlPx, vmlStyle, wordAlternative } from './package';
-import type { Reader, Scope } from './paragraphs';
+import { isCaptionLike, paraOf } from './assemble';
+import { descendants, extentOf, loneGraphic, roundedInt, vmlPx, vmlStyle, wordAlternative } from './lookup';
+import type { Reader, Scope } from './package';
 import { readBlocks } from './paragraphs';
 import type { RunContext } from './runs';
 import {
@@ -95,7 +84,7 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
         // there a chart keeps its title and a box its paragraphs.
         const inBody = context.scope.story === 'body';
         const docPr = xmlChild(frame, WP_NS, 'docPr');
-        const alt = (docPr && (xmlAttr(docPr, '', 'descr') || xmlAttr(docPr, '', 'title'))) || null;
+        const alt = xmlAttr(docPr, '', 'descr') || xmlAttr(docPr, '', 'title') || null;
         const figures: JSONContent[] = [];
         for (const { element: picture, ext, scale } of pictures) {
             const [blip] = descendants(picture, A_NS, 'blip');
@@ -109,12 +98,12 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
                 const rels = context.scope.part.rels;
                 const outside =
                     [svg, raster].some((id) => id && rels.get(id)?.external) ||
-                    (blip && !raster && xmlAttr(blip, R_NS, 'link'));
+                    (!raster && xmlAttr(blip, R_NS, 'link'));
                 if (svg || raster || outside) pictureLeftOut(reader, context, outside ? alt : null);
                 continue;
             }
             const { cx, cy } = drawnExtent(ext, scale);
-            const size = cx ? pictureSize(cx / EMU_PER_PX, cy ? cy / EMU_PER_PX : null, room) : NO_SIZE;
+            const size = cx ? pictureSize(cx / EMU_PER_PX, cy ? cy / EMU_PER_PX : null, room) : UNSIZED;
             figures.push({
                 type: 'figure',
                 attrs: { mediaName: name, alt, ...size, ...cropAndFlips(reader, picture, size), ...layout },
@@ -122,7 +111,7 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
             if (anchored && inBand) reader.lost('band-images-unanchored');
         }
         for (const { element: reference, ext, scale } of charts) {
-            const { emuPerPx, ...size } = chartSize(drawnExtent(ext, scale), room);
+            const { emuPerPx, ...size } = drawnChartSize(drawnExtent(ext, scale), room);
             const chart = readDocxChart(reader, reference, context.scope, emuPerPx);
             if (inBody && 'parts' in chart) {
                 if (chart.simplified) reader.lost('charts-simplified');
@@ -143,7 +132,8 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
         const content = boxed.filter((item) => item.kind !== 'para' || !item.empty);
         const paras = content.filter((item): item is ParagraphItem => item.kind === 'para');
         const [head, ...tail] = paras;
-        const inner = head && isFigureOnly(head) ? head.inlines.filter((node) => isFigureFrameNode(node.type)) : [];
+        const inner =
+            head && isFigureOnly(head.inlines) ? head.inlines.filter((node) => isFigureFrameNode(node.type)) : [];
         const [boxedFigure] = inner;
         const onlyParas = paras.length > 0 && paras.length === content.length;
         if (onlyParas && figures.length === 1 && paras.every(isCaptionLike)) {
@@ -157,26 +147,11 @@ export function readDrawing(reader: Reader, drawing: XmlElement, context: RunCon
             tail.every(isCaptionLike) &&
             !(shape && paintsBox(reader, shape))
         ) {
-            // An unpainted box around a picture or a chart is that node, at the box's place and width and in its own
-            // shape. A picture of no known size takes its height once it loads.
+            // An unpainted box around a picture or a chart is that node.
             if (shape) reader.lost('text-simplified');
             const caption =
                 tail.map((para) => inlineText(para.inlines)).join('\n') || boxedFigure.attrs?.['caption'] || null;
-            const ownWidth = readFrameSide(boxedFigure.attrs?.['width']);
-            const ownHeight = readFrameSide(boxedFigure.attrs?.['height']);
-            const own = ownWidth && ownHeight ? { width: ownWidth, height: ownHeight } : undefined;
-            // A tall node at the box's width could be taller than the largest paper, so it gets only the width that
-            // keeps it within that height.
-            const boxWidth = textBoxWidth(extent, room);
-            const width = own ? Math.min(boxWidth, (own.width * MAX_PAPER_PX) / own.height) : boxWidth;
-            const height = own ? heightAtWidth(own, width) : null;
-            const size = shape
-                ? {
-                      width: readFrameSide(Math.round(width)),
-                      height: readFrameSide(height && Math.max(1, Math.round(height))),
-                  }
-                : {};
-            figures.push({ ...boxedFigure, attrs: { ...boxedFigure.attrs, ...layout, ...size, caption } });
+            figures.push(figureInBox(boxedFigure, layout, shape && textBoxWidth(extent, room), caption));
         } else if (shape) {
             const box = readTextBox(reader, shape, extent, layout, room, boxed);
             if (box) figures.push(box);
@@ -225,7 +200,7 @@ export function readVml(reader: Reader, element: XmlElement, context: RunContext
                 return px !== null && px > 0 ? px : null;
             };
             const width = side('width');
-            const size = width ? pictureSize(width, side('height'), reader.columnPx) : NO_SIZE;
+            const size = width ? pictureSize(width, side('height'), reader.columnPx) : UNSIZED;
             context.pieces.push({ kind: 'node', node: { type: 'figure', attrs: { mediaName: name, alt, ...size } } });
         }
         // A shape that holds text in the body is a text box where its style places it; elsewhere its text follows.
@@ -276,16 +251,6 @@ function partPath(id: string | undefined, scope: Scope): string | undefined {
     return rel && !rel.external ? rel.target : undefined;
 }
 
-// A picture's size in px off the extent Word drew it at, stretched or not, fitted to `columnPx` and the largest paper in
-// its own shape.
-function pictureSize(width: number, height: number | null, columnPx: number): Pick<FigureAttrs, 'width' | 'height'> {
-    const fitted = fitFrame({ width, height: height ?? 1 }, columnPx);
-    return {
-        width: Math.min(columnPx, Math.max(1, Math.round(fitted.width))),
-        height: height ? Math.max(1, Math.round(fitted.height)) : null,
-    };
-}
-
 // A picture's own crop and flips; its groups' flips are not read. Half a turn is both flips, and LibreOffice saves a
 // vertical flip as a horizontal one and half a turn. A crop needs both sides of its frame, so one on a picture without
 // them is counted as dropped, as one that leaves nothing is.
@@ -295,18 +260,40 @@ function cropAndFlips(
     { width, height }: Pick<FigureAttrs, 'width' | 'height'>,
 ): Pick<FigureAttrs, 'crop' | 'flipH' | 'flipV'> {
     const [fill] = descendants(picture, PIC_NS, 'blipFill');
-    const crop = readCrop(fill && xmlChild(fill, A_NS, 'srcRect'));
+    const crop = readCrop(xmlChild(fill, A_NS, 'srcRect'));
     const drawn = crop && width && height ? crop : null;
     if (crop !== '' && !drawn) reader.lost('crops-dropped');
     const spPr = xmlChild(picture, PIC_NS, 'spPr');
-    const xfrm = spPr && xmlChild(spPr, A_NS, 'xfrm');
-    const attribute = (name: string) => xfrm && xmlAttr(xfrm, '', name);
+    const xfrm = xmlChild(spPr, A_NS, 'xfrm');
+    const attribute = (name: string) => xmlAttr(xfrm, '', name);
     const halfTurn = normalizeAngle(Number(attribute('rot')) / DEGREE) === 180;
     const flipped = (name: string) => (isOn(attribute(name)) === true) !== halfTurn || null;
     return { crop: drawn, flipH: flipped('flipH'), flipV: flipped('flipV') };
 }
 
-const NO_SIZE: Pick<FigureAttrs, 'width' | 'height'> = { width: null, height: null };
+// The figure or chart an unpainted box holds, at the box's place and width, in px, and in its own shape. A picture of no
+// known size takes its height once it loads.
+function figureInBox(
+    figure: JSONContent,
+    layout: FigureFrameAttrs,
+    boxWidth: number | undefined,
+    caption: string | null,
+): JSONContent {
+    const { attrs } = figure;
+    if (boxWidth === undefined) return { ...figure, attrs: { ...attrs, ...layout, caption } };
+    const ownWidth = readFrameSide(attrs?.['width']);
+    const ownHeight = readFrameSide(attrs?.['height']);
+    const own = ownWidth && ownHeight ? { width: ownWidth, height: ownHeight } : undefined;
+    // A tall node at the box's width could be taller than the largest paper, so it gets only the width that keeps it
+    // within that height.
+    const width = own ? Math.min(boxWidth, (own.width * MAX_PAPER_PX) / own.height) : boxWidth;
+    const height = own ? heightAtWidth(own, width) : null;
+    const size = {
+        width: readFrameSide(Math.round(width)),
+        height: readFrameSide(height && Math.max(1, Math.round(height))),
+    };
+    return { ...figure, attrs: { ...attrs, ...layout, ...size, caption } };
+}
 
 const NOT_IMPORTED: DocxChart = { title: '', dropped: [CHART_NOT_IMPORTED] };
 
@@ -327,8 +314,8 @@ function graphicsIn(frame: XmlElement, extent: XmlElement | undefined): { pictur
         const { element, ext, scale } = next;
         if (hasXmlName(element, PIC_NS, 'pic')) {
             const spPr = xmlChild(element, PIC_NS, 'spPr');
-            const xfrm = spPr && xmlChild(spPr, A_NS, 'xfrm');
-            pictures.push({ element, ext: element === lone ? extent : xfrm && xmlChild(xfrm, A_NS, 'ext'), scale });
+            const xfrm = xmlChild(spPr, A_NS, 'xfrm');
+            pictures.push({ element, ext: element === lone ? extent : xmlChild(xfrm, A_NS, 'ext'), scale });
         } else if (hasXmlName(element, C_NS, 'chart')) charts.push(next);
         else if (!hasXmlName(element, W_NS, 'txbxContent')) {
             const xfrm =
@@ -346,7 +333,7 @@ function graphicsIn(frame: XmlElement, extent: XmlElement | undefined): { pictur
 // times the outer group's scale. A canvas is no group: it places what it holds in plain EMU.
 function groupScale(element: XmlElement, outer: Scale): Scale {
     const spPr = xmlChild(element, WPG_NS, 'grpSpPr');
-    const xfrm = spPr && xmlChild(spPr, A_NS, 'xfrm');
+    const xfrm = xmlChild(spPr, A_NS, 'xfrm');
     if (!xfrm) return outer;
     const drawn = extentOf(xmlChild(xfrm, A_NS, 'ext'));
     const laid = extentOf(xmlChild(xfrm, A_NS, 'chExt'));
@@ -385,16 +372,13 @@ function readDocxChart(reader: Reader, reference: XmlElement, scope: Scope, emuP
     return chart;
 }
 
-// Its drawn size, shrunk to the text column and to the node's largest side, keeping its shape, and the EMU one px of
-// that size is drawn at in the file.
-function chartSize(
+// The size a chart gets off its drawn one, and the EMU one px of that size is drawn at in the file.
+function drawnChartSize(
     { cx, cy }: { cx: number; cy: number },
     columnPx: number,
 ): { width: number; height: number; emuPerPx: number } {
     const drawn = cx > 0 && cy > 0;
-    const { width, height } = drawn ? { width: cx / EMU_PER_PX, height: cy / EMU_PER_PX } : CHART_DEFAULT_SIZE;
-    const scale = Math.min(1, columnPx / width, CHART_MAX_SIDE / height);
-    const size = { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+    const size = chartSize(drawn ? { width: cx / EMU_PER_PX, height: cy / EMU_PER_PX } : CHART_DEFAULT_SIZE, columnPx);
     return { ...size, emuPerPx: drawn ? cx / size.width : EMU_PER_PX };
 }
 
@@ -450,10 +434,10 @@ function anchorPlacement(
     const { story } = context.scope;
     const wrapped = xmlElements(anchor).some((child) => child.ns === WP_NS && FLOATING_WRAPS.has(child.local));
     const positionH = xmlChild(anchor, WP_NS, 'positionH');
-    const align = positionH && xmlChild(positionH, WP_NS, 'align');
-    const offset = positionH && xmlChild(positionH, WP_NS, 'posOffset');
+    const align = xmlChild(positionH, WP_NS, 'align');
+    const offset = xmlChild(positionH, WP_NS, 'posOffset');
     const drawn = drawnWidth(anchor, room);
-    const area = areaOf(reader, positionH && xmlAttr(positionH, '', 'relativeFrom'));
+    const area = areaOf(reader, xmlAttr(positionH, '', 'relativeFrom'));
     const placed = align ? alignedIn(xmlText(align).trim(), area.width, drawn) : roundedInt(offset && xmlText(offset));
     // The offset from the text column's left edge, kept on the paper's whole px, which a drawing is sized to.
     const marginLeft = pageTwips(reader.page).margin.left * EMU_PER_TWIP;
@@ -495,7 +479,7 @@ function overText(anchor: XmlElement, context: RunContext): boolean {
 function drawnWidth(anchor: XmlElement, room: number): number | undefined {
     const extent = xmlChild(anchor, WP_NS, 'extent');
     const only = loneGraphic(anchor);
-    if (only && hasXmlName(only, C_NS, 'chart')) return chartSize(extentOf(extent), room).width * EMU_PER_PX;
+    if (only && hasXmlName(only, C_NS, 'chart')) return drawnChartSize(extentOf(extent), room).width * EMU_PER_PX;
     if (loneTextBox(anchor)) return textBoxWidth(extent, room) * EMU_PER_PX;
     const { cx } = extentOf(extent);
     const width = cx ? pictureSize(cx / EMU_PER_PX, null, room).width : null;
@@ -516,19 +500,11 @@ function areaOf(reader: Reader, relativeFrom: string | undefined): { start: numb
     return { start: 0, width: column };
 }
 
-// Where an alignment puts a drawing `cx` wide in an area, from its start. One of a width not yet known sits at the
-// start, as aligned left, so it can't overhang the area's end.
-function alignedIn(align: string, area: number, cx: number | undefined): number {
-    if (cx === undefined) return 0;
-    if (align === 'center') return (area - cx) / 2;
-    return align === 'right' || align === 'outside' ? area - cx : 0;
-}
-
 // The vertical offset from the paragraph's first line, in px; none for one Word counts from another area. Word counts
 // one from the paragraph from the top of the space before it.
 function lineOffset(anchor: XmlElement, context: RunContext): number | null {
     const positionV = xmlChild(anchor, WP_NS, 'positionV');
-    const offset = positionV && xmlChild(positionV, WP_NS, 'posOffset');
+    const offset = xmlChild(positionV, WP_NS, 'posOffset');
     if (!offset || isOn(xmlAttr(anchor, '', 'simplePos'))) return null;
     const px = (roundedInt(xmlText(offset)) ?? 0) / EMU_PER_PX;
     const relativeFrom = xmlAttr(positionV, '', 'relativeFrom');

@@ -1,5 +1,6 @@
 // The pptx reader's lookups into an element, each scan of many children done once, and the work budget a read
-// charges, so whatever a file repeats or keys a cache by costs the read no more than its cap.
+// charges, so whatever a file repeats or keys a cache by costs the read no more than its cap. An absent element holds
+// nothing and costs nothing, so lookups chain.
 
 import type { Budget } from '../../../core/budget';
 import { budget } from '../../../core/budget';
@@ -64,8 +65,8 @@ export function cachedBy<K, V>(): (element: XmlElement, key: K, derive: () => V)
 const indexes = new WeakMap<XmlElement, Map<string, XmlElement>>();
 
 // The first child of this name, as xmlChild finds it.
-export function childOf(element: XmlElement, ns: string, local: string): XmlElement | undefined {
-    if (element.children.length < SCANNED_BELOW) return xmlChild(element, ns, local);
+export function childOf(element: XmlElement | undefined, ns: string, local: string): XmlElement | undefined {
+    if (!element || element.children.length < SCANNED_BELOW) return xmlChild(element, ns, local);
     let index = indexes.get(element);
     if (!index) {
         charge(element.children.length);
@@ -93,7 +94,11 @@ export function childrenOf(element: XmlElement, ns: string, local: string): read
 const picked = cachedBy<(child: XmlElement) => boolean, XmlElement | undefined>();
 
 // The first child `test` picks; `test` is a module constant, so the answer is kept for it.
-export function firstChildOf(element: XmlElement, test: (child: XmlElement) => boolean): XmlElement | undefined {
+export function firstChildOf(
+    element: XmlElement | undefined,
+    test: (child: XmlElement) => boolean,
+): XmlElement | undefined {
+    if (!element) return undefined;
     if (element.children.length < SCANNED_BELOW) return xmlElements(element).find(test);
     return picked(element, test, () => {
         charge(element.children.length);
@@ -105,7 +110,8 @@ const prefixed = new WeakMap<XmlElement, Map<string, string | undefined>>();
 
 // A namespaced attribute, as xmlAttr finds it: it scans every prefixed attribute for one, and reads an unprefixed one
 // directly. Kept only for an element of many: a run's hyperlink is read once, and keeping it would hold every run's.
-export function prefixedAttrOf(element: XmlElement, ns: string, local: string): string | undefined {
+export function prefixedAttrOf(element: XmlElement | undefined, ns: string, local: string): string | undefined {
+    if (!element) return undefined;
     const key = `${ns} ${local}`;
     const known = prefixed.get(element);
     if (known?.has(key)) return known.get(key);

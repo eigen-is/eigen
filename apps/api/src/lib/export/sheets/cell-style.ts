@@ -1,6 +1,6 @@
-// What both writers of a workbook read, the HTML renderer and the xlsx writer, such as the alignment codes and a
-// sheet's rows or columns laid out as pixels by one rule. It lives apart from the HTML renderer so the xlsx writer,
-// which loads alone, never pulls in the sanitizer behind it.
+// What every writer of a workbook reads, the HTML renderer and those of the spreadsheet files, such as the alignment
+// codes and a sheet's rows or columns laid out as pixels by one rule. It lives apart from the HTML renderer so a file's
+// writer, which loads alone, never pulls in the sanitizer behind it.
 
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import type { CellAttrs, LineAttrs, Span } from '@workspace/lib/sheets/ops';
@@ -24,7 +24,7 @@ export function isNumericRotation(look: Readonly<CellAttrs>): look is Readonly<C
     return typeof look.rt === 'number' && look.rt !== 0;
 }
 
-// A sheet's rows or columns as both writers lay them out: the runs of lines that hold a key, ascending, the length of
+// A sheet's rows or columns as every writer lays them out: the runs of lines that hold a key, ascending, the length of
 // a line in one, a hidden one none, and the length of every other line.
 export type Axis = {
     runs: readonly (readonly [Span, Readonly<LineAttrs>])[];
@@ -36,7 +36,7 @@ export type Axis = {
 const MIN_TRACK_PX = 1;
 
 // The one rule from a stored length to pixels: the stored length when a sheet can have it, else the sheet's default,
-// else Eigen's. The HTML's table and the xlsx's anchors walk the same pixels.
+// else Eigen's. Every writer walks the same pixels.
 export function sheetAxis(sheet: Sheet, lines: 'rows' | 'columns'): Axis {
     const { defaultRowHeight, defaultColWidth } = sheet.fields;
     const fallback =
@@ -50,7 +50,7 @@ export function sheetAxis(sheet: Sheet, lines: 'rows' | 'columns'): Axis {
     };
 }
 
-// A stored length when a sheet can have it: what both writers lay out and the xlsx writes as a size.
+// A stored length when a sheet can have it: what every writer lays out.
 export function trackLength(length: number | undefined): number | undefined {
     return length !== undefined && length >= MIN_TRACK_PX && length <= MAX_PDF_PAGE_PX ? length : undefined;
 }

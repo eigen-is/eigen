@@ -6,6 +6,7 @@
 import type { BytesTextPreviewMode } from '@workspace/lib/constants/preview';
 import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
 import type { DriveCollabType, ImageDimensions } from '@workspace/lib/types/drive';
+import type { ImportFormat } from '@workspace/lib/types/drive-convert';
 import type { TextPreviewResult } from '@workspace/lib/types/preview';
 import type { SlidePage } from '@workspace/lib/vector';
 import type { YjsStatePayload } from '../../collab/yjs-loader';
@@ -14,11 +15,11 @@ import type { DocumentReferences } from '../references';
 
 // `pdf-html` is the HTML stage of the PDF export. WeasyPrint stays a subprocess of the main thread, so the
 // transform returns the document it renders from.
-export type SheetExportFormat = 'html' | 'xlsx' | 'pdf-html';
+export type SheetExportFormat = 'html' | 'xlsx' | 'ods' | 'pdf-html';
 export type DocumentExportFormat = 'html' | 'pdf-html';
-// Only eigendoc exports to docx and only eigenslides to pptx; the other routes reject them.
-export type EigendocExportFormat = DocumentExportFormat | 'docx';
-export type SlidesExportFormat = DocumentExportFormat | 'pptx';
+// Only eigendoc exports to docx and odt and only eigenslides to pptx and odp; the other routes reject them.
+export type EigendocExportFormat = DocumentExportFormat | 'docx' | 'odt';
+export type SlidesExportFormat = DocumentExportFormat | 'pptx' | 'odp';
 // A drawing exports as one page WeasyPrint renders to PDF; its SVG is the editor's own (packages/ui's canvas image).
 export type VectorExportFormat = 'pdf-html';
 
@@ -99,21 +100,21 @@ export type ExtractTextJob = {
 export type CollabStateJob = { kind: 'collab-state'; documentType: DriveCollabType };
 
 // A conversion of uploaded bytes, which learns of its destination only what an insert fits into. There is one arm per
-// source format, so an impossible pairing, such as xlsx into an eigendoc, does not compile.
-type SheetsXlsxJob = {
+// document type, so an impossible pairing, such as xlsx into an eigendoc, does not compile.
+type SheetsFileJob = {
     kind: 'import';
-    sourceFormat: 'xlsx';
+    sourceFormat: ImportFormat<'eigensheets'>;
     targetType: 'eigensheets';
     // The upload cap, which bounds the pictures' inflated bytes too; the transform reads no config.
     maxMediaBytes: number;
 };
 // A replacing Import… or a Convert carries the snapshot its book replaces, none in a new document.
-export type SheetsImportJob = SheetsXlsxJob & { current: string | undefined };
+export type SheetsImportJob = SheetsFileJob & { current: string | undefined };
 // An inserting Import… carries the open workbook it adds the file's tabs to, and gets back the batch that adds them.
-export type SheetsInsertJob = SheetsXlsxJob & { workbook: SheetsState };
+export type SheetsInsertJob = SheetsFileJob & { workbook: SheetsState };
 export type DocImportJob = {
     kind: 'import';
-    sourceFormat: 'docx';
+    sourceFormat: ImportFormat<'eigendoc'>;
     targetType: 'eigendoc';
     // Links into this instance come back root-relative with it; the transform reads no config.
     publicOrigin: string | undefined;
@@ -121,7 +122,7 @@ export type DocImportJob = {
 };
 export type SlidesImportJob = {
     kind: 'import';
-    sourceFormat: 'pptx';
+    sourceFormat: ImportFormat<'eigenslides'>;
     targetType: 'eigenslides';
     // The open deck's page, which an inserting Import… fits a file of another size into, letterboxed. A Convert and a
     // replace pass none: the deck takes the slide size nearest the file's, and the file's width.
@@ -185,6 +186,7 @@ export const COUNTED_WARNING_CODES = [
     'diagrams-dropped',
     'diagrams-flattened',
     'objects-dropped',
+    'shapes-dropped',
     'shapes-simplified',
     'fills-simplified',
     'text-simplified',
@@ -278,7 +280,7 @@ export type SheetsImportTransformResult = { snapshotJson: ArrayBuffer; images: T
 // An insert's one batch as its log entry's text in UTF-8 bytes, which the main thread pushes onto the log, and the
 // pictures its sheets name.
 export type SheetsInsertTransformResult = { batch: ArrayBuffer; images: TransformMedia[] };
-// A ready Yjs update plus the images extracted from the docx, its page and its Normal: the main thread
+// A ready Yjs update plus the images extracted from the file, its page and its Normal: the main thread
 // only commits the update, the page and the Normal and writes the media through Mount.
 export type DocImportTransformResult = {
     update: ArrayBuffer;

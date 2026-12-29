@@ -3,20 +3,14 @@
 // one the core reader reads for every format, at the slide's scale.
 
 import { newChartSpecParts } from '@workspace/lib/charts';
-import type { ChartLook } from '@workspace/lib/types/chart';
+import type { FrameChart } from '../../../charts/file-chart';
 import type { XmlElement } from '../../../core/xml';
 import type { DrawingTheme } from '../../../ooxml/drawingml';
 import { C_NS, R_NS } from '../../../ooxml/ooxml';
-import type { ChartPartRead, ChartRead } from '../../../ooxml/ooxml-chart';
 import { chartCost, readChart, readChartPartLook } from '../../../ooxml/ooxml-chart';
 import type { Part } from '../../../ooxml/opc';
 import { affords, cachedBy, charge, childOf, prefixedAttrOf } from './lookup';
 import type { DeckWalk } from './package';
-
-// A chart with the look the chart kind stores beside it, or what the reader names one it can't draw as the file does.
-export type FrameChart =
-    | (ChartPartRead & { look: Omit<ChartLook, 'seed'> })
-    | Extract<ChartRead, { unsupported: unknown }>;
 
 const read = cachedBy<DrawingTheme, FrameChart | undefined>();
 // Counted once per part, however many color maps it is read in.
@@ -26,7 +20,7 @@ const costs = cachedBy<null, number>();
 // another type or damaged, or costs more work than the read has left.
 export function frameChart(deck: DeckWalk, from: Part, data: XmlElement, colors: DrawingTheme): FrameChart | undefined {
     const reference = childOf(data, C_NS, 'chart');
-    const root = deck.pkg.chart(from, reference && prefixedAttrOf(reference, R_NS, 'id'));
+    const root = deck.pkg.chart(from, prefixedAttrOf(reference, R_NS, 'id'));
     return (
         root &&
         read(root, colors, () => {

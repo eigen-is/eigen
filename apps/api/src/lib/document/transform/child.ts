@@ -110,23 +110,23 @@ async function runImport(
     request: ImportTransformJob & { data: ArrayBuffer },
     deadlineAt: number,
 ): Promise<DocumentTransformResponse> {
-    switch (request.sourceFormat) {
-        case 'xlsx': {
-            const { importXlsxBook, insertXlsxBatch } = await import('../../import/sheets/transform');
+    switch (request.targetType) {
+        case 'eigensheets': {
+            const { importSheetsBook, insertSheetsBatch } = await import('../../import/sheets/transform');
             const { warnings, ...result } =
                 'workbook' in request
-                    ? insertXlsxBatch(request.data, request)
-                    : importXlsxBook(request.data, request, deadlineAt);
+                    ? insertSheetsBatch(request.data, request)
+                    : importSheetsBook(request.data, request, deadlineAt);
             return { ok: true, result, warnings };
         }
-        case 'docx': {
-            const { importDocxToEigendocUpdate } = await import('../../import/doc/transform');
-            const { warnings, ...result } = importDocxToEigendocUpdate(request.data, request);
+        case 'eigendoc': {
+            const { importToEigendocUpdate } = await import('../../import/doc/transform');
+            const { warnings, ...result } = importToEigendocUpdate(request.data, request);
             return { ok: true, result, warnings };
         }
-        case 'pptx': {
-            const { importPptxToSlidesUpdate } = await import('../../import/slides/transform');
-            const { warnings, ...result } = importPptxToSlidesUpdate(request.data, request);
+        case 'eigenslides': {
+            const { importToSlidesUpdate } = await import('../../import/slides/transform');
+            const { warnings, ...result } = importToSlidesUpdate(request.data, request);
             return { ok: true, result, warnings };
         }
     }

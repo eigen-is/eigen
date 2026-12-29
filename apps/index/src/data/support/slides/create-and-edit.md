@@ -43,7 +43,7 @@ Speaker notes hold what you want to say with a slide.
 1. Click an empty part of the slide, so nothing is selected.
 2. In the properties panel on the right, type under **Speaker notes**. Select text to make it bold or italic, or to turn it into a list or a link.
 
-The notes don't show while you present. They do go along in a [PowerPoint file](/support/slides/export-slides). Anyone who can open the presentation can get to its notes, so keep private remarks out of them.
+The notes don't show while you present. They do go along in a [PowerPoint or OpenDocument file](/support/slides/export-slides). Anyone who can open the presentation can get to its notes, so keep private remarks out of them.
 
 ## Change the slide size
 

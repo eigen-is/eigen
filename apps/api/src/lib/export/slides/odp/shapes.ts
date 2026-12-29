@@ -1,0 +1,262 @@
+// Each element as the drawing that shows it: its place, its geometry, its fill and its text, in points. A shape a
+// program knows by name is spelled exactly as LibreOffice spells it, because LibreOffice draws one spelled otherwise
+// wrong, and every other outline is a path of its own.
+
+import { readChartLook, readChartSpec } from '@workspace/lib/charts';
+import type { FillPaint } from '@workspace/lib/types/background';
+import type {
+    Box,
+    PathCommand,
+    Point,
+    Stroke,
+    VectorChartElement,
+    VectorElement,
+    VectorTextualElement,
+} from '@workspace/lib/vector';
+import {
+    cornerRadius,
+    DEG_TO_RAD,
+    drawsTextBody,
+    isBordered,
+    normalizeAngle,
+    parseFill,
+    parsePoints,
+    scaledPathCommands,
+} from '@workspace/lib/vector';
+import type { OdfStroke } from '../../../odf/drawing';
+import {
+    boxAttributes,
+    fillAttributes,
+    gradientAttributes,
+    plainFrameStyle,
+    roundRectangleXml,
+    strokeAttributes,
+} from '../../../odf/drawing';
+import { addChartObject } from '../../odf-chart';
+import { drawnAngle, plainLookLosses, roundedOutline } from '../elements';
+import { paragraphsOf, textBoxOf } from '../text';
+import { arrowXml, freedrawXml, linearXml } from './lines';
+import type { Deck, Slide } from './package';
+import { pictureXml } from './pictures';
+import type { TextBody } from './text';
+import { textBody } from './text';
+
+// How a drawing is painted, and the text it holds.
+export type Look = { fill: string; stroke: string; text?: TextBody };
+
+export const NO_FILL = ' draw:fill="none"';
+export const NO_STROKE = ' draw:stroke="none"';
+
+export function elementXml(el: VectorElement, slide: Slide): string {
+    const { deck } = slide;
+    const opacity = el.opacity / 100;
+    for (const code of plainLookLosses(el)) deck.lost(code, el);
+    switch (el.type) {
+        case 'image':
+            return pictureXml(el, opacity, deck);
+        case 'line':
+            return linearXml(el, parsePoints(el.points), opacity, deck);
+        case 'freedraw':
+            return freedrawXml(el, opacity, deck);
+        case 'arrow':
+            return arrowXml(el, opacity, slide);
+        case 'chart':
+            return chartXml(el, deck);
+    }
+    const look: Look = {
+        fill: paintAttributes(parseFill(el.fill), deck, opacity, el),
+        stroke: isBordered(el) ? strokeAttributes(strokeOf(el, deck), opacity) : NO_STROKE,
+        text: drawsTextBody(el) ? textOf(el, opacity, deck) : undefined,
+    };
+    switch (el.type) {
+        case 'rectangle': {
+            if (!el.autoFit) {
+                const radius = cornerRadius(el);
+                return shapeXml(el, radius > 0 ? roundRectangleXml(el, radius) : RECTANGLE, look, deck);
+            }
+            const outline = roundedOutline(el);
+            return outline ? shapeXml(el, outlineGeometryXml(outline, el), look, deck) : textBoxXml(el, look, deck);
+        }
+        case 'ellipse':
+            return shapeXml(el, ELLIPSE, look, deck);
+        case 'diamond': {
+            const outline = roundedOutline(el);
+            return shapeXml(el, outline ? outlineGeometryXml(outline, el) : DIAMOND, look, deck);
+        }
+        case 'pie': {
+            const start = pieAngle(drawnAngle(el, el.startAngle));
+            const end = pieAngle(drawnAngle(el, el.startAngle + el.sweepAngle));
+            // A slice too thin to tell draws nothing but its text, and one that full draws the disc.
+            const meets = start === end;
+            if (meets && el.sweepAngle < 180)
+                return look.text ? shapeXml(el, ELLIPSE, { ...look, fill: NO_FILL, stroke: NO_STROKE }, deck) : '';
+            return shapeXml(el, meets || el.sweepAngle >= 360 ? ELLIPSE : pieXml(el, start, end), look, deck);
+        }
+        case 'path': {
+            // An open path only strokes, as on the canvas.
+            const commands = scaledPathCommands(el.path, SPAN, SPAN);
+            return shapeXml(el, freeformXml(commands, el.closed), el.closed ? look : { ...look, fill: NO_FILL }, deck);
+        }
+    }
+}
+
+// A frame can't turn or fade a chart, so the chart is drawn upright and opaque. A chart addChartObject leaves out draws
+// nothing, as the canvas draws only its placeholder.
+function chartXml(el: VectorChartElement, deck: Deck): string {
+    const frame = { width: el.width, height: el.height, ptPerPx: deck.scale };
+    const object = addChartObject(
+        deck.charts,
+        readChartSpec(el).spec,
+        { look: readChartLook(el), frame },
+        (code) => deck.lost(code, el),
+        el,
+    );
+    if (!object) return '';
+    const box = boxAttributes(inPoints({ ...el, angle: 0 }, deck));
+    return `<draw:frame draw:style-name="${plainFrameStyle(deck.automatic)}"${box}>${object}</draw:frame>`;
+}
+
+function textOf(el: VectorTextualElement, opacity: number, deck: Deck): TextBody {
+    const paragraphs = paragraphsOf(el.html);
+    // A paragraph has no border here, so a quote keeps its indent and fade but loses its bar.
+    if (paragraphs.some((paragraph) => paragraph.quotes > 0)) deck.lost('text-simplified', el);
+    return textBody(paragraphs, textBoxOf(el, opacity), deck);
+}
+
+// ── Drawings ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export function inPoints({ x, y, width, height, angle }: Box, { scale }: Deck): Box {
+    return { x: x * scale, y: y * scale, width: width * scale, height: height * scale, angle };
+}
+
+export function graphicStyle({ fill, stroke, text }: Look, deck: Deck, extra = ''): string {
+    return deck.automatic.use(
+        'gr',
+        (name) =>
+            `<style:style style:name="${name}" style:family="graphic"><style:graphic-properties${stroke}${fill}${text?.box ?? ''}${extra}/></style:style>`,
+    );
+}
+
+export function shapeXml(box: Box, geometry: string, look: Look, deck: Deck): string {
+    const style = graphicStyle(look, deck, ' draw:auto-grow-height="false"');
+    return `<draw:custom-shape draw:style-name="${style}"${boxAttributes(inPoints(box, deck))}>${look.text?.xml ?? ''}${geometry}</draw:custom-shape>`;
+}
+
+// LibreOffice grows a box to its text as it opens the file, and to a line where it has none. A painted one, such as a
+// thin bar, keeps its height.
+export function textBoxXml(box: Box, look: Look, deck: Deck): string {
+    const at = inPoints(box, deck);
+    const grows = look.text?.grows === true && look.fill === NO_FILL && look.stroke === NO_STROKE;
+    const style = graphicStyle(look, deck, ` draw:auto-grow-height="${grows}"`);
+    return `<draw:frame draw:style-name="${style}"${boxAttributes(at)}><draw:text-box>${look.text?.xml ?? ''}</draw:text-box></draw:frame>`;
+}
+
+// The canvas lays an element's gradient along the units of its box and turns it with the box, where LibreOffice draws one
+// at its angle on the slide. A slide's own is at that angle, which the default box gives.
+export function paintAttributes(
+    paint: FillPaint,
+    { common }: Deck,
+    opacity = 1,
+    { width, height, angle: turn }: Pick<Box, 'width' | 'height' | 'angle'> = { width: 1, height: 1, angle: 0 },
+): string {
+    if (paint.type === 'solid') return fillAttributes(paint.color, opacity);
+    const along = paint.angle * DEG_TO_RAD;
+    const angle = Math.atan2(height * Math.sin(along), width * Math.cos(along)) / DEG_TO_RAD + turn;
+    return gradientAttributes(common, { ...paint, angle }, opacity);
+}
+
+export function strokeOf({ strokeColor, strokeWidth, strokeStyle }: Stroke, { scale }: Deck): OdfStroke {
+    return { color: strokeColor, widthPt: strokeWidth * scale, style: strokeStyle };
+}
+
+// ── Geometries ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+export const RECTANGLE =
+    '<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="rectangle" draw:enhanced-path="M 0 0 L 21600 0 21600 21600 0 21600 0 0 Z N"/>';
+const ELLIPSE =
+    '<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:glue-points="10800 0 3163 3163 0 10800 3163 18437 10800 21600 18437 18437 21600 10800 18437 3163" draw:text-areas="3163 3163 18437 18437" draw:type="ellipse" draw:enhanced-path="U 10800 10800 10800 10800 0 360 Z N"/>';
+const DIAMOND =
+    '<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:glue-points="10800 0 0 10800 10800 21600 21600 10800" draw:text-areas="5400 5400 16200 16200" draw:type="diamond" draw:enhanced-path="M 10800 0 L 21600 10800 10800 21600 0 10800 10800 0 Z N"/>';
+
+const PIE_DEGREE = 60_000;
+
+function pieAngle(degrees: number): number {
+    return Math.round(normalizeAngle(degrees) * PIE_DEGREE) % (360 * PIE_DEGREE);
+}
+
+// The name LibreOffice gives PowerPoint's own pie, whose two angles are its modifiers. A program that knows no such
+// name draws the path.
+function pieXml({ width, height }: Box, start: number, end: number): string {
+    const on = (angle: number) => {
+        const visual = ((angle / PIE_DEGREE) * Math.PI) / 180;
+        const t = Math.atan2(width * Math.sin(visual), height * Math.cos(visual));
+        return `${unit((1 + Math.cos(t)) / 2)} ${unit((1 + Math.sin(t)) / 2)}`;
+    };
+    const path = `V 0 0 ${SPAN} ${SPAN} ${on(start)} ${on(end)} L ${SPAN / 2} ${SPAN / 2} Z N`;
+    return `<draw:enhanced-geometry svg:viewBox="${VIEW_BOX}" draw:type="ooxml-pie" draw:modifiers="${start} ${end}" draw:enhanced-path="${path}"/>`;
+}
+
+// A path counts in units of its box, fine enough for every decimal a stored path has.
+const SPAN = 100_000;
+const VIEW_BOX = `0 0 ${SPAN} ${SPAN}`;
+
+function unit(share: number): number {
+    return Math.round(share * SPAN);
+}
+
+// Commands in px from the corner of their box, in the box's units.
+export function inUnits(commands: PathCommand[], { width, height }: Box): PathCommand[] {
+    return commands.map(({ op, points }) => ({
+        op,
+        points: points.map(({ x, y }) => ({ x: unit(x / (width || 1)), y: unit(y / (height || 1)) })),
+    }));
+}
+
+export function freeformXml(commands: PathCommand[], filled: boolean): string {
+    return `<draw:enhanced-geometry svg:viewBox="${VIEW_BOX}" draw:type="non-primitive" draw:enhanced-path="${filled ? '' : 'F '}${pathData(commands)} N"/>`;
+}
+
+function pathData(commands: PathCommand[]): string {
+    return commands.map(({ op, points }) => [op, ...points.flatMap(({ x, y }) => [x, y])].join(' ')).join(' ');
+}
+
+const FULL_TURN = 2 * Math.PI;
+
+// A rounded outline is its core's edges pushed out by the radius, joined by arcs about the core's corners. The arcs are
+// curves, since Google Slides draws nothing of a path with arc commands in it.
+function outlineGeometryXml({ core, radius }: { core: Point[]; radius: number }, box: Box): string {
+    const next = (i: number) => (i + 1) % core.length;
+    // The core winds clockwise with y pointing down, so an edge's outward normal is a quarter turn back from it.
+    const normals = core.map(({ x, y }, i) => Math.atan2(x - core[next(i)].x, core[next(i)].y - y));
+    const sides = core.flatMap((_, i): PathCommand[] => {
+        const corner = core[next(i)];
+        // A core of one point has no edges, and its corner is the whole circle.
+        const sweep = (normals[next(i)] - normals[i] + FULL_TURN) % FULL_TURN || FULL_TURN;
+        const edge: PathCommand = { op: 'L', points: [onCircle(corner, radius, normals[i])] };
+        return [...(core.length > 1 ? [edge] : []), ...cornerCurves(corner, radius, normals[i], sweep)];
+    });
+    const start: PathCommand = { op: 'M', points: [onCircle(core[0], radius, normals[0])] };
+    return freeformXml(inUnits([start, ...sides, { op: 'Z', points: [] }], box), true);
+}
+
+// The point at an angle, or `along` radii from it on the tangent there.
+function onCircle(center: Point, radius: number, angle: number, along = 0): Point {
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    return { x: center.x + radius * (cos - along * sin), y: center.y + radius * (sin + along * cos) };
+}
+
+// An arc with the clock, a quarter turn to a curve at most.
+function cornerCurves(center: Point, radius: number, from: number, sweep: number): PathCommand[] {
+    const count = Math.ceil(sweep / (Math.PI / 2));
+    const step = sweep / count;
+    const reach = (4 / 3) * Math.tan(step / 4);
+    return Array.from({ length: count }, (_, i) => {
+        const [start, end] = [from + i * step, from + (i + 1) * step];
+        const points = [
+            onCircle(center, radius, start, reach),
+            onCircle(center, radius, end, -reach),
+            onCircle(center, radius, end),
+        ];
+        return { op: 'C', points };
+    });
+}

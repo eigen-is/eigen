@@ -1,9 +1,10 @@
+// XML as a tree with its namespaces resolved, the lookups into it and the way back to text, for the Office and
+// OpenDocument files and the DAV protocols. Bun's tree shape keeps document order but reports names as written. Callers
+// bound their input: a tree costs about 100× the input in memory when the input is all small elements, and
+// 20–40× for text in runs, as in a docx.
+
 import { XML } from 'bun';
 import { ApiError, isOutOfMemory } from './errors';
-
-// Bun's tree shape keeps document order; namespaces are resolved here, since Bun reports names as written.
-// Callers bound their input: a tree costs about 100× the input in memory when the input is all small elements, and
-// 20–40× for text in runs, as in a docx.
 
 export type XmlElement = {
     name: string;
@@ -18,7 +19,8 @@ export type XmlElement = {
 
 type XmlContent = string | XmlElement | XML.Comment | XML.ProcessingInstruction;
 
-// Every refusal of parseXml (malformed, DOCTYPE, too deep, a namespace rule) and of serializeXmlChildren is this 400.
+// Every refusal of parseXml (malformed, DOCTYPE, too deep, too many attributes, a namespace rule) and of
+// serializeXmlChildren is this 400.
 export class XmlError extends ApiError {
     public constructor(message: string, options?: ErrorOptions) {
         super(400, message, options);
@@ -31,13 +33,20 @@ const XMLNS_NAMESPACE = 'http://www.w3.org/2000/xmlns/';
 // Shared, so an element without a prefixed attribute costs no object of its own.
 const NO_ATTRIBUTE_NS: Readonly<Record<string, string>> = Object.freeze({});
 
+type ParseOptions = {
+    // A namespace by the one it is read as.
+    aliases?: ReadonlyMap<string, string>;
+    // Of one element, its namespace declarations included.
+    maxAttributes?: number;
+};
+
 // Blank input is null rather than an error: an empty PROPFIND means allprop, an empty PROPPATCH does nothing.
-export function parseXml(input: string | Uint8Array, aliases?: ReadonlyMap<string, string>): XmlElement | null {
+export function parseXml(input: string | Uint8Array, options: ParseOptions = {}): XmlElement | null {
     const prolog =
         typeof input === 'string' ? scanProlog(input, input.charCodeAt(0) === 0xfeff ? 1 : 0, true) : scanBytes(input);
     if (prolog === 'blank') return null;
     try {
-        return resolve(XML.parse(input, { compact: false }), aliases);
+        return resolve(XML.parse(input, { compact: false }), options);
     } catch (error) {
         if (error instanceof SyntaxError || (error instanceof RangeError && !isOutOfMemory(error))) {
             throw new XmlError('Malformed XML', { cause: error });
@@ -103,7 +112,7 @@ type Namespace = { uri: string; id: number };
 const NO_NAMESPACE: Namespace = { uri: '', id: 0 };
 
 // An explicit stack, as recursion barely outlasts Bun's nesting limit; bindings are undone by setting, since a delete costs JSC's Map its size.
-function resolve(root: XML.Node, aliases: ReadonlyMap<string, string> | undefined): XmlElement {
+function resolve(root: XML.Node, { aliases, maxAttributes = Number.POSITIVE_INFINITY }: ParseOptions): XmlElement {
     const known = new Map<string, Namespace>();
     const namespace = (uri: string): Namespace => {
         const made = known.get(uri) ?? { uri, id: known.size + 1 };
@@ -121,7 +130,9 @@ function resolve(root: XML.Node, aliases: ReadonlyMap<string, string> | undefine
         const { name, attributes } = node;
         const shadowed: [string, Namespace?][] = [];
         let prefixed = false;
+        let count = 0;
         for (const attribute in attributes) {
+            if (++count > maxAttributes) throw new XmlError('Too many attributes');
             const prefix = declaredPrefix(attribute);
             if (prefix === undefined) {
                 prefixed ||= attribute.includes(':');
@@ -219,8 +230,10 @@ export function xmlChildren(element: XmlElement, ns: string, local: string): Xml
     );
 }
 
-export function xmlChild(element: XmlElement, ns: string, local: string): XmlElement | undefined {
-    return element.children.find(
+// Nothing for an absent element, so lookups chain. xmlElements and xmlChildren ask for one: an empty list would read as
+// an answer, such as a PROPFIND without a prop.
+export function xmlChild(element: XmlElement | undefined, ns: string, local: string): XmlElement | undefined {
+    return element?.children.find(
         (child): child is XmlElement => isXmlElement(child) && child.ns === ns && child.local === local,
     );
 }
@@ -248,8 +261,8 @@ export function xmlTrimmedText(element: XmlElement | undefined): string {
     return element ? xmlText(element).trim() : '';
 }
 
-export function xmlAttr(element: XmlElement, ns: string, local: string): string | undefined {
-    if (local.includes(':')) return undefined;
+export function xmlAttr(element: XmlElement | undefined, ns: string, local: string): string | undefined {
+    if (!element || local.includes(':')) return undefined;
     if (ns === '') {
         return local === 'xmlns' || !Object.hasOwn(element.attributes, local) ? undefined : element.attributes[local];
     }

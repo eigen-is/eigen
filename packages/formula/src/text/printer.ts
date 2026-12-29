@@ -100,7 +100,7 @@ function print(node: FormulaNode, stored: boolean, row: number, column: number, 
 
 // The one spelling of a number: the shortest digits that read back as it, plain where Excel rewrites a literal to
 // plain digits on entry. JavaScript turns to E notation at 1E+21, as Excel does, but below 1 already at 1E-7.
-function numberText(value: number): string {
+export function numberText(value: number): string {
     const short = String(value);
     if (!short.includes('e')) return short;
     const [mantissa, power] = short.split('e');
@@ -175,22 +175,36 @@ function reference(
             (columns ? `C${storedIndex(node.column2, flags & RefFlag.Column2Absolute)}` : '');
         return `${prefix}${start}:${end}`;
     }
+    const corners = cornersAt(node, hostRow, hostColumn);
+    if (corners === null) return `${prefix}#REF!`;
+    const { top, left, bottom, right } = corners;
+    if (op === RefKind.Cell) return prefix + left + top;
+    if (op === RefKind.Columns) return `${prefix}${left}:${right}`;
+    if (op === RefKind.Rows) return `${prefix}${top}:${bottom}`;
+    return `${prefix}${left}${top}:${right}${bottom}`;
+}
+
+// The labels of a reference's lines at a host, each with its own $, or null when it falls off the grid there. The
+// corners come in order, as Excel shows a range.
+export function cornersAt(
+    node: FormulaNode,
+    hostRow: number,
+    hostColumn: number,
+): { top: string; left: string; bottom: string; right: string } | null {
+    const { op, flags } = node;
     const rowEnds: Ends = { first: 0, second: 0 };
     const columnEnds: Ends = { first: 0, second: 0 };
     const onGrid =
         endsAt(node, true, hostRow, GRID_ROWS, rowEnds) && endsAt(node, false, hostColumn, GRID_COLUMNS, columnEnds);
-    if (!onGrid) return `${prefix}#REF!`;
+    if (!onGrid) return null;
     let top = (flags & RefFlag.RowAbsolute ? '$' : '') + (rowEnds.first + 1);
     let left = (flags & RefFlag.ColumnAbsolute ? '$' : '') + columnLabel(columnEnds.first);
-    if (op === RefKind.Cell) return prefix + left + top;
+    if (op === RefKind.Cell) return { top, left, bottom: top, right: left };
     let bottom = (flags & RefFlag.Row2Absolute ? '$' : '') + (rowEnds.second + 1);
     let right = (flags & RefFlag.Column2Absolute ? '$' : '') + columnLabel(columnEnds.second);
-    // The corners print in order at this host, each coordinate taking its $ along, as Excel shows a range.
     if (rowEnds.first > rowEnds.second) [top, bottom] = [bottom, top];
     if (columnEnds.first > columnEnds.second) [left, right] = [right, left];
-    if (op === RefKind.Columns) return `${prefix}${left}:${right}`;
-    if (op === RefKind.Rows) return `${prefix}${top}:${bottom}`;
-    return `${prefix}${left}${top}:${right}${bottom}`;
+    return { top, left, bottom, right };
 }
 
 function storedIndex(value: number, absolute: number): string {

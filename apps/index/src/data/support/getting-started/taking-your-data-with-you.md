@@ -6,7 +6,7 @@ category: Basics
 tags: [getting-started, export, download, backup, data]
 related: [chat/share-files, stickies/attach-files-to-a-card, admin/backup-contents, drive/download-files, mail/download-an-email, mail/download-your-mailbox, contacts/export-contacts, calendar/export-events, connect/overview, admin/back-up-home]
 order: 8
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 Your data in Eigen is yours, and you can leave with it. Most apps save what you made in a standard format that other programs open. This page lists what you get from each app and links to the steps.
@@ -31,9 +31,9 @@ Export one event or a whole calendar as an `.ics` file. See [Export a calendar o
 
 Each app downloads a copy in the format other programs use:
 
-- **Docs**: Word, PDF, or a web page. See [Export to Word, PDF, or HTML](/support/docs/export).
-- **Sheets**: Excel, PDF, or a web page. See [Download a spreadsheet](/support/sheets/export-spreadsheet).
-- **Slides**: PowerPoint, PDF, or a web page. See [Export a presentation](/support/slides/export-slides).
+- **Docs**: Word, OpenDocument, PDF, or a web page. See [Export a document](/support/docs/export).
+- **Sheets**: Excel, OpenDocument, PDF, or a web page. See [Download a spreadsheet](/support/sheets/export-spreadsheet).
+- **Slides**: PowerPoint, OpenDocument, PDF, or a web page. See [Export a presentation](/support/slides/export-slides).
 - **Vector**: SVG or PDF. See [Download a drawing as SVG or PDF](/support/vector/export-drawing).
 
 ## Chat and Stickies

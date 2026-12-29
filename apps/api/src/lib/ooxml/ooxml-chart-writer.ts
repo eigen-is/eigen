@@ -5,9 +5,7 @@
 // as refs into a workbook embedded beside the part, laid out as desktop Office lays one out, for its Edit Data.
 
 import { quoteSheetName, rangeToA1 } from '@workspace/formula/text';
-import { gradientStops } from '@workspace/lib/background';
 import {
-    BAR_GROUP_WIDTH,
     CHART_TITLE_SCALE,
     chartColor,
     chartFontSize,
@@ -17,12 +15,10 @@ import {
     chartPlacement,
     chartPointColor,
     chartRunsMaxMin,
-    chartSeriesAxis,
     chartSeriesGroups,
     chartSeriesStyle,
     chartSeriesType,
     chartStacking,
-    chartValueFormat,
     GRIDLINE_OPACITY,
     isHorizontalChart,
     isPercentAxis,
@@ -40,11 +36,18 @@ import type {
     RangeChartData,
     RangeChartSeries,
 } from '@workspace/lib/types/chart';
-import { CHART_VALUE_AXIS_IDS } from '@workspace/lib/types/chart';
-import { isBordered, isTransparentFill, parseFill, TRANSPARENT_COLOR } from '@workspace/lib/vector';
+import { TRANSPARENT_COLOR } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Book } from '@workspace/sheet/engine';
 import { BLANK_SHEET_ID, engineBook, loadBook } from '@workspace/sheet/engine';
+import {
+    gapWidth,
+    inverted,
+    PERCENT_AXIS_FORMAT,
+    plainBackground,
+    seriesFormat,
+    writtenAxes,
+} from '../charts/written-chart';
 import { clampTextSize, DEGREE, solidFillXml } from './drawingml';
 import { A_NS, C_NS, EMU_PER_POINT, R_NS } from './ooxml';
 import { LEGEND_BY_POSITION, PLACEMENT_BY_CROSS_BETWEEN, STACKING_BY_GROUPING } from './ooxml-chart';
@@ -59,7 +62,7 @@ export type ChartWriteOptions = {
     ranges?: (sheetId: string) => string | undefined;
     // What range data's cells show (resolveRangeChartData), with a series for each that has values. It becomes the
     // refs' caches, which Excel shows until it recalculates. Without it the refs are written without caches.
-    cache?: ChartData;
+    shown?: ChartData;
     look: ChartLook;
     frame: ChartFrame;
     // For a docx or a pptx: the r:id of the part's relationship to the workbook that holds its inline data. The refs
@@ -75,14 +78,6 @@ const VALUE_AXIS: Record<ChartValueAxisId, number> = { y: 2, y2: 4 };
 const CATEGORY_AXIS = 1;
 const HIDDEN_CATEGORY_AXIS = 3;
 
-// ST_GapAmount's largest gap, in percent of a bar's width.
-const MAX_GAP_WIDTH = 500;
-
-// A 100% stack's value axis runs from 0 to 1, so Excel labels it in this whatever the values' format.
-const PERCENT_AXIS_FORMAT = '0%';
-
-// The reader's tables, inverted. Where two spellings read the same, the reader's first is the one written:
-// clustered rather than standard, r rather than tr.
 const GROUPING_BY_STACKING = inverted(STACKING_BY_GROUPING);
 const POSITION_BY_LEGEND = inverted(LEGEND_BY_POSITION);
 const CROSS_BETWEEN_BY_PLACEMENT = inverted(PLACEMENT_BY_CROSS_BETWEEN);
@@ -91,21 +86,6 @@ const CROSS_BETWEEN_BY_PLACEMENT = inverted(PLACEMENT_BY_CROSS_BETWEEN);
 // writes it, so no host part has to.
 export function chartGraphicXml(rId: string): string {
     return `<a:graphic><a:graphicData uri="${C_NS}"><c:chart xmlns:c="${C_NS}" xmlns:r="${R_NS}" r:id="${rId}"/></a:graphicData></a:graphic>`;
-}
-
-// Whether the part draws the look plainer than Eigen does: a sketch, hatch, dash or gradient goes plain. A host whose
-// frame turns or fades the chart passes that as `layer`, since no chart part carries either.
-export function chartLookSimplified(look: ChartLook, layer?: { angle: number; opacity: number }): boolean {
-    const background = parseFill(look.fill);
-    return (
-        look.roughness > 0 ||
-        look.axisStyle !== 'solid' ||
-        (look.strokeStyle !== 'solid' && isBordered(look)) ||
-        (look.seriesFillStyle !== 'solid' && look.seriesFillStyle !== 'none') ||
-        background.type === 'gradient' ||
-        (background.style !== 'solid' && !isTransparentFill(background)) ||
-        (layer !== undefined && (layer.angle !== 0 || layer.opacity !== 100))
-    );
 }
 
 // Whether Office draws the chart's values differently, or the reader reads them back so: columns on both value axes,
@@ -117,26 +97,21 @@ export function chartAxesSimplified(spec: ChartSpec): boolean {
 
 export function writeChart(
     spec: ChartSpec,
-    { ranges = () => undefined, cache, look, frame, workbook }: ChartWriteOptions,
+    { ranges = () => undefined, shown, look, frame, workbook }: ChartWriteOptions,
 ): string {
     const sizes = textSizes(frame);
     const emu = (px: number) => Math.round(px * frame.emuPerPx);
     const text = textProperties(look.color, spec.chart.fontFamily, sizes.text);
     const embedded = workbook !== undefined && spec.data.source === 'inline';
     const marks = { width: emu(look.seriesStrokeWidth), style: look.seriesFillStyle };
-    const series = seriesXml(spec, marks, sourcesOf(spec, ranges, cache, embedded), emu);
+    const series = seriesXml(spec, marks, sourcesOf(spec, ranges, shown, embedded), emu);
     const plot =
         spec.chart.type === 'pie'
             ? `<c:pieChart><c:varyColors val="1"/>${series.join('')}<c:firstSliceAng val="0"/></c:pieChart>`
             : `${groupsXml(spec, series)}${axesXml(spec, look, emu(look.axisWidth), sizes.text)}`;
     const position = chartLegendPosition(spec);
     const legend = position === 'none' ? '' : legendXml(position);
-    const background = parseFill(look.fill);
-    // The writer gives a chart part's background one color, so a gradient is written as its middle color.
-    const { color, opacity } =
-        background.type === 'solid'
-            ? { color: background.color, opacity: 1 }
-            : gradientStops(background.from, background.to, 3)[1];
+    const { color, opacity } = plainBackground(look.fill);
     return [
         `<c:chartSpace xmlns:c="${C_NS}" xmlns:a="${A_NS}" xmlns:r="${R_NS}">`,
         `<c:date1904 val="0"/><c:lang val="en-US"/><c:roundedCorners val="${look.corners === 'straight' ? 0 : 1}"/><c:chart>`,
@@ -169,10 +144,10 @@ function textProperties(color: string, font: string, size: number): string {
 
 type Source = { name: string; data: string; points: number };
 
-function sourcesOf(spec: ChartSpec, ranges: Ranges, cache: ChartData | undefined, embedded: boolean): Source[] {
+function sourcesOf(spec: ChartSpec, ranges: Ranges, shown: ChartData | undefined, embedded: boolean): Source[] {
     const { data } = spec;
     const formatOf = (id: string) => seriesFormat(spec, id) ?? 'General';
-    if (data.source === 'range') return rangeSources(data, ranges, cache, formatOf);
+    if (data.source === 'range') return rangeSources(data, ranges, shown, formatOf);
     return data.series.map((series, i) =>
         embedded
             ? embeddedSource(data.categories, series, i, formatOf(series.id))
@@ -243,24 +218,18 @@ export function embeddedChartBook(spec: ChartSpec): Book | undefined {
     return typeof book === 'string' ? undefined : engineBook(book);
 }
 
-// The format a series' values and their labels are written in. A pie has no value axis to carry y's format, so its
-// values do, which is where Excel reads a pie's.
-function seriesFormat(spec: ChartSpec, id: string): string | null {
-    return chartValueFormat(spec, spec.chart.type === 'pie' ? 'y' : chartSeriesAxis(spec, id));
-}
-
 // A series without values has no place in the cache.
 function rangeSources(
     data: RangeChartData,
     ranges: Ranges,
-    cache: ChartData | undefined,
+    shown: ChartData | undefined,
     formatOf: (id: string) => string,
 ): Source[] {
     let resolved = 0;
     return data.series.map((series) =>
         rangeSource(data.categories, series, ranges, formatOf(series.id), {
-            categories: cache?.categories,
-            series: series.values ? cache?.series[resolved++] : undefined,
+            categories: shown?.categories,
+            series: series.values ? shown?.series[resolved++] : undefined,
         }),
     );
 }
@@ -352,14 +321,10 @@ function groupXml(spec: ChartSpec, type: ChartType, members: readonly string[], 
         return `<c:areaChart><c:grouping val="${grouping}"/><c:varyColors val="0"/>${series}${axes}</c:areaChart>`;
     }
     const stacked = stacking !== 'none';
-    // Office's gap between categories is a share of one bar's width, so the bars side by side and the gap make up the
-    // category. This gap leaves the bars the share Eigen draws them at, up to the widest gap ST_GapAmount allows.
-    const bars = stacked ? 1 : members.length;
-    const gap = Math.min(MAX_GAP_WIDTH, Math.round((100 * bars * (1 - BAR_GROUP_WIDTH)) / BAR_GROUP_WIDTH));
     return [
         `<c:barChart><c:barDir val="${isHorizontalChart(spec) ? 'bar' : 'col'}"/>`,
         `<c:grouping val="${GROUPING_BY_STACKING.get(stacking)}"/><c:varyColors val="0"/>${series}`,
-        `<c:gapWidth val="${gap}"/>${stacked ? '<c:overlap val="100"/>' : ''}${axes}</c:barChart>`,
+        `<c:gapWidth val="${gapWidth(stacked ? 1 : members.length)}"/>${stacked ? '<c:overlap val="100"/>' : ''}${axes}</c:barChart>`,
     ].join('');
 }
 
@@ -430,13 +395,6 @@ function slicesXml(spec: ChartSpec, id: string, points: number, marks: Marks): s
 function markShapeXml(color: string, { width, style }: Marks): string {
     const fill = style === 'none' ? '<a:noFill/>' : solidFillXml(color);
     return `<c:spPr>${fill}${lineXml(width, style === 'solid' ? TRANSPARENT_COLOR : color)}</c:spPr>`;
-}
-
-// The value axes the series are on, y before y2, or y alone for a chart without series.
-function writtenAxes(spec: ChartSpec): ChartValueAxisId[] {
-    const groups = chartSeriesGroups(spec);
-    const used = CHART_VALUE_AXIS_IDS.filter((id) => groups.some(({ axis }) => axis === id));
-    return used.length > 0 ? used : ['y'];
 }
 
 function categoryAxisOf(spec: ChartSpec, axis: ChartValueAxisId): number {
@@ -530,8 +488,4 @@ function titleXml(
 
 function legendXml(position: Exclude<LegendPosition, 'none'>): string {
     return `<c:legend><c:legendPos val="${POSITION_BY_LEGEND.get(position)}"/><c:overlay val="0"/></c:legend>`;
-}
-
-function inverted<K, V>(read: ReadonlyMap<K, V>): Map<V, K> {
-    return new Map([...read].reverse().map(([key, value]) => [value, key]));
 }

@@ -1,6 +1,6 @@
 ---
 title: Slides
-description: Decks you build in the browser and present from it, with PowerPoint files in and out, on your own server.
+description: Decks you build in the browser and present from it, with PowerPoint and OpenDocument files in and out, on your own server.
 ---
 
 eigen|slides⟩ is [where you build presentations](/support/slides/get-started) in Eigen. You make a deck slide by slide, with the slides in a rail on the left and the one you edit in the middle. When it is done, you present it from the same browser tab.
@@ -40,6 +40,6 @@ You [share a deck](/support/slides/share-and-comment) with people, a team or a l
 
 Anyone with edit access can also leave a comment on a text box, an image or a shape. It opens a thread, and you resolve it when the slide is right.
 
-## PowerPoint files
+## PowerPoint and LibreOffice files
 
-You can [bring a `.pptx` in](/support/slides/import-powerpoint), as a new deck or as extra slides in the one you have open. Text, shapes, pictures, charts and backgrounds come across. You [download any deck](/support/slides/export-slides) as PowerPoint, PDF or a web page.
+You can [bring a `.pptx` or `.odp` in](/support/slides/import-powerpoint), as a new deck or as extra slides in the one you have open. Text, shapes, pictures, charts and backgrounds come across. You [download any deck](/support/slides/export-slides) as PowerPoint, OpenDocument, PDF or a web page.

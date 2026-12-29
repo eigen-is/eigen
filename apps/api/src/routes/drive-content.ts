@@ -7,6 +7,7 @@
 import type {
     ConvertResult,
     DocumentImportOptions,
+    DocumentUploadOptions,
     DriveImportSource,
     ImportResult,
 } from '@workspace/lib/types/drive-convert';
@@ -28,7 +29,7 @@ import { getReadDrive, getReaderAccess, getSharedDrive, readImportSourceBytes } 
 import { serveFile } from '../lib/drive/serve-file';
 import { exportDocument } from '../lib/export/export-document';
 import { EXPORT_CSP } from '../lib/export/sanitize';
-import { convertToDocument, importIntoDocument } from '../lib/import/import-document';
+import { convertToDocument, importFormatOf, importIntoDocument } from '../lib/import/import-document';
 import {
     assertEmlPreviewable,
     assertIcsPreviewable,
@@ -61,6 +62,24 @@ void _documentImportSchemaMatchesType;
 
 // An intersection as the one object type a schema's Static is, which TypesEqual tells apart.
 type Flatten<T> = { [K in keyof T]: T[K] };
+
+// The upload's query, since its body is the file: how it comes in, and the format, as the bytes have no name.
+const documentUploadSchema = t.Object({
+    ...documentImportSchema.properties,
+    format: t.Union([
+        t.Literal('docx'),
+        t.Literal('odt'),
+        t.Literal('xlsx'),
+        t.Literal('ods'),
+        t.Literal('pptx'),
+        t.Literal('odp'),
+    ]),
+});
+const _documentUploadSchemaMatchesType: TypesEqual<
+    Static<typeof documentUploadSchema>,
+    Flatten<DocumentUploadOptions>
+> = true;
+void _documentUploadSchemaMatchesType;
 
 // The Drive pick's body: the file it reads, and how it comes in.
 const documentImportFromDriveSchema = t.Object({
@@ -135,6 +154,7 @@ export const driveContentRouter = new Elysia({ name: 'drive-content' })
                     drive,
                     path,
                     Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+                    query.format,
                     query,
                     user,
                     priority,
@@ -143,8 +163,7 @@ export const driveContentRouter = new Elysia({ name: 'drive-content' })
                 return { success: true, summary };
             });
         },
-        // The body is the file, so the mode rides in the query.
-        { query: documentImportSchema, auth: true, parse: 'none' },
+        { query: documentUploadSchema, auth: true, parse: 'none' },
     )
     .post(
         '/drive/:ownerId/:mountId/file/:pathId/import-from-drive',
@@ -157,8 +176,8 @@ export const driveContentRouter = new Elysia({ name: 'drive-content' })
             if (!canWrite) throw new ApiError(403, 'No write permission');
             return await drive.withHomeHeld(async () => {
                 const maxSize = await getUploadMaxSize(params.ownerId, params.mountId);
-                // Any plain file is a candidate: importIntoDocument's transform is what validates the bytes.
-                const bytes = await readImportSourceBytes(user, body, {
+                // Any plain file is read, and its name then says whether the document takes it.
+                const { name, bytes } = await readImportSourceBytes(user, body, {
                     accepts: () => true,
                     rejection: 'Source is not a file',
                     maxBytes: maxSize,
@@ -167,6 +186,7 @@ export const driveContentRouter = new Elysia({ name: 'drive-content' })
                     drive,
                     path,
                     Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+                    importFormatOf(path, name),
                     { mode: body.mode, afterFrameId: body.afterFrameId },
                     user,
                     priority,

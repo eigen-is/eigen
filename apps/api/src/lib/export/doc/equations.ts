@@ -51,9 +51,10 @@ export async function svgEquations(roots: JSONContent[]): Promise<Map<string, Eq
     return drawings;
 }
 
-// Without the annotation, which no screen draws and the sanitizer would keep as text; the PDF's MathJax draws it too.
-export function equationMathml(row: MathRow, display: boolean): string {
-    const math = writeMathml(row);
+// Without the LaTeX, which no screen draws and the sanitizer would keep as text; the PDF's MathJax draws it too. Only an
+// odt takes the StarMath.
+export function equationMathml(row: MathRow, display: boolean, starMath?: string): string {
+    const math = writeMathml(row, starMath, 'StarMath 5.0');
     return display ? math.replace('<math', '<math display="block"') : math;
 }
 

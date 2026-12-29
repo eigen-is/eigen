@@ -1,9 +1,10 @@
-// The editor's look in OOXML values, from the editor's prose stylesheet: the writer draws it, and the reader
-// recognizes it where a re-save drops the writer's styles and keeps it as direct formatting. It also holds the rough
-// measures of that look the exports estimate with, such as a character's width.
+// The editor's look in the units a document file counts in, such as twips, from the editor's prose stylesheet. The docx
+// and odt writers draw it, and their readers take it as no format of the file's own, or recognize it where a re-save
+// drops the writer's styles. It also has the names of Eigen's own styles and a character's rough width, which the
+// exports estimate with.
 
 import type { JSONContent } from '@tiptap/core';
-import { EIGEN_FONT_NAMES, FOOTNOTE_FONT_SIZE, getFontName } from '@workspace/lib/constants/fonts';
+import { EIGEN_FONT_NAMES, FOOTNOTE_FONT_SIZE, fontLineHeight, getFontName } from '@workspace/lib/constants/fonts';
 import type { NormalStyle, TitleType } from '@workspace/lib/docs/eigendoc';
 import {
     DOC_PROSE_CLASS,
@@ -11,9 +12,9 @@ import {
     listTypeOfStyle,
     ptToPx,
     ptToTwips,
+    pxToPt,
     readParagraphFormat,
 } from '@workspace/lib/docs/eigendoc';
-import { LIST_FORMATS, LIST_LEVELS, SINGLE_LINE, TWIPS_PER_PX } from '../ooxml/wordml';
 import { cssColorToHex } from './colors';
 import { proseValue, proseValueIfSet } from './prose-css';
 
@@ -30,6 +31,8 @@ export function twips(pt: number): number {
     return Math.round(ptToTwips(pt));
 }
 
+export const TWIPS_PER_PX = ptToTwips(pxToPt(1));
+
 export function halfPoints(pt: number): number {
     return Math.round(pt * 2);
 }
@@ -37,7 +40,7 @@ export function halfPoints(pt: number): number {
 // sz in eighths of a point, space in points.
 export type WordBorder = { sz: number; space: number; color: string };
 
-export function proseColor(selector: string, property: string): string {
+function proseColor(selector: string, property: string): string {
     const value = proseValue(selector, property);
     const hex = cssColorToHex(value);
     if (!hex) throw new Error(`eigen-prose.css color ${value} on ${selector} has no docx spelling`);
@@ -62,6 +65,9 @@ export function boxSide(shorthand: string, side: 'top' | 'right' | 'bottom' | 'l
 // height counts its text in the Normal's face, and whether the notes fit on a page counts in any face a run may use.
 export const CHARACTER_WIDTH_EM = { normal: 0.55, anyFace: 0.6 };
 
+// A look's line counts in 240ths of the font's own single line, as Word's auto line does.
+export const SINGLE_LINE = 240;
+
 // The prose body, the size every em in the body text is of.
 export const BODY = {
     font: proseFont('.eigen-prose'),
@@ -70,12 +76,12 @@ export const BODY = {
 };
 
 // A length an element in the body text takes, in twips.
-export function proseTwips(selector: string, property: string): number {
+function proseTwips(selector: string, property: string): number {
     return twips(cssPt(proseValue(selector, property), BODY.sizePt));
 }
 
 // A solid border shorthand, its width in eighths of a point.
-export function proseBorder(selector: string, property: string): Omit<WordBorder, 'space'> {
+function proseBorder(selector: string, property: string): Omit<WordBorder, 'space'> {
     const value = proseValue(selector, property);
     const [width = '', style, color = ''] = value.trim().split(/\s+/);
     if (style !== 'solid') throw new Error(`eigen-prose.css border ${value} on ${selector} has no docx spelling`);
@@ -117,6 +123,8 @@ export const CODE_LOOK = {
 
 const CODE_BORDER_EIGHTHS = 4;
 
+const CODE_TEXT_PT = cssPt(proseValue('.eigen-prose pre code', 'font-size'), BODY.sizePt);
+
 // Shading stops at borders, so borders in the fill carry it over the padding; the indent sets the box on the column.
 function codeBlockLook() {
     const padding = proseValue('.eigen-prose pre', 'padding');
@@ -127,14 +135,51 @@ function codeBlockLook() {
         color: fill,
     });
     const [vertical, horizontal] = [border('top'), border('left')];
+    const margin = proseValue('.eigen-prose pre', 'margin');
+    // Word rounds a size to half a point.
+    const sizePt = halfPoints(CODE_TEXT_PT) / 2;
+    const lineHeight = Number(proseValue('.eigen-prose pre', 'line-height'));
     return {
         fill,
+        color: proseColor('.eigen-prose pre code', 'color'),
+        sizePt,
+        before: twips(cssPt(boxSide(margin, 'top'), BODY.sizePt)),
+        after: twips(cssPt(boxSide(margin, 'bottom'), BODY.sizePt)),
+        // A code block's CSS line is a multiple of its size, and a file's of its font's own line at the rounded size.
+        line: autoLine((lineHeight * CODE_TEXT_PT) / (sizePt * fontLineHeight(CODE_LOOK.font))),
         borders: { top: vertical, left: horizontal, bottom: vertical, right: horizontal },
         indent: twips(horizontal.space + CODE_BORDER_EIGHTHS / 8),
     };
 }
 
+// The paragraph styles of Eigen's own that a reader knows again by name, the same in every document file.
+export const OWN_STYLES = { codeBlock: 'Code Block', spacer: 'Spacer', taskDone: 'Task Done' } as const;
+
+// LibreOffice's name for the style of a quote. A deeper one, and what stands in one, have names of Eigen's own after it,
+// such as Quotations 2 Code Block.
+export function quoteStyleName(depth: number, inner?: string): string {
+    return `Quotations${depth > 1 ? ` ${depth}` : ''}${inner ? ` ${inner}` : ''}`;
+}
+
+const QUOTE_STYLE = /^Quotations(?: (\d+))?(?: (.+))?$/i;
+
+export function quoteOfStyle(styleName: string): { depth: number; inner: string | undefined } | undefined {
+    const [found, depth = '1', inner] = QUOTE_STYLE.exec(styleName) ?? [];
+    return found === undefined ? undefined : { depth: Number(depth), inner };
+}
+
 export const CODE_BLOCK_LOOK = codeBlockLook();
+
+const RULE_MARGIN = proseValue('.eigen-prose hr', 'margin');
+
+export const RULE_LOOK = {
+    border: proseBorder('.eigen-prose hr', 'border-top'),
+    before: twips(cssPt(boxSide(RULE_MARGIN, 'top'), BODY.sizePt)),
+    after: twips(cssPt(boxSide(RULE_MARGIN, 'bottom'), BODY.sizePt)),
+};
+
+// A task's box as text, checked and not, as Word and LibreOffice draw their checkboxes.
+export const CHECKBOX_GLYPHS = { checked: '☒', unchecked: '☐' } as const;
 
 function smallLook() {
     const sizePt = cssPt(proseValue('.eigen-prose small', 'font-size'), BODY.sizePt);
@@ -142,6 +187,9 @@ function smallLook() {
 }
 
 export const SMALL_LOOK = smallLook();
+
+// The color of a highlight that names none: the browser's yellow <mark>, which is also Word's yellow highlight.
+export const DEFAULT_HIGHLIGHT = 'FFFF00';
 
 export const CAPTION_LOOK = {
     sizePt: cssPt(proseValue('.eigen-prose figcaption', 'font-size'), BODY.sizePt),
@@ -152,7 +200,7 @@ export const CAPTION_LOOK = {
 // too. eigen-prose.css can't give it, as the editor lists its notes off the page's prose.
 export const FOOTNOTE_LOOK = { sizePt: FOOTNOTE_FONT_SIZE, line: SINGLE_LINE, after: 0 };
 
-type TextLook = { color?: string; italic?: true };
+export type TextLook = { color?: string; italic?: true };
 
 // The color and italic eigen-prose.css gives an element's text, where it gives any: a highlighted code token's, a heading's.
 export function proseTextLook(selector: string): TextLook {
@@ -254,16 +302,49 @@ export const FIGURE_MARGIN = {
     bottom: twips(cssPt(boxSide(FIGURE_MARGIN_CSS, 'bottom'), BODY.sizePt)),
 };
 
+// The gap the text keeps from a frame wrapped on `side`, per edge, in the unit `fromPt` converts to. It is the
+// stylesheet's float margin, as the HTML draws it.
+export function wrapGap(
+    side: 'left' | 'right',
+    fromPt: (pt: number) => number,
+): { top: number; right: number; bottom: number; left: number } {
+    const float = proseValue(`.eigen-prose .figure[data-layout="wrap-${side}"]`, 'margin');
+    const edge = (name: 'top' | 'right' | 'bottom' | 'left') => fromPt(cssPt(boxSide(float, name), BODY.sizePt));
+    return { top: edge('top'), right: edge('right'), bottom: edge('bottom'), left: edge('left') };
+}
+
 // In twips: the writer spaces the block after an in-flow table by it, and the reader takes that space as the table's.
 export const TABLE_MARGIN = twips(cssPt(boxSide(proseValue('.eigen-prose table', 'margin'), 'bottom'), BODY.sizePt));
 
 // In twips: the margin the writer gives an outermost list's and a quote's last block, and to a table that ends one, so
 // the block after it.
 export const BLOCK_MARGINS = {
-    ul: twips(cssPt(proseValue('.eigen-prose ul', 'margin-bottom'), BODY.sizePt)),
-    ol: twips(cssPt(proseValue('.eigen-prose ol', 'margin-bottom'), BODY.sizePt)),
-    blockquote: twips(cssPt(proseValue('.eigen-prose blockquote', 'margin-bottom'), BODY.sizePt)),
+    ul: proseTwips('.eigen-prose ul', 'margin-bottom'),
+    ol: proseTwips('.eigen-prose ol', 'margin-bottom'),
+    blockquote: proseTwips('.eigen-prose blockquote', 'margin-bottom'),
 };
+
+// In twips: below a numbered list that another one follows.
+export const RUNS_ON_MARGIN = proseTwips('.eigen-prose ol:has(+ ol)', 'margin-bottom');
+
+// In twips: the space below each paragraph in one.
+export const INNER_MARGINS = {
+    listItem: proseTwips('.eigen-prose li', 'margin-bottom'),
+    taskItem: proseTwips('.eigen-prose ul[data-type="taskList"] li', 'margin-bottom'),
+    blockquote: twips(cssPt(boxSide(proseValue('.eigen-prose blockquote p', 'margin'), 'bottom'), BODY.sizePt)),
+};
+
+const TOC_ENTRY = '.eigen-prose nav[data-type="table-of-contents"]';
+const TOC_ENTRY_PADDING = boxSide(proseValue(`${TOC_ENTRY} > [data-level]`, 'padding'), 'top');
+
+// In twips: the space below a table of contents' entry and its indent, by level - 1.
+export const TOC_ENTRY_LOOKS = HEADING_LOOKS.map((_look, index) => {
+    const indent = proseValueIfSet(`${TOC_ENTRY} > [data-level="${index + 1}"]`, 'padding-left');
+    return {
+        after: twips(2 * cssPt(TOC_ENTRY_PADDING, BODY.sizePt)),
+        left: indent && twips(cssPt(indent, BODY.sizePt)),
+    };
+});
 
 // In twips: the indent a list level adds to the text of its items.
 export const LIST_LEVEL = proseTwips('.eigen-prose ul', 'padding-left');
@@ -292,18 +373,19 @@ export const LINK_LOOK = {
     underline: proseValue('.eigen-prose a', 'text-decoration') === 'underline',
 };
 
-// eigen-prose.css numbers a list that stores no type by the numbered lists it sits in: `ol`, then Docs' `ol ol` and on.
-const UNTYPED_LIST_FORMATS = Array.from({ length: LIST_LEVELS }, (_, depth) => {
+// eigen-prose.css numbers a list that stores no type by the numbered lists it sits in, nine deep: `ol`, then Docs'
+// `ol ol` and on.
+const UNTYPED_LIST_TYPES = Array.from({ length: 9 }, (_, depth) => {
     const nested = Array(depth + 1)
         .fill('ol')
         .join(' ');
     const style = proseValue(depth === 0 ? '.eigen-prose ol' : `.${DOC_PROSE_CLASS} ${nested}`, 'list-style-type');
-    const format = LIST_FORMATS.get(listTypeOfStyle(style) ?? '');
-    if (!format) throw new Error(`eigen-prose.css numbers a list in ${style}, which Word has no format for`);
-    return format;
+    const type = listTypeOfStyle(style);
+    if (!type) throw new Error(`eigen-prose.css numbers a list in ${style}, which no list type draws`);
+    return type;
 });
 
-// The numFmt an untyped list draws in, `numbered` lists deep; past Word's levels as its last.
-export function untypedListFormat(numbered: number): string {
-    return UNTYPED_LIST_FORMATS[Math.min(numbered, LIST_LEVELS - 1)] ?? 'decimal';
+// The type an untyped list draws as, `numbered` lists deep; past the stylesheet's nine as the ninth.
+export function untypedListType(numbered: number): string {
+    return UNTYPED_LIST_TYPES[Math.min(numbered, UNTYPED_LIST_TYPES.length - 1)] ?? '1';
 }

@@ -1,31 +1,20 @@
 // Turns the paragraph reader's items into the doc's blocks: floats and captions join their paragraph, quotes nest by
 // depth, lists by level, and code lines join into code blocks. The body, a band, a note and a table cell each go
-// through it. The body's figures in front of or behind the text then take their place from their paragraph's box.
+// through it.
 
 import type { JSONContent } from '@tiptap/core';
-import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
+import { isFigureFrameNode, ptToTwips, readParagraphFormat, twipsToPt } from '@workspace/lib/docs/eigendoc';
 import {
-    isFigureFrameNode,
-    isPositioned,
-    PROSE_TEXTBLOCKS,
-    ptToTwips,
-    readFigureFrameAttrs,
-    readParagraphFormat,
-    twipsToPt,
-} from '@workspace/lib/docs/eigendoc';
-import { readStoredEquation } from '../../../document/equation';
-import {
-    anchorIndentPx,
-    anchorPaddingPx,
     BLOCK_MARGINS,
     CODE_BLOCK_LOOK,
     FIGURE_MARGIN,
-    LIST_LEVEL,
     QUOTE_LOOK,
     TABLE_MARGIN,
-    untypedListFormat,
+    untypedListType,
 } from '../../../document/looks';
-import { LIST_FORMATS, LIST_LEVELS, LIST_TYPES } from '../../../ooxml/wordml';
+import { LIST_LEVELS, LIST_TYPES } from '../../../ooxml/wordml';
+import { MAX_QUOTE_DEPTH, numberedWithin } from '../blocks';
+import { inlineText, isFigureOnly, isFrameOnly, isInFlowFigure, isWhitespace } from '../figures';
 import type { ListRef } from './numbering';
 import type { Role } from './styles';
 
@@ -80,108 +69,18 @@ export type Item =
     | { kind: 'block'; node: JSONContent; itemAt?: number }
     | { kind: 'float'; figure: JSONContent };
 
-// Deeper quotes join the deepest, so a hostile indent can't nest without end.
-export const MAX_QUOTE_DEPTH = 8;
-
 const INDENT_TOLERANCE = 60;
 
-const ASCII_WHITESPACE = /^[ \t\r\n]*$/;
-
-export function isWhitespace(node: JSONContent): boolean {
-    return node.type === 'text' && ASCII_WHITESPACE.test(node.text ?? '');
-}
-
-export function buildBlocks(raw: Item[]): JSONContent[] {
+export function assembleBlocks(raw: Item[]): JSONContent[] {
     const items = attachFloatsAndCaptions(joinDeletedMarks(raw));
     assignQuotes(items);
     return buildLevel(items, 0);
-}
-
-// The body's figures in front of or behind the text, which the reader placed as Word does, from the text column and
-// from the paragraph's first line, are placed from their paragraph's box as Eigen draws it: past the indents of the
-// lists and quotes around it and its own, and below the padding above its text. Each leads its paragraph, as the
-// editor keeps it. The writer converts the other way through the same looks.
-export function placeAnchors(blocks: JSONContent[], normal: NormalStyle): JSONContent[] {
-    const walk = (node: JSONContent, indent: number, depth: number, quotes: number) => {
-        if (PROSE_TEXTBLOCKS.includes(node.type ?? '')) {
-            const anchored = node.content?.filter(
-                (child) =>
-                    isFigureFrameNode(child.type) && isPositioned(readFigureFrameAttrs(child.attrs ?? {}).layout),
-            );
-            if (!anchored || anchored.length === 0) return;
-            const contained = depth > 0 || quotes > 0;
-            for (const { attrs } of anchored) {
-                if (!attrs) continue;
-                const { offsetX, offsetY } = readFigureFrameAttrs(attrs);
-                const x = (offsetX ?? 0) - anchorIndentPx(indent, node);
-                const y = offsetY == null ? 0 : offsetY + anchorPaddingPx(node, contained, normal);
-                // The indent and the padding can move an offset past the largest paper, so it is held to it again.
-                const placed = readFigureFrameAttrs({ offsetX: wholePx(x), offsetY: wholePx(y) });
-                attrs['offsetX'] = placed.offsetX;
-                attrs['offsetY'] = placed.offsetY;
-            }
-            node.content = [...anchored, ...(node.content ?? []).filter((child) => !anchored.includes(child))];
-            return;
-        }
-        // As the writer indents them, no deeper than Word's levels.
-        const item = node.type === 'listItem' || node.type === 'taskItem';
-        const quote = node.type === 'blockquote';
-        const inner =
-            indent +
-            (item && depth < LIST_LEVELS ? LIST_LEVEL : 0) +
-            (quote && quotes < LIST_LEVELS ? QUOTE_LOOK.indent : 0);
-        for (const child of node.content ?? []) walk(child, inner, depth + Number(item), quotes + Number(quote));
-    };
-    for (const block of blocks) walk(block, 0, 0, 0);
-    return blocks;
-}
-
-// Never -0, which a stored doc would keep apart from 0.
-function wholePx(px: number): number {
-    return Math.round(px) || 0;
-}
-
-// An equation is set off from the text and equations beside it by a space where none is.
-export function inlineText(nodes: JSONContent[]): string {
-    let text = '';
-    let spaceNext = false;
-    for (const node of nodes) {
-        const equation = node.type === 'equation';
-        const part =
-            node.type === 'hardBreak' ? '\n' : equation ? readStoredEquation(node.attrs ?? {}).text : (node.text ?? '');
-        if (part && text && !/\s$/.test(text) && !/^\s/.test(part) && (spaceNext || equation)) text += ' ';
-        text += part;
-        if (part) spaceNext = equation;
-    }
-    return text;
 }
 
 // Word's Caption style, or a short line of small text, as Google Docs flattens the style.
 export function isCaptionLike(para: ParagraphItem): boolean {
     return !para.empty && (para.role.kind === 'caption' || (para.small && !para.list && !para.task));
 }
-
-// A figure in front of or behind the text is out of the flow, so it counts as whitespace: a heading that anchors one
-// stays a heading, and it takes no caption.
-export function isFigureOnly(para: ParagraphItem): boolean {
-    return para.inlines.some(isInFlowFigure) && holdsOnlyFrames(para);
-}
-
-// A paragraph that holds only figures or text boxes, with one of them in the flow, is aligned and spaced as a figure's:
-// its alignment is the frame's, and its space past the figure's margin its own.
-function isFrameOnly(para: ParagraphItem): boolean {
-    return para.inlines.some(isInFlowFrame) && holdsOnlyFrames(para);
-}
-
-const holdsOnlyFrames = (para: ParagraphItem): boolean =>
-    para.inlines.every((node) => isFigureFrameNode(node.type) || isWhitespace(node));
-
-// A picture or a chart in the flow. A text box in the flow is no figure: it takes no caption, and a paragraph that holds
-// one beside text keeps its role.
-const isInFlowFigure = (node: JSONContent): boolean => node.type !== 'textBox' && isInFlowFrame(node);
-
-const isInFlowFrame = (node: JSONContent): boolean =>
-    isFigureFrameNode(node.type) && !isPositioned(readFigureFrameAttrs(node.attrs ?? {}).layout);
 
 // A blank line before a page ends there and would draw as a blank page in Eigen, whose empty lines are taller than Word's.
 function isBlank(item: Item | undefined): boolean {
@@ -240,7 +139,7 @@ function attachFloatsAndCaptions(raw: Item[]): Item[] {
             // A block figure takes the next line in the Caption style or its look; a wrapped one only a caption in
             // its own frame.
             const previous = items.at(-1);
-            if (previous?.kind === 'para' && isFigureOnly(previous)) {
+            if (previous?.kind === 'para' && isFigureOnly(previous.inlines)) {
                 const figures = previous.inlines.filter(isInFlowFigure);
                 const last = figures.at(-1);
                 const caption = last?.attrs?.['layout']
@@ -611,8 +510,7 @@ function buildFlow(items: Item[]): JSONContent[] {
             const host = hostAt(item.indent);
             if (host) {
                 closeLists(stack.indexOf(host) + 1);
-                numberWithin(block, stack.filter((open) => open.kind === 'orderedList').length);
-                host.item.content?.push(block);
+                host.item.content?.push(numberedWithin(block, numberedLists(stack)));
                 continue;
             }
             closeLists();
@@ -623,8 +521,7 @@ function buildFlow(items: Item[]): JSONContent[] {
             const host = item.itemAt === undefined ? undefined : quoteHost(item.itemAt);
             if (host) {
                 const around = stack.slice(0, stack.indexOf(host) + 1);
-                numberWithin(item.node, around.filter((open) => open.kind === 'orderedList').length);
-                host.item.content?.push(item.node);
+                host.item.content?.push(numberedWithin(item.node, numberedLists(around)));
                 continue;
             }
             closeLists();
@@ -752,7 +649,7 @@ function figureSpaceBefore(para: ParagraphItem, below: number): number | undefin
 
 function textblockOf(para: ParagraphItem, edge: number | undefined, above?: number, below = 0): JSONContent {
     const { textAlign, inlines: content } = para;
-    if (isFrameOnly(para)) {
+    if (isFrameOnly(para.inlines)) {
         for (const figure of content) {
             if (isFigureFrameNode(figure.type) && figure.attrs && !figure.attrs['layout'] && !figure.attrs['alignment'])
                 figure.attrs['alignment'] = textAlign === 'center' || textAlign === 'right' ? textAlign : 'left';
@@ -772,23 +669,10 @@ function textblockOf(para: ParagraphItem, edge: number | undefined, above?: numb
 // does; any other keeps its own, a nested decimal one '1'. A format Eigen has no type for draws decimal, as Word's would.
 function listType(para: ParagraphItem, stack: Open[]): string | null {
     const type = LIST_TYPES.get(para.list?.format ?? '') ?? '1';
-    const numbered = stack.filter((open) => open.kind === 'orderedList').length;
-    return LIST_FORMATS.get(type) === untypedListFormat(numbered) ? null : type;
+    return type === untypedListType(numberedLists(stack)) ? null : type;
 }
 
-// A table's cells and a quote were read as flows of their own, so a list in one took its type at its depth there; in
-// the list item that holds the table or quote, `numbered` lists more surround it.
-function numberWithin(node: JSONContent, numbered: number, depth = 0): void {
-    if (numbered === 0) return;
-    const ordered = node.type === 'orderedList';
-    if (ordered && node.attrs) {
-        const type = node.attrs['type'];
-        const format = typeof type === 'string' ? LIST_FORMATS.get(type) : untypedListFormat(depth);
-        node.attrs['type'] =
-            format === untypedListFormat(depth + numbered) ? null : (LIST_TYPES.get(format ?? '') ?? null);
-    }
-    for (const child of node.content ?? []) numberWithin(child, numbered, depth + (ordered ? 1 : 0));
-}
+const numberedLists = (open: Open[]): number => open.filter(({ kind }) => kind === 'orderedList').length;
 
 // Lists nest by Word's level within one list; across lists by where the number starts, at or right of the open item's
 // text, and tasks by indent. A number that doesn't follow starts a new list.

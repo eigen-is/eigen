@@ -30,7 +30,7 @@ A document, spreadsheet, presentation, or other Eigen file you attach from Drive
 
 ## Open a received attachment
 
-Click a chip to open a preview of the file. Right-click a chip for an uploaded file for more, such as **Download**, **Save to Drive…**, or converting an Excel, Word, or PowerPoint file.
+Click a chip to open a preview of the file. Right-click a chip for an uploaded file for more, such as **Download**, **Save to Drive…**, or converting an Excel, Word, PowerPoint, or OpenDocument file.
 
 ## See all files in a chat
 

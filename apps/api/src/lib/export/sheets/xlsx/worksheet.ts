@@ -12,7 +12,7 @@ import {
     sheetDefaultColWidth,
     sheetDefaultRowHeight,
 } from '@workspace/lib/sheets';
-import type { LineAttrs, Rect } from '@workspace/lib/sheets/ops';
+import type { LineAttrs } from '@workspace/lib/sheets/ops';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { resolveWebLink } from '@workspace/lib/validation';
 import { escapeXml } from '@workspace/lib/xml';
@@ -21,10 +21,11 @@ import { R_NS, SML_NS } from '../../../ooxml/ooxml';
 import type { Relationship } from '../../../ooxml/opc';
 import { uriReference } from '../../../ooxml/opc';
 import { MAX_SHEET_LINKS, pxToColumnWidth } from '../../../ooxml/spreadsheetml';
+import { filterArea, spanWalk } from '../book';
 import { trackLength } from '../cell-style';
+import type { LookColumns } from '../looks';
 import type { GridContext } from './cells';
 import { rectToA1, sheetGrid } from './cells';
-import type { LookColumns } from './looks';
 import { rulesXml } from './rules';
 import type { StyleRegistry } from './styles';
 import { argbOf } from './styles';
@@ -34,12 +35,6 @@ export type WorksheetContext = GridContext & {
     // The drawing relationship's target, when the sheet floats anything.
     drawing?: string;
 };
-
-// The area a sheet's filter spans.
-export function filterArea(sheet: Sheet): Rect | undefined {
-    const [filter] = sheet.records('filter').values();
-    return filter?.rect;
-}
 
 const PAGE_MARGINS = '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>';
 
@@ -96,25 +91,16 @@ function viewsXml({ fields }: Sheet, selected: boolean): string {
 // Columns of one width, one hidden flag and one style are one <col>. A styled column without a width of its own is
 // written at the sheet's default, as Excel writes one; a hidden one has none.
 function colsXml(sheet: Sheet, styled: readonly LookColumns[], styles: StyleRegistry): string {
-    const sized = sheet.lines('columns');
+    const lineAt = spanWalk(sheet.lines('columns'));
+    const lookAt = spanWalk(styled.map(({ first, last, look }) => [[first, last], look]));
     const defaultWidth = pxToColumnWidth(sheetDefaultColWidth(sheet.fields), SHEET_DEFAULT_DIGIT_WIDTH);
-    // Where a column's width, flag or style may change: between two edges the columns are written alike.
-    const edges = [
-        ...new Set([
-            ...sized.flatMap(([[first, last]]) => [first, last + 1]),
-            ...styled.flatMap(({ first, last }) => [first, last + 1]),
-        ]),
-    ].sort((a, b) => a - b);
     const runs: { min: number; max: number; attributes: string }[] = [];
-    let line = 0;
-    let look = 0;
-    for (let edge = 0; edge + 1 < edges.length; edge += 1) {
-        const [min, max] = [edges[edge], edges[edge + 1] - 1];
-        while (line < sized.length && sized[line][0][1] < min) line += 1;
-        while (look < styled.length && styled[look].last < min) look += 1;
-        const { size, hidden }: Readonly<LineAttrs> =
-            line < sized.length && sized[line][0][0] <= min ? sized[line][1] : {};
-        const s = look < styled.length && styled[look].first <= min ? styles.xf(styled[look].look) : 0;
+    for (let min = 0, max = 0; min < REFERENCE_COLUMN_COUNT; min = max + 1) {
+        const line = lineAt(min);
+        const look = lookAt(min);
+        max = Math.min(line.last, look.last, REFERENCE_COLUMN_COUNT - 1);
+        const { size, hidden }: Readonly<LineAttrs> = line.held ?? {};
+        const s = look.held ? styles.xf(look.held) : 0;
         const px = trackLength(size);
         const width = px
             ? ` width="${pxToColumnWidth(px, SHEET_DEFAULT_DIGIT_WIDTH)}" customWidth="1"`

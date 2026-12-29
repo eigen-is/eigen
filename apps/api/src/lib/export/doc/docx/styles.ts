@@ -2,11 +2,10 @@
 // the title, with their values from eigen-prose.css. stylesXml writes them once per export, and the paragraphs name
 // them by id.
 
-import { fontLineHeight } from '@workspace/lib/constants/fonts';
 import type { NormalStyle } from '@workspace/lib/docs/eigendoc';
+import { codeBlockStyleName } from '../../../document/code-block';
 import { cssColorToHex } from '../../../document/colors';
 import {
-    autoLine,
     BODY,
     boxSide,
     CAPTION_LOOK,
@@ -15,22 +14,23 @@ import {
     cssPt,
     HEADING_LOOKS,
     halfPoints,
+    INNER_MARGINS,
     LINK_LOOK,
     normalTextLook,
     noteTextLook,
-    proseBorder,
-    proseColor,
     QUOTE_LOOK,
+    RULE_LOOK,
     TASK_DONE_LOOK,
     TITLE_LOOKS,
     TITLE_SELECTORS,
+    TOC_ENTRY_LOOKS,
     textMetrics,
     twips,
 } from '../../../document/looks';
-import { proseValue, proseValueIfSet } from '../../../document/prose-css';
+import { proseValue } from '../../../document/prose-css';
 import { W_NS } from '../../../ooxml/ooxml';
 import type { StyleId } from '../../../ooxml/wordml';
-import { codeBlockStyle, headingStyleName, JUSTIFICATION, STYLE_NAMES, tocStyleName } from '../../../ooxml/wordml';
+import { headingStyleName, JUSTIFICATION, STYLE_NAMES, tocStyleName } from '../../../ooxml/wordml';
 import type { Package } from './package';
 import type { ParagraphProps } from './paragraphs';
 import { pPrXml, TITLE_STYLES } from './paragraphs';
@@ -89,7 +89,10 @@ function styleXml(style: StyleDef): string {
         .join('');
 }
 
-const TOC_ENTRY = '.eigen-prose nav[data-type="table-of-contents"]';
+// A code block's language is kept in a hidden style of its own, based on Code Block.
+export function codeBlockStyle(language: string): { id: `CodeBlock-${string}`; name: string } {
+    return { id: `CodeBlock-${language}`, name: codeBlockStyleName(language) };
+}
 
 // A 1 pt line for paragraphs that hold no text of their own: a bare one is a full Normal line.
 export const HAIRLINE_TWIPS = 20;
@@ -126,54 +129,40 @@ export function styleDefinitions(
     const body = normalTextLook(normal);
     const note = noteTextLook(normal);
     const before = normal.spaceBefore > 0 ? { before: 0 } : {};
-    const codePt = cssPt(proseValue('.eigen-prose pre code', 'font-size'), BODY.sizePt);
-    const codeMargin = proseValue('.eigen-prose pre', 'margin');
-    const rule = { ...proseBorder('.eigen-prose hr', 'border-top'), space: 1 };
-    const ruleMargin = proseValue('.eigen-prose hr', 'margin');
-    const titles = TITLE_STYLES.map(({ type, id, uiPriority }): StyleDef => {
-        const { sizePt, before, after, line, tracking } = textMetrics(TITLE_SELECTORS[type], normal.size);
+    // A heading's or a title's, which only a heading's outline level sets apart.
+    const displayStyle = (
+        style: Pick<StyleDef, 'id' | 'name' | 'uiPriority'>,
+        selector: string,
+        look: RunProps,
+        outlineLvl?: number,
+    ): StyleDef => {
+        const { sizePt, before, after, line, tracking } = textMetrics(selector, normal.size);
         return {
             type: 'paragraph',
-            id,
-            name: STYLE_NAMES[id],
+            ...style,
             basedOn: 'Normal',
             next: 'Normal',
-            uiPriority,
             qFormat: true,
-            pPr: {
-                keepNext: true,
-                keepLines: true,
-                spacing: { before, after, line },
-            },
-            rPr: { spacing: tracking, size: halfPoints(sizePt), ...TITLE_LOOKS[type] },
-        };
-    });
-    const headings = HEADING_LOOKS.map((look, index): StyleDef => {
-        const level = index + 1;
-        const { sizePt, before, after, line, tracking } = textMetrics(`.eigen-prose h${level}`, normal.size);
-        return {
-            type: 'paragraph',
-            id: `Heading${level}`,
-            name: headingStyleName(level),
-            basedOn: 'Normal',
-            next: 'Normal',
-            uiPriority: 9,
-            qFormat: true,
-            pPr: {
-                keepNext: true,
-                keepLines: true,
-                spacing: { before, after, line },
-                outlineLvl: level - 1,
-            },
+            pPr: { keepNext: true, keepLines: true, spacing: { before, after, line }, outlineLvl },
             rPr: { spacing: tracking, size: halfPoints(sizePt), ...look },
         };
+    };
+    const titles = TITLE_STYLES.map(({ type, id, uiPriority }) =>
+        displayStyle({ id, name: STYLE_NAMES[id], uiPriority }, TITLE_SELECTORS[type], TITLE_LOOKS[type]),
+    );
+    const headings = HEADING_LOOKS.map((look, index) => {
+        const level = index + 1;
+        return displayStyle(
+            { id: `Heading${level}`, name: headingStyleName(level), uiPriority: 9 },
+            `.eigen-prose h${level}`,
+            look,
+            level - 1,
+        );
     });
     // Word's own, as its Update Table rewrites the entries in them: spaced and indented by level as the editor draws them,
     // in the first table of contents' look.
-    const entryPadding = proseValue(`${TOC_ENTRY} > [data-level]`, 'padding');
-    const tocs = (contents ? HEADING_LOOKS : []).map((_look, index): StyleDef => {
+    const tocs = (contents ? TOC_ENTRY_LOOKS : []).map(({ after, left }, index): StyleDef => {
         const level = index + 1;
-        const indent = proseValueIfSet(`${TOC_ENTRY} > [data-level="${level}"]`, 'padding-left');
         return {
             type: 'paragraph',
             id: `TOC${level}`,
@@ -184,8 +173,8 @@ export function styleDefinitions(
             unhideWhenUsed: true,
             pPr: {
                 ...(contents?.tab && { rightTab: contents.tab }),
-                spacing: { before: 0, after: twips(2 * cssPt(boxSide(entryPadding, 'top'), BODY.sizePt)) },
-                ...(indent && { ind: { left: twips(cssPt(indent, BODY.sizePt)) } }),
+                spacing: { before: 0, after },
+                ...(left && { ind: { left } }),
             },
             rPr: contents?.runs[index],
         };
@@ -240,9 +229,7 @@ export function styleDefinitions(
                 pBdr: { left: QUOTE_LOOK.border },
                 spacing: {
                     ...before,
-                    after: twips(
-                        cssPt(boxSide(proseValue('.eigen-prose blockquote p', 'margin'), 'bottom'), BODY.sizePt),
-                    ),
+                    after: INNER_MARGINS.blockquote,
                 },
                 ind: { left: QUOTE_LOOK.indent },
             },
@@ -257,14 +244,9 @@ export function styleDefinitions(
                 pBdr: CODE_BLOCK_LOOK.borders,
                 shading: CODE_BLOCK_LOOK.fill,
                 spacing: {
-                    before: twips(cssPt(boxSide(codeMargin, 'top'), BODY.sizePt)),
-                    after: twips(cssPt(boxSide(codeMargin, 'bottom'), BODY.sizePt)),
-                    // A code block's CSS line is a multiple of its size, and Word's of its font's own line at the size
-                    // Word rounds to.
-                    line: autoLine(
-                        (Number(proseValue('.eigen-prose pre', 'line-height')) * codePt) /
-                            ((halfPoints(codePt) / 2) * fontLineHeight(CODE_LOOK.font)),
-                    ),
+                    before: CODE_BLOCK_LOOK.before,
+                    after: CODE_BLOCK_LOOK.after,
+                    line: CODE_BLOCK_LOOK.line,
                 },
                 ind: { left: CODE_BLOCK_LOOK.indent, right: CODE_BLOCK_LOOK.indent },
                 // Only the box's ends take the margin, and the lines' borders merge into one box.
@@ -272,8 +254,8 @@ export function styleDefinitions(
             },
             rPr: {
                 font: CODE_LOOK.font,
-                color: proseColor('.eigen-prose pre code', 'color'),
-                size: halfPoints(codePt),
+                color: CODE_BLOCK_LOOK.color,
+                size: halfPoints(CODE_BLOCK_LOOK.sizePt),
             },
         },
         {
@@ -298,11 +280,11 @@ export function styleDefinitions(
             name: STYLE_NAMES.HorizontalRule,
             basedOn: 'Normal',
             pPr: {
-                pBdr: { bottom: rule },
+                pBdr: { bottom: { ...RULE_LOOK.border, space: 1 } },
                 spacing: {
                     ...HAIRLINE.pPr?.spacing,
-                    before: twips(cssPt(boxSide(ruleMargin, 'top'), BODY.sizePt)),
-                    after: twips(cssPt(boxSide(ruleMargin, 'bottom'), BODY.sizePt)),
+                    before: RULE_LOOK.before,
+                    after: RULE_LOOK.after,
                 },
             },
             rPr: HAIRLINE.rPr,

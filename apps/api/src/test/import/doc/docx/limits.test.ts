@@ -5,11 +5,14 @@ import { MIN_TABLE_COLUMN_PX } from '@workspace/lib/docs/eigendoc';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import * as math from '@workspace/math';
+import { CHART_NOT_IMPORTED } from '../../../../lib/charts/file-chart';
 import { CHARS_PER_UNIT } from '../../../../lib/core/budget';
 import { ApiError } from '../../../../lib/core/errors';
 import * as xml from '../../../../lib/core/xml';
+import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS } from '../../../../lib/core/xml-package';
 import { MAX_DECOMPRESSED_BYTES, openZip, ZipReader } from '../../../../lib/core/zip';
 import { docSchema } from '../../../../lib/document/doc-schema';
+import * as listNumber from '../../../../lib/document/list-number';
 import { QUOTE_LOOK } from '../../../../lib/document/looks';
 import { runImportToDocumentUpdate } from '../../../../lib/document/transform/run-transform';
 import {
@@ -17,20 +20,23 @@ import {
     documentTransformRunner,
     TRANSFORM_LIMITS,
 } from '../../../../lib/document/transform/runner';
+import {
+    MAX_DOC_TEXT,
+    MAX_DOC_WEIGHT,
+    MAX_INLINE_NODES,
+    MAX_QUOTE_DEPTH,
+    MAX_TABLE_DEPTH,
+} from '../../../../lib/import/doc/blocks';
 import * as assemble from '../../../../lib/import/doc/docx/assemble';
-import { MAX_QUOTE_DEPTH } from '../../../../lib/import/doc/docx/assemble';
-import { docxToPmJson, MAX_DOCX_TEXT } from '../../../../lib/import/doc/docx/from-docx';
-import { MAX_DOCX_CHART_WORK, MAX_DOCX_PIECES, MAX_DOCX_WEIGHT } from '../../../../lib/import/doc/docx/package';
-import { MAX_INLINE_NODES } from '../../../../lib/import/doc/docx/paragraphs';
+import { docxToPmJson } from '../../../../lib/import/doc/docx/from-docx';
+import { MAX_DOCX_CHART_WORK, MAX_DOCX_PIECES } from '../../../../lib/import/doc/docx/package';
 import { Styles } from '../../../../lib/import/doc/docx/styles';
 import * as tables from '../../../../lib/import/doc/docx/tables';
-import { MAX_MERGED_ROWS, MAX_TABLE_DEPTH } from '../../../../lib/import/doc/docx/tables';
-import { PICTURE_NOT_IMPORTED } from '../../../../lib/import/image-types';
+import { MAX_MERGED_ROWS } from '../../../../lib/import/doc/table-grid';
+import { PICTURE_NOT_IMPORTED } from '../../../../lib/import/media';
 import { IMPORT_MESSAGES } from '../../../../lib/import/messages';
 import { C_NS, M_NS, parseOoxml } from '../../../../lib/ooxml/ooxml';
-import { CHART_NOT_IMPORTED, chartCost } from '../../../../lib/ooxml/ooxml-chart';
-import { MAX_PACKAGE_XML_BYTES, MAX_PACKAGE_XML_TAGS } from '../../../../lib/ooxml/opc';
-import * as wordml from '../../../../lib/ooxml/wordml';
+import { chartCost } from '../../../../lib/ooxml/ooxml-chart';
 import { LIST_LEVELS } from '../../../../lib/ooxml/wordml';
 import {
     buildDocxWithBody,
@@ -97,7 +103,7 @@ const TOO_LARGE = { status: 413, message: IMPORT_MESSAGES.docx.tooLarge };
 // note again for each reference fails at once.
 const MAX_STORIES = 20;
 const storiesBuilt = (read: () => unknown) =>
-    countCalls(MAX_STORIES, (count) => count(spyOn(assemble, 'buildBlocks')), read);
+    countCalls(MAX_STORIES, (count) => count(spyOn(assemble, 'assembleBlocks')), read);
 const storiesRefused = (docx: ArrayBuffer) =>
     storiesBuilt(async () => expect(await rejection(() => docxToPmJson(Buffer.from(docx)))).toMatchObject(TOO_LARGE));
 
@@ -137,7 +143,7 @@ function measuredImport(
 } {
     const script = `
         const { docxToPmJson } = await import(process.env.READER);
-        const { importDocxToEigendocUpdate } = await import(process.env.TRANSFORM);
+        const { importToEigendocUpdate } = await import(process.env.TRANSFORM);
         const { peakRss } = await import(process.env.PEAK_RSS);
         const data = await Bun.stdin.arrayBuffer();
         const peak = peakRss();
@@ -146,7 +152,7 @@ function measuredImport(
         let result;
         try {
             if (process.env.THROUGH === 'transform') {
-                importDocxToEigendocUpdate(data, { publicOrigin: undefined, maxMediaBytes: ${MAX_DECOMPRESSED_BYTES} });
+                importToEigendocUpdate(data, { sourceFormat: 'docx', publicOrigin: undefined, maxMediaBytes: ${MAX_DECOMPRESSED_BYTES} });
                 result = {};
             } else {
                 const { json } = docxToPmJson(Buffer.from(data));
@@ -414,7 +420,7 @@ describe('bands', () => {
     // is 413 four times over, for the price of one read, where four reads of a 38 KB file took 15 s and 8 GB.
     test('a band part named by all four references is read once, each copy weighed', async () => {
         // A paragraph and its text weigh two, so four copies are just past the weight.
-        const paragraphs = MAX_DOCX_WEIGHT / 8 + 1_000;
+        const paragraphs = MAX_DOC_WEIGHT / 8 + 1_000;
         const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
         const docx = (references: string[]) =>
             buildDocxWithBody(`${paragraph(run('Body'))}<w:sectPr>${references.join('')}<w:titlePg/></w:sectPr>`, {
@@ -502,16 +508,16 @@ describe('output budget', () => {
         `<Relationship Id="rId9" Type="${HYPERLINK}" Target="${href}" TargetMode="External"/>`;
 
     test('a body of empty paragraphs at the budget imports, one more is 413', async () => {
-        const at = docxToPmJson(Buffer.from(await buildDocxWithBody('<w:p/>'.repeat(MAX_DOCX_WEIGHT))));
-        expect(at.json.content).toHaveLength(MAX_DOCX_WEIGHT);
-        const past = await buildDocxWithBody('<w:p/>'.repeat(MAX_DOCX_WEIGHT + 1));
+        const at = docxToPmJson(Buffer.from(await buildDocxWithBody('<w:p/>'.repeat(MAX_DOC_WEIGHT))));
+        expect(at.json.content).toHaveLength(MAX_DOC_WEIGHT);
+        const past = await buildDocxWithBody('<w:p/>'.repeat(MAX_DOC_WEIGHT + 1));
         const error = await rejection(() => docxToPmJson(Buffer.from(past)));
         expect(error).toMatchObject(TOO_LARGE);
     });
 
     // A tab in a link with eight looks is a text node and nine marks; 360,000 of them took 4.4 GB.
     test('marked tabs and breaks past the budget are 413 through the Yjs update', async () => {
-        const docx = await buildDocxWithBody(linked(MAX_DOCX_WEIGHT / 10 + 1000, rich), {
+        const docx = await buildDocxWithBody(linked(MAX_DOC_WEIGHT / 10 + 1000, rich), {
             rels: linkTo('https://example.com'),
         });
         const result = measuredImport(docx, 'transform');
@@ -521,7 +527,7 @@ describe('output budget', () => {
 
     // One w:t compresses a gigabyte into a small upload, and the update holds every character.
     test('text past the cap in all is 413, at it imports', async () => {
-        const half = MAX_DOCX_TEXT / 2;
+        const half = MAX_DOC_TEXT / 2;
         const at = measuredImport(await buildDocxWithBody(paragraph(run('a'.repeat(half))).repeat(2)));
         expect(at.texts).toBe(2);
         const past = measuredImport(
@@ -557,7 +563,7 @@ describe('output budget', () => {
             expect(error).toMatchObject(TOO_LARGE);
             const written = writes.mock.results.map(({ value }) => String(value).length);
             expect(written.reduce((sum, length) => sum + length, 0)).toBeLessThanOrEqual(
-                MAX_DOCX_WEIGHT * CHARS_PER_UNIT + Math.max(...written),
+                MAX_DOC_WEIGHT * CHARS_PER_UNIT + Math.max(...written),
             );
         } finally {
             writes.mockRestore();
@@ -850,7 +856,7 @@ describe('structure', () => {
         const MAX_SPELLED = 100_000;
         const spelled = await countCalls(
             MAX_SPELLED,
-            (count) => count(spyOn(wordml, 'spellNumber')),
+            (count) => count(spyOn(listNumber, 'spellListNumber')),
             () => {
                 const [first] = nodesOfType(docxToPmJson(Buffer.from(docx)).json, 'heading');
                 expect(nodesOfType(first ?? {}, 'text')[0]?.text?.length).toBeLessThanOrEqual(255 + ' Title'.length);
@@ -1288,7 +1294,7 @@ async function honestBody(): Promise<string> {
         (node.marks?.length ?? 0) + (node.content ?? []).reduce((sum, child) => sum + 1 + weigh(child), 0);
     const weight = weigh((await importDocxBody(blocks)).json);
     const margin = 0.98;
-    const fits = Math.min(MAX_PACKAGE_XML_BYTES / blocks.length, MAX_PACKAGE_XML_TAGS / tags, MAX_DOCX_WEIGHT / weight);
+    const fits = Math.min(MAX_PACKAGE_XML_BYTES / blocks.length, MAX_PACKAGE_XML_TAGS / tags, MAX_DOC_WEIGHT / weight);
     return blocks.repeat(Math.floor(margin * fits));
 }
 
@@ -1323,7 +1329,7 @@ describe.skipIf(!runSlow)('an honest document just under the budget', () => {
     test('paragraphs of 17 tags each just under the budgets import within 1.25 GB of peak RSS', async () => {
         const lang = '<w:rPr><w:lang w:val="en-US"/></w:rPr>';
         // A paragraph and its text weigh two.
-        const count = Math.floor(0.98 * Math.min(MAX_PACKAGE_XML_TAGS / 17, MAX_DOCX_WEIGHT / 2));
+        const count = Math.floor(0.98 * Math.min(MAX_PACKAGE_XML_TAGS / 17, MAX_DOC_WEIGHT / 2));
         const body = paragraph(
             `<w:proofErr w:type="spellStart"/>${run('Word', '<w:lang w:val="en-US"/>')}<w:proofErr w:type="spellEnd"/>`,
             `<w:spacing w:after="0"/>${lang}`,

@@ -4,54 +4,29 @@
 // widths. The paragraph reader calls it for each table it meets.
 
 import type { JSONContent } from '@tiptap/core';
-import { readHexColor } from '@workspace/lib/constants/colors';
-import type { CellBorderAttribute, CellSide } from '@workspace/lib/docs/eigendoc';
-import {
-    borderValue,
-    CELL_BORDER_SIDES,
-    isFigureFrameNode,
-    MIN_TABLE_COLUMN_PX,
-    mmToPx,
-    PROSE_TEXTBLOCKS,
-} from '@workspace/lib/docs/eigendoc';
+import type { CellSide } from '@workspace/lib/docs/eigendoc';
+import { CELL_BORDER_SIDES, isFigureFrameNode, mmToPx } from '@workspace/lib/docs/eigendoc';
 import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlElements } from '../../../core/xml';
-import { CELL_BORDER, HEADER_CELL_LOOK, TABLE_CELL_PADDING } from '../../../document/looks';
+import { TABLE_CELL_PADDING, TWIPS_PER_PX } from '../../../document/looks';
 import { isOn, W_NS } from '../../../ooxml/ooxml';
-import {
-    BORDER_EIGHTHS_PER_PX,
-    MAX_TABLE_COLUMNS,
-    NO_STORED_WIDTH,
-    STYLE_NAMES,
-    TWIPS_PER_PX,
-} from '../../../ooxml/wordml';
-import { isFill, markColor } from '../colors';
+import { MAX_TABLE_COLUMNS, NO_STORED_WIDTH, STYLE_NAMES } from '../../../ooxml/wordml';
+import { MAX_TABLE_DEPTH } from '../blocks';
+import { isFill } from '../colors';
+import { floatSide, inlineText, isWhitespace } from '../figures';
+import type { CellAttrs } from '../table-cells';
+import { hoistAlignment, storedFill, storedSide } from '../table-cells';
+import { columnWidths, fillerCell, fittedColumns, MAX_MERGED_ROWS } from '../table-grid';
 import type { Item, ParagraphItem } from './assemble';
-import { buildBlocks, inlineText, isWhitespace } from './assemble';
-import { floatSide, onOff, roundedInt, twipsOf, w, wChild } from './package';
-import type { Reader, Scope } from './paragraphs';
+import { assembleBlocks } from './assemble';
+import { onOff, roundedInt, twipsOf, w, wChild } from './lookup';
+import type { Reader, Scope } from './package';
 import { countTrackedChange, readBlocks, WRAPPERS } from './paragraphs';
 import { mergeRun, shadingOf, tableBordersOf } from './styles';
 
 type Row = { trPr?: XmlElement; cells: XmlElement[] };
 
-// findWidth rescans the rows above each row after a rowspan, so a table that merges splits here.
-export const MAX_MERGED_ROWS = 2000;
-
-// Each table nests three nodes deep, and deep nesting overflows the transform process's stack.
-export const MAX_TABLE_DEPTH = 8;
-
-// A side in Eigen's own look is the side a cell draws without one, so the writer's tables read back with none stored.
-const EIGEN_SIDE = borderValue({
-    width: CELL_BORDER.sz / BORDER_EIGHTHS_PER_PX,
-    style: 'solid',
-    color: markColor(CELL_BORDER.color),
-});
-
 const INSIDE = { top: 'insideH', bottom: 'insideH', left: 'insideV', right: 'insideV' } as const;
-
-// Word draws no cell over the columns a row skips.
-const NO_SIDES = Object.fromEntries(CELL_BORDER_SIDES.map(([name]) => [name, 'none']));
 
 export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item[] {
     const rows = tableRows(reader, table);
@@ -69,37 +44,34 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
     // within the paper; any other fits the room it has.
     const columnPx =
         reader.page.pageless && scope.story === 'body' && scope.tables === 0
-            ? scaled(grid, Number.POSITIVE_INFINITY).map((width) =>
+            ? fittedColumns(grid.map(twipsToPx), Number.POSITIVE_INFINITY).map((width) =>
                   Math.min(width, Math.floor(mmToPx(reader.page.width))),
               )
-            : scaled(grid, scope.room ?? reader.columnPx);
-    const tableStyle = reader.styles.get(w(wChild(tblPr, 'tblStyle'), 'val'));
+            : fittedColumns(grid.map(twipsToPx), scope.room ?? reader.columnPx);
+    const tableStyle = w(wChild(tblPr, 'tblStyle'), 'val');
     const look = wChild(tblPr, 'tblLook');
-    const firstRowOn = look
-        ? (isOn(w(look, 'firstRow')) ?? (Number.parseInt(w(look, 'val') ?? '0', 16) & 0x20) !== 0)
-        : false;
-    const tableRun = tableStyle ? reader.styles.run(tableStyle.id) : undefined;
-    const tableLook = tableStyle ? reader.styles.table(tableStyle.id) : undefined;
-    const tableFill = shadingOf(wChild(tblPr, 'shd')) ?? tableLook?.fill;
+    const firstRowOn = isOn(w(look, 'firstRow')) ?? (Number.parseInt(w(look, 'val') ?? '0', 16) & 0x20) !== 0;
+    const tableRun = reader.styles.run(tableStyle);
+    const tableLook = reader.styles.table(tableStyle);
+    const tableFill = shadingOf(wChild(tblPr, 'shd')) ?? tableLook.fill;
     const tableBorders = tableBordersOf(wChild(tblPr, 'tblBorders'));
     // A side a cell draws: its own, else its table style's first row's, else the table's, else its style's, else none.
     // An outer side takes the table's side there, an inner one insideH or insideV.
     const sideOf = (cell: XmlElement, rowIndex: number, side: CellSide, outer: boolean): string | undefined => {
         const at = outer ? side : INSIDE[side];
-        const firstRow = rowIndex === 0 && firstRowOn ? tableLook?.firstRowBorders : undefined;
+        const firstRow = rowIndex === 0 && firstRowOn ? tableLook.firstRowBorders : undefined;
         const border =
             tableBordersOf(wChild(wChild(cell, 'tcPr'), 'tcBorders'))[side] ??
             firstRow?.[side === 'top' || side === 'bottom' ? side : at] ??
             tableBorders[at] ??
-            tableLook?.borders[at] ??
+            tableLook.borders[at] ??
             'none';
-        const value = borderValue(border);
-        return value === EIGEN_SIDE ? undefined : value;
+        return storedSide(border);
     };
     // The fill a cell draws: its own, else its table style's first row's, else the table's.
     const fillOf = (cell: XmlElement, rowIndex: number) =>
         shadingOf(wChild(wChild(cell, 'tcPr'), 'shd')) ??
-        (rowIndex === 0 && firstRowOn ? tableLook?.firstRowFill : undefined) ??
+        (rowIndex === 0 && firstRowOn ? tableLook.firstRowFill : undefined) ??
         tableFill;
     const cellItems = (
         cell: XmlElement,
@@ -107,12 +79,11 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
         colwidth: number[] | null,
         content = cellContent(cell),
     ): Item[] => {
-        const first = rowIndex === 0 && firstRowOn && tableLook?.firstRowRun;
         const fill = fillOf(cell, rowIndex);
         const cellScope: Scope = {
             ...scope,
             tables: scope.tables + 1,
-            tableRun: first ? mergeRun(tableRun ?? {}, first) : tableRun,
+            tableRun: rowIndex === 0 && firstRowOn ? mergeRun(tableRun, tableLook.firstRowRun) : tableRun,
             room: colwidth
                 ? colwidth.reduce((sum, width) => sum + width, 0) - (2 * TABLE_CELL_PADDING.horizontal) / TWIPS_PER_PX
                 : scope.room,
@@ -126,14 +97,15 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
     const float = wChild(tblPr, 'tblpPr');
     const [onlyRow] = rows;
     const onlyCell = rows.length === 1 && onlyRow?.cells.length === 1 ? onlyRow.cells[0] : undefined;
-    const onlyItems = float && onlyCell ? cellItems(onlyCell, 0, widths(columnPx, 0, columnPx.length)) : undefined;
+    const onlyItems =
+        float && onlyCell ? cellItems(onlyCell, 0, columnWidths(columnPx, 0, columnPx.length)) : undefined;
     if (float && onlyItems) {
         const figure = floatingFigure(reader, onlyItems, float, grid);
         if (figure) return [{ kind: 'float', figure }];
     }
 
     // A first row the table style fills is a header row, as Word marks one with w:tblHeader.
-    const styledHeader = firstRowOn && isFill(tableLook?.firstRowFill);
+    const styledHeader = firstRowOn && isFill(tableLook.firstRowFill);
     const rowNodes: { cells: JSONContent[]; end: number }[] = [];
     // The merged cells a continuation in the next row extends, by the column each starts at.
     let open = new Map<number, CellAttrs>();
@@ -156,7 +128,7 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
         // Word draws no cell over the columns a row skips: the cell beside them spans them, unless it merges down.
         const unmerged = (cell: XmlElement | undefined) => !!cell && !wChild(wChild(cell, 'tcPr'), 'vMerge');
         const lead = unmerged(row.cells[0]) ? column : 0;
-        if (column > lead) cells.push(gridFiller(columnPx, 0, column));
+        if (column > lead) cells.push(fillerCell(columnPx, 0, column));
         let last: { attrs: CellAttrs; start: number } | undefined;
         for (const [index, cell] of row.cells.entries()) {
             if (column >= MAX_TABLE_COLUMNS) break;
@@ -182,7 +154,7 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
                 Math.max(1, columns - column),
             );
             const start = index === 0 ? column - lead : column;
-            const colwidth = widths(columnPx, start, column + colspan - start);
+            const colwidth = columnWidths(columnPx, start, column + colspan - start);
             const own = cell === onlyCell && onlyItems ? onlyItems : cellItems(cell, rowIndex, colwidth);
             // Word's last column holds the text of the cells a row runs on past it, not their empty lines.
             const past =
@@ -191,14 +163,8 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
                     : cellItems(cell, rowIndex, colwidth, row.cells.slice(index + 1).flatMap(cellContent)).filter(
                           (item) => item.kind !== 'para' || !item.empty,
                       );
-            const content = buildBlocks([...own, ...past]);
+            const content = assembleBlocks([...own, ...past]);
             const type = header || isMarkedHeader(reader, cell) ? 'tableHeader' : 'tableCell';
-            const fill = fillOf(cell, rowIndex);
-            // A header's gray is the header's own look.
-            const backgroundColor =
-                isFill(fill) && !(type === 'tableHeader' && fill === HEADER_CELL_LOOK.fill)
-                    ? readHexColor(`#${fill}`)
-                    : null;
             const outer = {
                 top: rowIndex === 0,
                 right: index === row.cells.length - 1 || column + colspan >= columns,
@@ -210,7 +176,7 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
                 rowspan: 1,
                 colwidth,
                 ...hoistAlignment(content),
-                ...(backgroundColor && { backgroundColor }),
+                ...storedFill(type, fillOf(cell, rowIndex)),
             };
             for (const [name, side] of CELL_BORDER_SIDES) {
                 const border = sideOf(cell, rowIndex, side, outer[side]);
@@ -229,8 +195,8 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
         if (after > 0) {
             if (last) {
                 last.attrs.colspan += after;
-                last.attrs.colwidth = widths(columnPx, last.start, last.attrs.colspan);
-            } else cells.push(gridFiller(columnPx, column, after));
+                last.attrs.colwidth = columnWidths(columnPx, last.start, last.attrs.colspan);
+            } else cells.push(fillerCell(columnPx, column, after));
             column += after;
         }
         // A row of continuations only has no cell to hold: dropped, the cells above don't reach into it.
@@ -246,8 +212,8 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
     const content = rowNodes.map(({ cells, end }) => {
         const type = cells[0]?.type ?? 'tableCell';
         const gridEnd = Math.min(width, Math.max(end, columnPx.length));
-        if (end < gridEnd) cells.push(gridFiller(columnPx, end, gridEnd - end, type));
-        if (gridEnd < width) cells.push(gridFiller(columnPx, gridEnd, width - gridEnd, type));
+        if (end < gridEnd) cells.push(fillerCell(columnPx, end, gridEnd - end, type));
+        if (gridEnd < width) cells.push(fillerCell(columnPx, gridEnd, width - gridEnd, type));
         return { type: 'tableRow', content: cells };
     });
     const indent = twipsOf(w(wChild(tblPr, 'tblInd'), 'w')) ?? 0;
@@ -258,22 +224,7 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): Item
     return tables;
 }
 
-type CellAttrs = {
-    colspan: number;
-    rowspan: number;
-    colwidth: number[] | null;
-    align?: string;
-    backgroundColor?: string;
-} & Partial<Record<CellBorderAttribute, string>>;
-
-// The columns a row skips before or after its cells: one empty cell, as the editor would pad them on open.
-function gridFiller(columnPx: number[], column: number, colspan: number, type = 'tableCell'): JSONContent {
-    return {
-        type,
-        attrs: { colspan, colwidth: widths(columnPx, column, colspan), ...NO_SIDES },
-        content: [{ type: 'paragraph' }],
-    };
-}
+const twipsToPx = (width: number) => width / TWIPS_PER_PX;
 
 function cellContent(cell: XmlElement): XmlElement[] {
     return xmlElements(cell).filter((child) => !hasXmlName(child, W_NS, 'tcPr'));
@@ -374,50 +325,4 @@ function unsizedColumns(rows: Row[]): Set<number> {
     for (const { column, tcW } of cellsAlone(rows)) (w(tcW, 'type') === NO_STORED_WIDTH ? unsized : sized).add(column);
     for (const column of sized) unsized.delete(column);
     return unsized;
-}
-
-// Twips to px within the room: a column too thin to draw takes the floor and the others scale into what is left,
-// rounded at the running sum so they fill it exactly.
-function scaled(grid: number[], room: number): number[] {
-    const px = grid.map((width) => (width > 0 ? width / TWIPS_PER_PX : 0));
-    const total = px.reduce((sum, width) => sum + width, 0);
-    const target = Math.min(Math.floor(room), total);
-    const thin = new Set<number>();
-    let scale = 1;
-    for (let grew = true; grew; ) {
-        const free = px.reduce((sum, width, index) => (thin.has(index) ? sum : sum + width), 0);
-        scale = free > 0 ? Math.max(0, target - thin.size * MIN_TABLE_COLUMN_PX) / free : 0;
-        grew = false;
-        for (const [index, width] of px.entries()) {
-            if (width > 0 && !thin.has(index) && width * scale < MIN_TABLE_COLUMN_PX) {
-                thin.add(index);
-                grew = true;
-            }
-        }
-    }
-    let before = 0;
-    return px.map((width, index) => {
-        if (!(width > 0)) return 0;
-        if (thin.has(index)) return MIN_TABLE_COLUMN_PX;
-        const start = Math.round(before * scale);
-        before += width;
-        return Math.max(MIN_TABLE_COLUMN_PX, Math.round(before * scale) - start);
-    });
-}
-
-// A column the grid gives no width is 0 in a cell over others, as the editor gives it on open; over none, null.
-function widths(columnPx: number[], column: number, colspan: number): number[] | null {
-    const spanned = columnPx.slice(column, column + colspan);
-    return spanned.some((width) => width > 0) ? spanned : null;
-}
-
-// A cell whose paragraphs share one alignment is an aligned cell.
-function hoistAlignment(content: JSONContent[]): { align?: string } {
-    const aligns = content.map((node) =>
-        PROSE_TEXTBLOCKS.includes(node.type ?? '') ? node.attrs?.['textAlign'] : 'mixed',
-    );
-    const [first] = aligns;
-    if (typeof first !== 'string' || first === 'mixed' || !aligns.every((align) => align === first)) return {};
-    for (const node of content) if (node.attrs) node.attrs['textAlign'] = null;
-    return { align: first };
 }

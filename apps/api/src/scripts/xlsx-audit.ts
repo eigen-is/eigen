@@ -27,7 +27,7 @@ import { peakRss } from '../lib/document/transform/peak-rss';
 import type { SheetsImportJob } from '../lib/document/transform/protocol';
 import { lossCounter } from '../lib/document/transform/protocol';
 import { TRANSFORM_LIMITS } from '../lib/document/transform/runner';
-import { sheetNames } from '../lib/export/sheets/xlsx/package';
+import { sheetNames } from '../lib/export/sheets/book';
 import type { writeXlsx } from '../lib/export/sheets/xlsx/to-xlsx';
 import type { readXlsx } from '../lib/import/sheets/xlsx/from-xlsx';
 import { CONTENT_TYPES_NS, PACKAGE_RELATIONSHIPS_NS, R_NS, SML_NS } from '../lib/ooxml/ooxml';
@@ -1408,7 +1408,7 @@ async function xlsxRoundtripChild(
     options: { writer: string; reports: string; dump?: string },
 ): Promise<void> {
     const { readXlsx } = await import('../lib/import/sheets/xlsx/from-xlsx');
-    const { importXlsxBook } = await import('../lib/import/sheets/transform');
+    const { importSheetsBook } = await import('../lib/import/sheets/transform');
     const { engineBook, loadBook } = await import('@workspace/sheet/engine');
     const module: unknown = await import(options.writer);
     const write = typeof module === 'object' && module !== null && 'writeXlsx' in module && module.writeXlsx;
@@ -1427,7 +1427,7 @@ async function xlsxRoundtripChild(
         const bytes = await step('export', async () => {
             // The writer writes the book the import stores, as an export reads it, with the pictures that import
             // named: each import names its media afresh.
-            const stored = importXlsxBook(data.buffer, job, Date.now() + TRANSFORM_LIMITS.import.deadlineMs);
+            const stored = importSheetsBook(data.buffer, job, Date.now() + TRANSFORM_LIMITS.import.deadlineMs);
             const media = stored.images.map(({ name, contentType, data }) => ({
                 name,
                 contentType,

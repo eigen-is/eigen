@@ -2,8 +2,8 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { ApiError } from '../../../../lib/core/errors';
 import * as xml from '../../../../lib/core/xml';
+import { MAX_PACKAGE_XML_BYTES } from '../../../../lib/core/xml-package';
 import { docxToPmJson } from '../../../../lib/import/doc/docx/from-docx';
-import { MAX_PACKAGE_XML_BYTES } from '../../../../lib/ooxml/opc';
 import type { DocxBand } from '../../../fixtures/golden-docx';
 import {
     BAND_NAMESPACES,

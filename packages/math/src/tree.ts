@@ -44,7 +44,7 @@ export const MATH_ENCLOSURES = [
 
 export type MathEnclosure = (typeof MATH_ENCLOSURES)[number];
 
-export type MathRow = MathNode[];
+export type MathRow = readonly MathNode[];
 
 export type MathNode =
     | { kind: 'identifier' | 'number' | 'operator'; text: string; variant?: MathVariant; color?: string }
@@ -135,7 +135,7 @@ export function toColor(hex: string | undefined): string | undefined {
     return hex && /^[0-9A-Fa-f]{6}$/.test(hex) ? `#${hex.toUpperCase()}` : undefined;
 }
 
-// A #RRGGBB colour, as MathML, LaTeX and a tree hold it; anything else is no colour, so a writer never writes it.
+// A #RRGGBB color, as MathML, LaTeX and a tree hold it; anything else is no color, so a writer never writes it.
 export const hexColor = (color: string | undefined) => (color?.startsWith('#') ? toColor(color.slice(1)) : undefined);
 
 // What a token is without a variant: italic for one letter but upright for a capital Greek one, upright for the rest.
@@ -178,7 +178,7 @@ export function casesOf(node: MathNode): Extract<MathNode, { kind: 'table' }> | 
 
 // Word marks alignment points with & in an equation: they split it into cells.
 export function equationCells(row: MathRow): MathRow[] {
-    const cells: MathRow[] = [[]];
+    const cells: MathNode[][] = [[]];
     for (const node of row) {
         if (node.kind === 'operator' && node.text === '&') cells.push([]);
         else cells[cells.length - 1].push(node);
@@ -196,7 +196,7 @@ export type RowSlot = 'required' | 'optional' | 'equation';
 
 // Characters wait for the next node, so tokens come out canonical however runs or elements split them.
 export class RowBuilder {
-    readonly #row: MathRow = [];
+    readonly #row: MathNode[] = [];
     #chars: StyledChar[] = [];
     // Characters and marks since the last flush, those dropped too.
     #waiting = 0;

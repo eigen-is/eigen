@@ -1,31 +1,33 @@
-// The docx reader's runs: walkInline turns a paragraph's runs, fields, hyperlinks, notes and equations into pieces,
+// The docx reader's runs: readInlines turns a paragraph's runs, fields, hyperlinks, notes and equations into pieces,
 // each text with the marks Word draws it in as far as the Normal and the node don't already. The paragraph reader
 // calls it and sorts the pieces into blocks.
 
 import type { JSONContent } from '@tiptap/core';
-import { isAllowedUri } from '@tiptap/extension-link';
 import { readFontSize } from '@workspace/lib/constants/fonts';
-import type { Caps, PageNumberKind } from '@workspace/lib/docs/eigendoc';
+import type { PageNumberKind } from '@workspace/lib/docs/eigendoc';
 import { newStoryId, PAGE_NUMBER_KINDS } from '@workspace/lib/docs/eigendoc';
 import { MathError, readOmml, readOmmlText, writeMathml } from '@workspace/math';
 import type { XmlElement } from '../../../core/xml';
 import { trimXmlSpace, XML_NAMESPACE, xmlAttr, xmlChild, xmlChildren, xmlElements, xmlText } from '../../../core/xml';
-import { LINK_LOOK } from '../../../document/looks';
 import { isAlternateContent, isOn, M_NS, R_NS, W_NS, W14_NS } from '../../../ooxml/ooxml';
 import {
-    DEFAULT_HIGHLIGHT,
     DEFAULT_RUN_SIZE,
     isTocField,
     PAGE_NUMBER_FIELDS,
     tocFieldLevels,
     tocFieldPageNumbers,
 } from '../../../ooxml/wordml';
-import { isDark, isFill, isLight, isLightNeutral, markColor } from '../colors';
+import { isFill, isLightNeutral } from '../colors';
+import type { Link } from '../links';
+import { linkTo } from '../links';
+import type { Marks } from '../marks';
+import { isSmallPrint, LINK_LOOKS, LINK_STYLE_COLORS, lookMarks, textColor } from '../marks';
+import { MAX_TABLES_OF_CONTENTS } from '../table-of-contents';
 import type { Item, ParagraphItem } from './assemble';
 import { readDrawing, readVml } from './drawings';
 import { byFace, fontMark, isMonospaceFont, symbolOf } from './fonts';
-import { onOff, w, wChild, wordAlternative } from './package';
-import type { Reader, Scope } from './paragraphs';
+import { onOff, w, wChild, wordAlternative } from './lookup';
+import type { Reader, Scope } from './package';
 import { countTrackedChange, readNote } from './paragraphs';
 import type { DocxRunProps, Role } from './styles';
 import { ABSORBED, mergeRun, readRunProps, TOGGLES } from './styles';
@@ -45,9 +47,6 @@ export type Piece =
     | { kind: 'clear' }
     | { kind: 'checkbox'; checked: boolean }
     | { kind: 'hr' };
-
-// A link to a bookmark has no href, as Eigen holds no bookmarks.
-type Link = { href?: string; title: string | null };
 
 // Each open field carries what the fields around it say too, so the innermost answers alone: whether any is still in
 // its code, the link its result shows, and whether it is a table of contents.
@@ -70,10 +69,6 @@ export type OpenToc = {
 // the result goes on past the paragraph's end. `opened` says that the field began in this paragraph.
 export type TocCut = { toc: OpenToc; from: number; to?: number; opened: boolean };
 
-// Each node draws the whole outline in the editor, so a crafted file of thousands of fields would make thousands of
-// lists of thousands of entries. The ones past it stay their paragraphs.
-const MAX_TABLES_OF_CONTENTS = 8;
-
 export type RunContext = {
     scope: Scope;
     paraStyle: string | undefined;
@@ -95,10 +90,10 @@ export type RunContext = {
 // nothing, so they walk to nothing; a comment's text lives in comments.xml, which is never read.
 const SKIPPED_INLINE = new Set(['del', 'moveFrom', 'pPr', 'rPr', 'sdtPr', 'sdtEndPr']);
 
-export function walkInline(reader: Reader, elements: XmlElement[], context: RunContext): void {
+export function readInlines(reader: Reader, elements: XmlElement[], context: RunContext): void {
     for (const element of elements) {
         if (isAlternateContent(element)) {
-            walkInline(reader, wordAlternative(element), context);
+            readInlines(reader, wordAlternative(element), context);
             continue;
         }
         if (element.ns === M_NS && (element.local === 'oMath' || element.local === 'oMathPara')) {
@@ -111,7 +106,7 @@ export function walkInline(reader: Reader, elements: XmlElement[], context: RunC
             continue;
         }
         if (element.ns !== W_NS) {
-            walkInline(reader, xmlElements(element), context);
+            readInlines(reader, xmlElements(element), context);
             continue;
         }
         countTrackedChange(reader, element);
@@ -127,7 +122,7 @@ export function walkInline(reader: Reader, elements: XmlElement[], context: RunC
                 break;
             case 'hyperlink': {
                 const link = linkOf(reader, element, context.scope);
-                walkInline(reader, xmlElements(element), link ? { ...context, link } : context);
+                readInlines(reader, xmlElements(element), link ? { ...context, link } : context);
                 break;
             }
             case 'fldSimple': {
@@ -139,23 +134,22 @@ export function walkInline(reader: Reader, elements: XmlElement[], context: RunC
                     break;
                 }
                 const link = hyperlinkField(reader, instr);
-                walkInline(reader, xmlElements(element), link ? { ...context, link } : context);
+                readInlines(reader, xmlElements(element), link ? { ...context, link } : context);
                 break;
             }
             case 'sdt': {
                 const checkbox = xmlChild(wChild(element, 'sdtPr') ?? element, W14_NS, 'checkbox');
                 if (checkbox) {
-                    const checked = xmlChild(checkbox, W14_NS, 'checked');
-                    const value = checked && xmlAttr(checked, W14_NS, 'val');
+                    const value = xmlAttr(xmlChild(checkbox, W14_NS, 'checked'), W14_NS, 'val');
                     context.pieces.push({ kind: 'checkbox', checked: isOn(value) === true });
                     break;
                 }
-                walkInline(reader, xmlElements(wChild(element, 'sdtContent') ?? element), context);
+                readInlines(reader, xmlElements(wChild(element, 'sdtContent') ?? element), context);
                 break;
             }
             default:
                 // ins, moveTo, smartTag, customXml, dir, bdo, sdtContent and the unknown: their content counts.
-                walkInline(reader, xmlElements(element), context);
+                readInlines(reader, xmlElements(element), context);
         }
     }
 }
@@ -193,7 +187,7 @@ function readRunContent(reader: Reader, children: XmlElement[], direct: DocxRunP
         const link = field?.link ?? context.link;
         const linked = link ? { ...context, link } : context;
         if (child.ns !== W_NS) {
-            if (child.ns === M_NS) walkInline(reader, [child], linked);
+            if (child.ns === M_NS) readInlines(reader, [child], linked);
             continue;
         }
         switch (child.local) {
@@ -259,7 +253,7 @@ function readRunContent(reader: Reader, children: XmlElement[], direct: DocxRunP
                 break;
             }
             case 'ruby':
-                walkInline(reader, xmlElements(wChild(child, 'rubyBase') ?? child), linked);
+                readInlines(reader, xmlElements(wChild(child, 'rubyBase') ?? child), linked);
                 break;
         }
     }
@@ -329,21 +323,7 @@ function linkOf(reader: Reader, element: XmlElement, scope: Scope): Link | undef
     const rel = id ? scope.part.rels.get(id) : undefined;
     const base = rel?.external ? rel.target : '';
     if (!base && anchor) return { title: null };
-    return linkTo(reader, anchor ? `${base}#${anchor}` : base, w(element, 'tooltip'));
-}
-
-// The writer made links into this instance absolute; they come back root-relative.
-function linkTo(reader: Reader, href: string, tooltip: string | undefined): Link | undefined {
-    const trimmed = href.trim();
-    if (!trimmed || !isAllowedUri(trimmed)) return undefined;
-    return { href: rootRelativeHref(trimmed, reader.publicOrigin), title: tooltip || null };
-}
-
-// The writer's absoluteHref inverted: a link into this instance comes back root-relative, never as `//host`, which leaves it.
-function rootRelativeHref(href: string, publicOrigin: string | undefined): string {
-    if (!publicOrigin || !href.startsWith(publicOrigin)) return href;
-    const path = href.slice(publicOrigin.length);
-    return /^\/(?![/\\])/.test(path) ? path : href;
+    return linkTo(anchor ? `${base}#${anchor}` : base, w(element, 'tooltip'), reader.publicOrigin);
 }
 
 // HYPERLINK "target" [\l "anchor"] [\o "tooltip"], read quote by quote: a regex retries each start of a long run.
@@ -371,17 +351,11 @@ function hyperlinkField(reader: Reader, code: string): Link | undefined {
     }
     if (!quoted) target = args.trim().split(/\s+/)[0] ?? '';
     if (!target && anchor) return { title: null };
-    return linkTo(reader, anchor ? `${target}#${anchor}` : target, tooltip);
+    return linkTo(anchor ? `${target}#${anchor}` : target, tooltip, reader.publicOrigin);
 }
 
 // An equation's text is set off from the text beside it by a space where none is, as inlineText sets off an equation.
-export function pushText(
-    reader: Reader,
-    text: string,
-    direct: DocxRunProps,
-    context: RunContext,
-    equation?: true,
-): void {
+function pushText(reader: Reader, text: string, direct: DocxRunProps, context: RunContext, equation?: true): void {
     if (!text) return;
     const last = context.pieces.at(-1);
     const before = last?.kind === 'node' && last.node.type === 'text' ? last : undefined;
@@ -392,24 +366,6 @@ export function pushText(
         context.pieces.push({ kind: 'node', node, small, font, italic, ...(equation && { equation }) });
     }
 }
-
-type Marks = NonNullable<JSONContent['marks']>;
-
-// Small print is at most this share of the body size, so the writer's 9 pt in 11 is small and a body style a point
-// smaller is still body text: a line of it may be a figure's caption.
-const SMALL_PRINT = 0.85;
-
-// Link looks a re-save writes as direct formatting, color to whether it underlines: the editor's, Google Docs' and
-// Word's. The editor draws its own, so on a link they are no mark.
-const LINK_LOOKS = new Map([
-    [LINK_LOOK.color, LINK_LOOK.underline],
-    ['1155CC', true],
-    ['0563C1', true],
-]);
-
-// A link style's colors that are the link look: those, and the defaults of Word's Hyperlink style before themes and of
-// LibreOffice's Internet Link. A link style in any other color is a look of its own, which Word draws.
-const LINK_STYLE_COLORS = new Set([...LINK_LOOKS.keys(), '0000FF', '000080']);
 
 // Word resolves a run's look from the defaults, the table style, the paragraph style, the character style and the
 // run itself, the toggles of the two styles flipping each other. A look the paragraph's node already draws is no mark.
@@ -453,7 +409,7 @@ function marksOf(
 
     const isSmall = (complex: boolean) => {
         const size = complex ? props.sizeCs : props.size;
-        return size !== undefined && size <= SMALL_PRINT * (complex ? reader.bodySizeCs : reader.bodySize);
+        return size !== undefined && isSmallPrint(size, complex ? reader.bodySizeCs : reader.bodySize);
     };
     // The docx's body draws at the doc's body size, and a heading, a title or a note at its own. So only a size apart
     // from the one its node draws is a mark.
@@ -474,57 +430,40 @@ function marksOf(
     const faces = byFace(text, full.fonts, full, complexLook, () => reader.pkg.pieces.charge(1));
 
     const shade = props.highlight || props.shading || '';
-    const marks: Marks = [];
-    if (link?.href) marks.push({ type: 'link', attrs: { href: link.href, title: link.title } });
+    // An underline or a color of the link look is none: the editor draws its own.
     const linkLook = asLink ? props.color?.link || LINK_LOOKS.get(props.color?.hex ?? '') : undefined;
-    if (props.underline && !linkLook) marks.push({ type: 'underline' });
-    if (props.strike) marks.push({ type: 'strike' });
-    if (props.vertAlign === 'superscript') marks.push({ type: 'superscript' });
-    if (props.vertAlign === 'subscript') marks.push({ type: 'subscript' });
-    // Explicit black is Word's and Google Docs' default, a mark lost in dark mode; auto on a dark highlight or cell is white.
     const hex = props.color?.hex;
-    const behind = isFill(shade) ? shade : scope.fill;
+    const automatic = !hex && !full.color?.hex && !asLink;
     const color =
-        hex &&
-        hex !== reader.baseColor &&
-        hex !== '000000' &&
-        linkLook === undefined &&
-        !(scope.onFill && !isFill(shade) && isLight(hex))
-            ? hex
-            : !full.color?.hex && !asLink && behind && isDark(behind)
-              ? 'FFFFFF'
-              : undefined;
-    // Word draws capitals over small caps.
-    const caps: Caps | null = props.caps ? 'all' : props.smallCaps ? 'small' : null;
-    const highlight: Marks = isFill(shade)
-        ? [{ type: 'highlight', attrs: { color: shade === DEFAULT_HIGHLIGHT ? null : markColor(shade) } }]
-        : [];
+        linkLook === undefined && (hex || automatic)
+            ? textColor(hex, {
+                  base: reader.baseColor,
+                  behind: isFill(shade) ? shade : scope.fill,
+                  onDroppedFill: scope.onFill && !isFill(shade),
+              })
+            : undefined;
+    const position = props.vertAlign === 'superscript' || props.vertAlign === 'subscript' ? props.vertAlign : undefined;
     return faces.map(({ text: part, font, complex }) => {
         const small = isSmall(complex);
-        const shape: Marks = [];
-        if (complex ? props.boldCs : props.bold) shape.push({ type: 'bold' });
         const italic = !!(complex ? props.italicCs : props.italic);
         // Code is a monospace run in a code style or on a light grey, the editor's look of any shade; a foreign
         // monospace run alone is a font.
         const code =
             isMonospaceFont(font, reader.fontTable) && (styles.isCodeCharacter(direct.style) || isLightNeutral(shade));
         if (code && !link?.href) return { text: part, marks: [{ type: 'code' }], small: false, font };
-        const fontFamily = fontMark(font, reader.fontTable, reader.normal.font);
-        const fontSize = fontSizeOf(complex);
-        const textStyle: Marks =
-            color || fontFamily || caps || fontSize
-                ? [
-                      {
-                          type: 'textStyle',
-                          attrs: {
-                              color: color ? markColor(color) : null,
-                              fontFamily: fontFamily ?? null,
-                              fontSize: fontSize ?? null,
-                              caps,
-                          },
-                      },
-                  ]
-                : [];
-        return { text: part, marks: [...marks, ...shape, ...textStyle, ...highlight], small, font, italic };
+        const marks = lookMarks({
+            link,
+            underline: props.underline && !linkLook,
+            strike: props.strike,
+            position,
+            bold: complex ? props.boldCs : props.bold,
+            color,
+            fontFamily: fontMark(font, reader.fontTable, reader.normal.font),
+            fontSize: fontSizeOf(complex),
+            // Word draws capitals over small caps.
+            caps: props.caps ? 'all' : props.smallCaps ? 'small' : null,
+            highlight: shade,
+        });
+        return { text: part, marks, small, font, italic };
     });
 }

@@ -65,7 +65,7 @@ const STRICT_NAMESPACES = new Map([
 
 // Parses a part, reading every Strict namespace it declares as the transitional one.
 export function parseOoxml(input: string | Uint8Array): XmlElement | null {
-    return parseXml(input, STRICT_NAMESPACES);
+    return parseXml(input, { aliases: STRICT_NAMESPACES });
 }
 
 // ── Markup compatibility ────────────────────────────────────────────────────────────────────────────────────────
@@ -115,7 +115,7 @@ export function pxToEmu(px: number, emuPerPx = EMU_PER_PX): number {
 }
 
 // The points in one of each unit of ST_UniversalMeasure, which Strict OOXML writes where transitional writes a number.
-export const POINTS_PER_UNIT = new Map([
+const POINTS_PER_UNIT = new Map([
     ['pt', 1],
     ['pc', 12],
     ['pi', 12],

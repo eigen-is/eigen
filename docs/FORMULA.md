@@ -38,7 +38,7 @@ The root entry is the whole engine, so a biome rule lets `packages/sheet` import
 
 The engine is built from written rules: Excel's recorded answers, and notes on how LibreOffice Calc and HyperFormula solve a problem, written by someone who read their code, never by the one who builds from them. No code of another engine is translated. HyperFormula is GPLv3 and Calc MPL 2.0 and LGPL, while Eigen is MIT, so a translated function would bring its license with it. A fix starts from Excel's recorded answer, not from another engine's source.
 
-## A formula has three spellings and one tree
+## A formula has four spellings and one tree
 
 One lexer and one Pratt parser in `src/text/` read every spelling into the same immutable tree, and one printer per spelling writes it back.
 
@@ -47,6 +47,7 @@ One lexer and one Pratt parser in `src/text/` read every spelling into the same 
 | Typed | `parseA1`, `printA1` | A1 as a person types it; a sheet name becomes an id |
 | Stored | `parseStored`, `printStored` | What a cell holds: offsets in R1C1, sheets by id, so `=Data!$B$2` is `=[id]!R2C2` |
 | File | `parseXlsx`, `printXlsx` | An xlsx `<f>`: A1 without the `=`, with Excel's prefixes |
+| OpenFormula | `openFormulaText`, `printOpenFormula`, `parseOpenRange` | An ods `table:formula`: `of:=SUM([.A1:.B2];[$Data.C3])`, and an address alone: `$Data.A1:.B2` |
 
 The stored text is canonical: equal formulas print equal text. Text that does not parse is not refused. It is stored behind a second `=`, which no grammar reads as a formula, so it shows again exactly as typed and evaluates to `#ERROR!` (`storedText` in `src/text/typed.ts`).
 
@@ -210,6 +211,12 @@ In a format of three number sections where only the first states a condition, su
 An Excel without dynamic arrays read one cell of a range wherever one value was wanted, and a plain `<f>` still means that. So the importer calls `intersect` on a plain cell's formula, which puts an `@` where such an Excel read one cell. On export `isLegacy` says whether a plain `<f>` gives the cell in Excel the value it has in Eigen; when it does not, or cannot tell, the formula is written as a dynamic array formula, as Excel 365 writes it ([EXPORT.md](EXPORT.md#a-sheet-export-recalcs-and-xlsx-carries-cells-charts-and-pictures)). Excel's recorded rows decide where a function wants one value when the registry's words cannot, such as `MATCH`'s table, which old Excel read as a reference.
 
 Accepted: an `@` put in at import in front of a function the engine lacks that day stays once that function is built.
+
+## OpenFormula is rewritten to A1 and read by the one parser
+
+`src/text/openformula.ts` reads an ods file's formula by rewriting its text, token by token, to the A1 the parser knows: a reference loses its brackets and dot, a `;` becomes a comma, and a function takes Excel's name. `openFormulaText` hands that text back unparsed, as the importer writes the workbook's names into it before `parseXlsx` reads it ([EXPORT.md](EXPORT.md#an-ods-is-written-and-read-beside-the-xlsx)). A name of one sheet, `'Sheet'.name` in LibreOffice's files and `'Sheet'.$$name` in Excel's, becomes `'Sheet'!name`. The text goes by its prefix, `of:`, `oooc:` or `msoxl:`, and every spelling a program writes is taken in any case: LibreOffice's and Excel's `COM.MICROSOFT.XLOOKUP`, Google's `com.microsoft.xlookup` and a bare `_xlfn.XLOOKUP`. `COM.MICROSOFT.SINGLE(…)` is `@`.
+
+`printOpenFormula` writes the tree back, with a function newer than the standard as `COM.MICROSOFT.<NAME>`. `CEILING` and `FLOOR` take that prefix too, and `FDIST` and `FINV` take other names, since the standard gives those names to other functions. A function Excel 2010 gave a second name, such as `STDEV.S`, is written under its first, `STDEV`, because Excel answers `#NAME?` to `COM.MICROSOFT.STDEV.S`; it reads back as `STDEV`, the same function, since the name in a file can't tell the two apart (`OLDER_NAMES`). One whose arguments changed with its name, such as `NORM.S.DIST`, keeps the prefix. It returns null for what the format has no words for, such as a function no program knows, a defined name or a reference into another file, and the cell then keeps its value. The caller states an array formula's size as one cell, since the engine has no spill and Excel reads a formula without a size as a plain one.
 
 ## A table reference becomes a plain range at import
 

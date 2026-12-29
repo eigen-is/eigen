@@ -2,24 +2,31 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { JSONContent } from '@tiptap/core';
-import { FLAT_CHART_LOOK, newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
+import { newChartSpecParts, readChartSpec, sampleChartSpec } from '@workspace/lib/charts';
 import { DEFAULT_NORMAL_STYLE, DEFAULT_PAGE_SETUP, isStoryNode } from '@workspace/lib/docs/eigendoc';
 import type { ChartStacking } from '@workspace/lib/types/chart';
-import { CHART_LOOK_FIELDS } from '@workspace/lib/types/chart';
 import { solidFill } from '@workspace/lib/vector';
 import { readOmml, writeMathml } from '@workspace/math';
 import { xmlChild, xmlChildren, xmlElements } from '../../../../lib/core/xml';
 import { openZip } from '../../../../lib/core/zip';
 import { docSchema } from '../../../../lib/document/doc-schema';
-import { readStoredEquation } from '../../../../lib/document/equation';
-import { HEADER_CELL_LOOK, HEADING_LOOKS, SMALL_LOOK, textMetrics } from '../../../../lib/document/looks';
+import { HEADING_LOOKS, textMetrics } from '../../../../lib/document/looks';
 import { toTransferableText } from '../../../../lib/document/transform/protocol';
 import { writeDocx } from '../../../../lib/export/doc/docx/to-docx';
 import { docxToPmJson } from '../../../../lib/import/doc/docx/from-docx';
-import type { ImportedMedia } from '../../../../lib/import/image-types';
 import { M_NS, parseOoxml, W_NS } from '../../../../lib/ooxml/ooxml';
 import { seriesIdsByPlace } from '../../../../scripts/office-audit';
 import { axesOf, directedChartParts, sampleChartParts, withDataLabels } from '../../../fixtures/chart-parts';
+import type { Mark } from '../../../fixtures/doc-round-trip';
+import {
+    asBodyCell,
+    byPlace,
+    expected,
+    HEADER_GREY,
+    sourceNames,
+    stored,
+    withSourceNames,
+} from '../../../fixtures/doc-round-trip';
 import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../../../fixtures/golden-documents';
 import type { DocxParts } from '../../../fixtures/golden-docx';
 import { importDocxBody, marksOfType, nodesOfType } from '../../../fixtures/golden-docx';
@@ -28,145 +35,7 @@ import { present } from '../../../wait-test-helpers';
 
 // Eigen → docx → Eigen loses nothing the schema holds, except exactly what the list below names.
 
-const HEADER_GREY = `#${HEADER_CELL_LOOK.fill.toLowerCase()}`;
-
 const ORIGIN = 'https://eigen.example';
-
-type Mark = NonNullable<JSONContent['marks']>[number];
-
-// Each imported media name is the source's whose bytes it holds.
-function sourceNames(media: ImportedMedia[]): Map<string, string> {
-    const sources = buildAllFeaturesDocMedia();
-    return new Map(
-        media.flatMap((image) => {
-            const source = sources.find((item) => Buffer.from(item.data).equals(image.data));
-            return source ? [[image.name, source.name]] : [];
-        }),
-    );
-}
-
-// The source as the import gives it back. (1) The import keeps no comment marks and no figure comment card. (2) The
-// writer gives a column or an image without a width the one it lays it out at, and an image without a height the one
-// its ratio draws, which the import keeps (Word's extent is what Word drew). (3) Media are named by order, matched here
-// by bytes. (4) Left, the default, comes back as no alignment. (5) Black, the default, comes back as no color. (6) The
-// writer percent-encodes a space in an href. (7) A run of empty paragraphs right before a page break goes. (8) A chart
-// is a paragraph of its own in Word, as a display equation is (11), and its series ids are compared by place (byPlace).
-// (9) Small is written as its look and comes back as that size. (10) OMML has no slot for the typed LaTeX. (11) In Word
-// a display equation is a paragraph of its own, and every piece but the last keeps the writer's no space after, so the
-// pieces draw as one paragraph. (12) A header cell beside a body cell is marked by the Table Header style on its plain
-// paragraphs, so one holding none, only quotes, code, headings, rules or done tasks, comes back a body cell in the
-// header's grey. (13) A paragraph's format is what it sets apart from the Normal, so a value equal to the Normal's
-// comes back as none. (14) The chart part holds the look it draws, so a chart's unset background, label colour and
-// stroke come back flat. (15) The import gives every note and text box a fresh story id.
-function expected(source: JSONContent, imported: JSONContent | undefined): JSONContent {
-    const attrs = source.attrs && { ...source.attrs };
-    if (attrs) {
-        if (source.type === 'paragraph')
-            for (const name of ['lineSpacing', 'spaceBefore', 'spaceAfter'] as const)
-                if (attrs[name] === DEFAULT_NORMAL_STYLE[name]) attrs[name] = null;
-        for (const name of ['colwidth', 'width', ...(source.type === 'figure' ? ['height'] : [])])
-            if (name in attrs && attrs[name] === null) attrs[name] = imported?.attrs?.[name] ?? null;
-        if ('commentCardId' in attrs) attrs['commentCardId'] = null;
-        if (source.type === 'footnote' || source.type === 'textBox') attrs['id'] = imported?.attrs?.['id'] ?? null;
-        if (attrs['textAlign'] === 'left') attrs['textAlign'] = null;
-        if (source.type === 'equation') attrs['mathml'] = writeMathml(readStoredEquation(attrs).row);
-        // A chart's look comes back whole, flat where it stored none, but for its seed.
-        if (source.type === 'chart')
-            for (const name of CHART_LOOK_FIELDS) if (name !== 'seed') attrs[name] ??= FLAT_CHART_LOOK[name];
-    }
-    const small = source.marks?.some((mark) => mark.type === 'small');
-    const styled = source.marks?.some((mark) => mark.type === 'textStyle');
-    const smallSize = (attrs: Mark['attrs']): Mark => ({
-        type: 'textStyle',
-        attrs: { color: null, fontFamily: null, caps: null, ...attrs, fontSize: SMALL_LOOK.sizePt },
-    });
-    const marks = source.marks?.flatMap((mark): Mark[] => {
-        if (mark.type === 'comment') return [];
-        // Small's rank is right before textStyle's, so its place in the marks is the size's.
-        if (mark.type === 'small') return styled ? [] : [smallSize({})];
-        if (mark.type === 'textStyle' && small) return [smallSize(mark.attrs)];
-        if (mark.type === 'link' && typeof mark.attrs?.['href'] === 'string')
-            return [{ ...mark, attrs: { ...mark.attrs, href: mark.attrs['href'].replaceAll(' ', '%20') } }];
-        if (mark.type === 'textStyle' && mark.attrs?.['color'] === '#000000') {
-            return mark.attrs['fontFamily'] ? [{ ...mark, attrs: { ...mark.attrs, color: null } }] : [];
-        }
-        return [mark];
-    });
-    const mixed = source.type === 'tableRow' && source.content?.some((cell) => cell.type === 'tableCell');
-    const kept = source.content
-        ?.filter((_, index, siblings) => !blankBeforeBreak(siblings, index))
-        .flatMap(splitAtOwnParagraphs)
-        .map((child) =>
-            mixed && child.type === 'tableHeader' && !child.content?.some(isPlain) ? asBodyCell(child) : child,
-        );
-    const content = kept?.map((child, index) => expected(child, imported?.content?.[index]));
-    return {
-        ...source,
-        ...(attrs && { attrs }),
-        ...(marks && (marks.length > 0 ? { marks } : { marks: undefined })),
-        ...(content && { content }),
-    };
-}
-
-const isPlain = (block: JSONContent): boolean =>
-    ['paragraph', 'bulletList', 'orderedList'].includes(block.type ?? '') ||
-    (block.type === 'taskList' && !!block.content?.some((item) => !item.attrs?.['checked']));
-
-const asBodyCell = (cell: JSONContent): JSONContent => ({
-    ...cell,
-    type: 'tableCell',
-    attrs: { ...cell.attrs, backgroundColor: cell.attrs?.['backgroundColor'] ?? HEADER_GREY },
-});
-
-const isOwnParagraph = (node: JSONContent) =>
-    node.type === 'chart' || (node.type === 'equation' && node.attrs?.['display'] === true);
-
-function splitAtOwnParagraphs(node: JSONContent): JSONContent[] {
-    if (!node.content?.some(isOwnParagraph)) return [node];
-    const pieces: JSONContent[][] = [[]];
-    for (const child of node.content) {
-        if (isOwnParagraph(child)) pieces.push([child], []);
-        else pieces.at(-1)?.push(child);
-    }
-    return pieces
-        .filter((piece) => piece.length > 0)
-        .map((content, index, all) =>
-            index < all.length - 1
-                ? { ...node, attrs: { ...node.attrs, spaceAfter: 0 }, content }
-                : { ...node, content },
-        );
-}
-
-function blankBeforeBreak(siblings: JSONContent[], index: number): boolean {
-    const next = siblings
-        .slice(index)
-        .find((sibling) => sibling.type !== 'paragraph' || (sibling.content ?? []).length > 0);
-    return siblings[index]?.type === 'paragraph' && next?.type === 'pageBreak';
-}
-
-function withSourceNames(node: JSONContent, names: Map<string, string>): JSONContent {
-    const mediaName = node.attrs?.['mediaName'];
-    return {
-        ...node,
-        ...(typeof mediaName === 'string' && {
-            attrs: { ...node.attrs, mediaName: names.get(mediaName) ?? mediaName },
-        }),
-        ...(node.content && { content: node.content.map((child) => withSourceNames(child, names)) }),
-    };
-}
-
-// A series id is identity, not content, and the writer writes none, so a chart's parts compare with its ids by place.
-function byPlace(node: JSONContent): JSONContent {
-    const { spec } = node.type === 'chart' ? readChartSpec(node.attrs ?? {}) : { spec: null };
-    return {
-        ...node,
-        ...(spec && { attrs: { ...node.attrs, ...newChartSpecParts(seriesIdsByPlace(spec)) } }),
-        ...(node.content && { content: node.content.map(byPlace) }),
-    };
-}
-
-// JSON round trips drop undefined keys, so both sides compare as stored.
-const stored = (json: JSONContent): JSONContent => JSON.parse(JSON.stringify(json));
 
 describe('the all-features doc', () => {
     test('comes back as it was written, but for the named differences', async () => {

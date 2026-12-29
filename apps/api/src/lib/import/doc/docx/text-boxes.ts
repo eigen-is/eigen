@@ -5,14 +5,10 @@
 
 import type { JSONContent } from '@tiptap/core';
 import { readHexColor } from '@workspace/lib/constants/colors';
-import type { BorderStyle, FigureFrameAttrs, TextBoxEdit } from '@workspace/lib/docs/eigendoc';
+import type { BorderStyle, FigureFrameAttrs } from '@workspace/lib/docs/eigendoc';
 import {
     borderValue,
     fitBorderPx,
-    flattenNestedStories,
-    isStoryNode,
-    MAX_TEXT_BOX_PADDING,
-    newStoryId,
     readTextBoxSide,
     TEXT_BOX_DEFAULT_WIDTH,
     TEXT_BOX_INSET,
@@ -28,16 +24,13 @@ import {
 } from '../../../ooxml/drawingml';
 import { A_NS, EMU_PER_PX, V_NS, W10_NS, WPS_NS } from '../../../ooxml/ooxml';
 import { hexColor, isFill } from '../colors';
+import { floatSide } from '../figures';
+import type { BoxLook } from '../text-boxes';
+import { meanPadding, textBoxNode } from '../text-boxes';
 import type { Item } from './assemble';
-import { buildBlocks } from './assemble';
-import { descendants, extentOf, floatSide, loneGraphic, roundedInt, vmlPx, vmlStyle } from './package';
-import type { Reader, Scope } from './paragraphs';
-import { storyParagraphs } from './paragraphs';
-
-// The look a box draws in, read off a wps shape or a VML one. A width is null where the shape gives none.
-type BoxLook = Required<
-    Pick<TextBoxEdit, 'height' | 'fill' | 'outline' | 'paddingX' | 'paddingY' | 'verticalAlign' | 'rounded'>
-> & { width: number | null };
+import { assembleBlocks } from './assemble';
+import { descendants, extentOf, loneGraphic, roundedInt, vmlPx, vmlStyle } from './lookup';
+import type { Reader, Scope } from './package';
 
 // VML's v-text-anchor names the line first, as in middle-center: only that word is the box's vertical alignment.
 const VML_TEXT_ANCHORS = new Map<string, BoxLook['verticalAlign']>([
@@ -82,15 +75,15 @@ export function readTextBox(
     const bodyPr = xmlChild(shape, WPS_NS, 'bodyPr');
     const { cy } = extentOf(extent);
     const grows = !!bodyPr && xmlElements(bodyPr).some((child) => child.local === 'spAutoFit');
-    const geometry = spPr && xmlChild(spPr, A_NS, 'prstGeom');
+    const geometry = xmlChild(spPr, A_NS, 'prstGeom');
     const preset = geometry ? xmlAttr(geometry, '', 'prst') : 'rect';
     // An odd shape, a turned shape or turned text is drawn simpler. So is a box that continues another's story: Word
     // stores the whole story in the chain's first box, so this one holds none of its own.
     const simplified =
         (preset !== 'rect' && preset !== 'roundRect') ||
-        (!!bodyPr &&
-            (Number(xmlAttr(bodyPr, '', 'rot') ?? 0) !== 0 || (xmlAttr(bodyPr, '', 'vert') ?? 'horz') !== 'horz')) ||
-        (!!spPr && Number(xmlAttr(xmlChild(spPr, A_NS, 'xfrm') ?? spPr, '', 'rot') ?? 0) !== 0) ||
+        Number(xmlAttr(bodyPr, '', 'rot') ?? 0) !== 0 ||
+        (xmlAttr(bodyPr, '', 'vert') ?? 'horz') !== 'horz' ||
+        Number(xmlAttr(xmlChild(spPr, A_NS, 'xfrm') ?? spPr, '', 'rot') ?? 0) !== 0 ||
         !xmlChild(shape, WPS_NS, 'txbx');
     const look: BoxLook = {
         width: textBoxWidth(extent, room),
@@ -98,10 +91,10 @@ export function readTextBox(
         fill: shapeFill(reader, shape),
         outline: shapeOutline(reader, shape),
         ...insets(bodyPr),
-        verticalAlign: boxAlign(bodyPr && xmlAttr(bodyPr, '', 'anchor')),
+        verticalAlign: boxAlign(xmlAttr(bodyPr, '', 'anchor')),
         rounded: preset === 'roundRect',
     };
-    return textBoxNode(reader, items, look, layout, simplified);
+    return textBoxNode(assembleBlocks(items), look, layout, simplified, reader.lost);
 }
 
 // The width a wps box is stored at, and draws at: its extent's, capped at `room` and held between a box's least and
@@ -119,8 +112,7 @@ export function vmlPlacement(shape: XmlElement, room: number, spaceBefore: numbe
     const relativeV = css.get('mso-position-vertical-relative') ?? 'text';
     const relativeH = css.get('mso-position-horizontal-relative') ?? 'text';
     const placed = relativeH === 'text' && (relativeV === 'text' || relativeV === 'line');
-    const wrap = xmlChild(shape, W10_NS, 'wrap');
-    const wrapType = wrap ? xmlAttr(wrap, '', 'type') : undefined;
+    const wrapType = xmlAttr(xmlChild(shape, W10_NS, 'wrap'), '', 'type');
     // A box the text wraps above and below sits in its own line, as one in the flow.
     if (css.get('position') !== 'absolute' || wrapType === 'topAndBottom') return {};
     const left = px('margin-left') ?? 0;
@@ -174,7 +166,7 @@ export function readVmlTextBox(
         verticalAlign: VML_TEXT_ANCHORS.get((css.get('v-text-anchor') ?? '').split('-')[0] ?? '') ?? null,
         rounded: shape.local === 'roundrect',
     };
-    return textBoxNode(reader, items, look, layout, false);
+    return textBoxNode(assembleBlocks(items), look, layout, false, reader.lost);
 }
 
 // A VML color as #rrggbb, from a hex or a CSS name, without the theme slot Word writes after it, as in `black [3213]`.
@@ -182,38 +174,6 @@ export function readVmlTextBox(
 function vmlColor(value: string): string | null {
     const [, color = ''] = /^(#?\w+)(?:\s+\[\d+\])?$/.exec(value.trim().toLowerCase()) ?? [];
     return color === 'transparent' ? null : readHexColor(Bun.color(color, 'hex'));
-}
-
-// The box's paragraphs, read as a note's: a list's, a heading's or a table's become paragraphs and a nested box or note
-// its text, the box counted once with whatever its shape `simplified`.
-function textBoxNode(
-    reader: Reader,
-    items: Item[],
-    look: BoxLook,
-    layout: FigureFrameAttrs,
-    simplified: boolean,
-): JSONContent | null {
-    const blocks = buildBlocks(items);
-    const paragraphs = blocks.flatMap(storyParagraphs);
-    if (
-        simplified ||
-        blocks.some((block) => block.type !== 'paragraph') ||
-        paragraphs.some((paragraph) => paragraph.content?.some((node) => isStoryNode(node.type)))
-    )
-        reader.lost('text-simplified');
-    const shows = paragraphs.some((paragraph) => (paragraph.content ?? []).length > 0);
-    if (!shows && !look.fill && !look.outline) return null;
-    return flattenNestedStories({
-        type: 'textBox',
-        attrs: {
-            id: newStoryId(),
-            ...layout,
-            ...look,
-            width: readTextBoxSide(look.width) ?? undefined,
-            height: readTextBoxSide(look.height),
-        } satisfies TextBoxEdit & { id: string },
-        content: paragraphs.length > 0 ? paragraphs : [{ type: 'paragraph' }],
-    });
 }
 
 // The shape's own fill, else its style's: a gradient's first stop, none for a:noFill.
@@ -227,8 +187,8 @@ export function shapeFill(reader: Reader, shape: XmlElement): string | null {
         return shapeColor(reader, stop);
     }
     if (own) return shapeColor(reader, own);
-    const ref = style && xmlChild(style, A_NS, 'fillRef');
-    if (!ref || Number(xmlAttr(ref, '', 'idx') ?? 0) === 0) return null;
+    const ref = xmlChild(style, A_NS, 'fillRef');
+    if (Number(xmlAttr(ref, '', 'idx') ?? 0) === 0) return null;
     return shapeColor(reader, ref);
 }
 
@@ -237,17 +197,16 @@ export function shapeFill(reader: Reader, shape: XmlElement): string | null {
 function shapeOutline(reader: Reader, shape: XmlElement): string | null {
     const spPr = xmlChild(shape, WPS_NS, 'spPr');
     const style = xmlChild(shape, WPS_NS, 'style');
-    const line = spPr && xmlChild(spPr, A_NS, 'ln');
-    const ref = style && xmlChild(style, A_NS, 'lnRef');
-    if (line && xmlChild(line, A_NS, 'noFill')) return null;
-    const fill = line && xmlChild(line, A_NS, 'solidFill');
-    const fromStyle = !fill && ref && Number(xmlAttr(ref, '', 'idx') ?? 0) > 0 ? ref : undefined;
+    const line = xmlChild(spPr, A_NS, 'ln');
+    const ref = xmlChild(style, A_NS, 'lnRef');
+    if (xmlChild(line, A_NS, 'noFill')) return null;
+    const fill = xmlChild(line, A_NS, 'solidFill');
+    const fromStyle = !fill && Number(xmlAttr(ref, '', 'idx') ?? 0) > 0 ? ref : undefined;
     const color = shapeColor(reader, fill ?? fromStyle);
     if (!color) return null;
-    const width = (lineWidthEmu(line ? xmlAttr(line, '', 'w') : undefined) ?? DEFAULT_LINE_WIDTH_EMU) / EMU_PER_PX;
-    const dash = line && xmlChild(line, A_NS, 'prstDash');
-    const kind: BorderStyle =
-        line && xmlAttr(line, '', 'cmpd') === 'dbl' ? 'double' : strokeStyleOf(dash && xmlAttr(dash, '', 'val'));
+    const width = (lineWidthEmu(xmlAttr(line, '', 'w')) ?? DEFAULT_LINE_WIDTH_EMU) / EMU_PER_PX;
+    const dash = xmlChild(line, A_NS, 'prstDash');
+    const kind: BorderStyle = xmlAttr(line, '', 'cmpd') === 'dbl' ? 'double' : strokeStyleOf(xmlAttr(dash, '', 'val'));
     return borderValue({ width: fitBorderPx(width), style: kind, color });
 }
 
@@ -266,19 +225,11 @@ function boxAlign(anchor: string | undefined): BoxLook['verticalAlign'] {
 // it stores none.
 function insets(bodyPr: XmlElement | undefined): Pick<BoxLook, 'paddingX' | 'paddingY'> {
     const side = (name: string) => {
-        const emu = roundedInt(bodyPr && xmlAttr(bodyPr, '', name));
+        const emu = roundedInt(xmlAttr(bodyPr, '', name));
         return emu === undefined ? null : emu / EMU_PER_PX;
     };
     return {
         paddingX: meanPadding(side('lIns'), side('rIns'), TEXT_BOX_INSET.x),
         paddingY: meanPadding(side('tIns'), side('bIns'), TEXT_BOX_INSET.y),
     };
-}
-
-// A pair of insets as one padding: none where both are unset or the mean is Word's own. Each side is halved before
-// the two are added, so two lengths near the largest number never add up past it.
-function meanPadding(a: number | null, b: number | null, word: number): number | null {
-    if (a === null && b === null) return null;
-    const mean = Math.min(MAX_TEXT_BOX_PADDING, Math.max(0, (a ?? b ?? 0) / 2 + (b ?? a ?? 0) / 2));
-    return Math.abs(mean - word) < 0.01 ? null : mean;
 }

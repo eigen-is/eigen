@@ -1,43 +1,37 @@
 // A text box as Word's own: a wps shape holding its paragraphs, in front of or behind the text at its offsets, wrapped
-// on one side, or in its own line. The paragraph walker calls anchoredTextBox or inlineTextBox for each box it meets.
-// The shape sits in mc:AlternateContent with no VML fallback, as Word for the web writes one, and its fill, outline,
-// insets, vertical alignment and rounded corners are the box's. A box whose text may run past its height grows, as it
-// does in Eigen.
+// on one side, or in its own line. The paragraph walker calls anchoredTextBoxXml or inlineTextBox for each box it
+// meets. The shape sits in mc:AlternateContent with no VML fallback, as Word for the web writes one, and its fill,
+// outline, insets, vertical alignment and rounded corners are the box's. A box whose text may run past its height
+// grows, as it does in Eigen.
 
 import type { JSONContent } from '@tiptap/core';
-import { fontLineHeight, readFontSize } from '@workspace/lib/constants/fonts';
 import type { TextBoxAttrs } from '@workspace/lib/docs/eigendoc';
 import {
-    chartBox,
     flattenNestedStories,
-    heightAtWidth,
     isPositioned,
     ptToPx,
-    readChartAttrs,
-    readFigureAttrs,
     readTextBoxAttrs,
     TEXT_BOX_RADIUS,
     textBoxPadding,
 } from '@workspace/lib/docs/eigendoc';
-import { CHARACTER_WIDTH_EM, FIGURE_MARGIN } from '../../../document/looks';
+import { FIGURE_MARGIN, SINGLE_LINE, TWIPS_PER_PX, wrapGap } from '../../../document/looks';
 import { ANCHOR_BY_ALIGN, BORDER_DASH_BY_STYLE, solidFillXml } from '../../../ooxml/drawingml';
 import { pxToEmu, WPS_NS } from '../../../ooxml/ooxml';
-import { SINGLE_LINE, TWIPS_PER_PX } from '../../../ooxml/wordml';
-import { figureMediaKey } from '../pasted-media';
+import { contentHeight } from '../content-height';
 import type { Placement } from './drawings';
-import { drawingHead, positionedPlacement, wrapGap } from './drawings';
-import type { Context, Package } from './package';
+import { drawingHead, positionedPlacement } from './drawings';
+import type { Context } from './package';
 import type { Paragraph } from './paragraphs';
 import { blocksOf, blocksXml, indentOf, quoteBar } from './paragraphs';
 
 // The anchor run a box in front of or behind the text, or wrapped beside it, opens its paragraph with.
-export function anchoredTextBox(node: JSONContent, textblock: JSONContent, context: Context): string {
+export function anchoredTextBoxXml(node: JSONContent, textblock: JSONContent, context: Context): string {
     const attrs = readTextBoxAttrs(node.attrs ?? {});
     if (isPositioned(attrs.layout)) {
-        return textBoxRun(node, attrs, context, positionedPlacement(attrs, textblock, context));
+        return textBoxRunXml(node, attrs, context, positionedPlacement(attrs, textblock, context));
     }
     const side = attrs.layout === 'wrap-right' ? 'right' : 'left';
-    return textBoxRun(node, attrs, context, { side, fromText: wrapGap(side, (pt) => pxToEmu(ptToPx(pt))) });
+    return textBoxRunXml(node, attrs, context, { side, fromText: wrapGap(side, (pt) => pxToEmu(ptToPx(pt))) });
 }
 
 // A box in the flow: a paragraph of its own, aligned as the box is, with a figure's margin as its inset.
@@ -50,12 +44,12 @@ export function inlineTextBox(node: JSONContent, context: Context): Paragraph {
             ind: indentOf(undefined, context),
             jc: attrs.alignment ?? 'center',
         },
-        runs: textBoxRun(node, attrs, context),
+        runs: textBoxRunXml(node, attrs, context),
         inset: { top: FIGURE_MARGIN.top, bottom: FIGURE_MARGIN.bottom },
     };
 }
 
-function textBoxRun(node: JSONContent, attrs: TextBoxAttrs, context: Context, placement?: Placement): string {
+function textBoxRunXml(node: JSONContent, attrs: TextBoxAttrs, context: Context, placement?: Placement): string {
     const { pkg } = context;
     const n = ++pkg.lastDrawingId;
     const padding = textBoxPadding(attrs);
@@ -108,54 +102,4 @@ function textBoxRun(node: JSONContent, attrs: TextBoxAttrs, context: Context, pl
         `${head}<wp:docPr id="${n}" name="Text Box ${n}"/><wp:cNvGraphicFramePr/>${shape}</${frame}>`,
         '</w:drawing></mc:Choice></mc:AlternateContent></w:r>',
     ].join('');
-}
-
-// The height the box's content takes in its text column of `column` px: each paragraph's characters at its largest
-// run's size and the Normal's line, and its pictures and charts as tall as the writer draws them in that column.
-function contentHeight(node: JSONContent, column: number, pkg: Package): number {
-    const { size: normal, lineSpacing, font } = pkg.normal;
-    let height = 0;
-    for (const paragraph of node.content ?? []) {
-        const size = Math.max(normal, largestRun(paragraph));
-        const perLine = Math.max(1, Math.floor(column / (ptToPx(size) * CHARACTER_WIDTH_EM.normal)));
-        const count = characters(paragraph);
-        const figures = figuresHeight(paragraph, column, pkg);
-        // A paragraph that holds only a picture is the picture's height; an empty one is still a line.
-        const lines = count > 0 || figures === 0 ? Math.max(1, Math.ceil(count / perLine)) : 0;
-        height += lines * ptToPx(size * lineSpacing * fontLineHeight(font)) + figures;
-    }
-    return height;
-}
-
-// The largest size a run in the node sets, in pt; 0 when none sets one.
-function largestRun(node: JSONContent): number {
-    const own = (node.marks ?? []).map((mark) =>
-        mark.type === 'textStyle' ? (readFontSize(mark.attrs?.['fontSize']) ?? 0) : 0,
-    );
-    return Math.max(0, ...own, ...(node.content ?? []).map(largestRun));
-}
-
-// How tall the node's pictures and charts draw, at most the column wide and at their stored or own ratio, as the
-// drawing writer sizes them. A picture with no media to draw adds nothing, as the writer drops it.
-function figuresHeight(node: JSONContent, column: number, pkg: Package): number {
-    if (node.type === 'chart') {
-        const box = chartBox(readChartAttrs(node.attrs ?? {}));
-        return heightAtWidth(box, Math.min(box.width, column));
-    }
-    if (node.type === 'figure') {
-        const attrs = readFigureAttrs(node.attrs ?? {});
-        const media = pkg.images.media.get(figureMediaKey(attrs) ?? '');
-        if (!media?.width || !media.height) return 0;
-        const own =
-            attrs.width && attrs.height
-                ? { width: attrs.width, height: attrs.height }
-                : { width: media.width, height: media.height };
-        return heightAtWidth(own, Math.min(attrs.width ?? media.width, column));
-    }
-    return (node.content ?? []).reduce((sum, child) => sum + figuresHeight(child, column, pkg), 0);
-}
-
-function characters(node: JSONContent): number {
-    if (node.type === 'text') return node.text?.length ?? 0;
-    return (node.content ?? []).reduce((sum, child) => sum + characters(child), 0);
 }

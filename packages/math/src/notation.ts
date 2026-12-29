@@ -1,5 +1,5 @@
 // The character tables every format shares, such as the accents with their spacing twins, the spaces and their
-// widths, the large operators by name, the colour names and Unicode's mathematical alphanumerics. Readers and writers
+// widths, the large operators by name, the color names and Unicode's mathematical alphanumerics. Readers and writers
 // look a character up here, so each fact about one is written once.
 
 import type { MathSpace, MathVariant } from './tree';
@@ -58,7 +58,7 @@ export const isNoLine = (thickness: string): boolean => Number.parseFloat(thickn
 
 export const PRIME = '′';
 
-// CSS's basic colour names and the rest LaTeX's xcolor shares with CSS, as browsers draw them: KaTeX and MathJax hand
+// CSS's basic color names and the rest LaTeX's xcolor shares with CSS, as browsers draw them: KaTeX and MathJax hand
 // a name to CSS, and MathML takes CSS's.
 export const COLOR_NAMES: ReadonlyMap<string, string> = new Map([
     ['aqua', '#00FFFF'],

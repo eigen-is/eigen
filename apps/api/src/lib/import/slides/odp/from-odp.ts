@@ -1,0 +1,38 @@
+// Reads an odp file into the slides of a deck: the frames, the elements on them and the pictures they show. It runs in
+// the transform process, whose slides import step writes the result as a Yjs update. Tables, equations and animations are
+// not read yet.
+
+import { lossCounter } from '../../../document/transform/protocol';
+import { importMedia } from '../../media';
+import { IMPORT_MESSAGES, importError } from '../../messages';
+import { odfPictures } from '../../odf-media';
+import { LAST_MARK } from '../../upright-jpeg';
+import type { ReadDeck, ReadOptions } from '../deck';
+import { fitSlide } from '../deck';
+import { deckSize } from '../elements';
+import type { DeckWalk } from './package';
+import { readOdpPackage } from './package';
+import { readSlide } from './shapes';
+
+export function readOdp(bytes: Uint8Array, options: ReadOptions): ReadDeck {
+    try {
+        const messages = IMPORT_MESSAGES.odp;
+        const pkg = readOdpPackage(bytes);
+        const { page, ...fit } = fitSlide(pkg.slide.width, pkg.slide.height, 1, options.deck);
+        const files = importMedia('odp', pkg.readMedia, options.maxMediaBytes, LAST_MARK.quarterTurn);
+        const losses = lossCounter();
+        const deck: DeckWalk = {
+            pkg,
+            ...fit,
+            ...deckSize(messages.tooLarge),
+            slideWidth: page.slideWidth,
+            decorations: new Map(),
+            picture: odfPictures(pkg.zip, files),
+            lost: losses.lost,
+        };
+        const slides = pkg.pages.map((page, i) => readSlide(deck, page, i + 1));
+        return { slides, media: files.media, warnings: losses.warnings(), page };
+    } catch (error) {
+        throw importError(error, 'odp');
+    }
+}

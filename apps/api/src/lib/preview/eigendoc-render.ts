@@ -7,7 +7,7 @@ import type * as Y from 'yjs';
 import { readEigendocFromDoc, readEigendocPage, readEigendocStyle } from '../document/doc';
 import type { PreviewResult, TransformWarning } from '../document/transform/protocol';
 import { renderDocHtml } from '../export/doc/render';
-import { KEEP_MATHML, sanitizeExportHtml } from '../export/sanitize';
+import { sanitizeExportHtml } from '../export/sanitize';
 import { applyPreviewByteGuard, renderPreviewTruncatedMarker } from './preview-marker';
 
 // A glance, not the full doc. A code block costs its highlighting wherever it sits, so one in a list item counts as a
@@ -43,7 +43,7 @@ export function renderEigendocPreviewBody(
     });
 
     const warnings: TransformWarning[] = [];
-    const sanitized = sanitizeExportHtml(html, { ...KEEP_MATHML, allowedRefs: new Set(mediaUrls.values()) });
+    const sanitized = sanitizeExportHtml(html, { allowedRefs: new Set(mediaUrls.values()) });
     const body = truncated ? `${sanitized}${renderPreviewTruncatedMarker()}` : sanitized;
 
     return {

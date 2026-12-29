@@ -6,9 +6,9 @@
 import type { Table, TableFinder } from '@workspace/formula/text';
 import { parseA1Range } from '@workspace/formula/text';
 import { xmlAttr, xmlChild, xmlChildren } from '../../../core/xml';
+import { optional } from '../../../core/xml-package';
 import { SML_NS } from '../../../ooxml/ooxml';
 import type { OoxmlPackage, Relationship } from '../../../ooxml/opc';
-import { optional } from '../../../ooxml/opc';
 import { decodeEscapes } from '../../../ooxml/spreadsheetml';
 
 // Each sheet's id and the relationships of its part, which name its table parts. A damaged table part costs its
@@ -23,8 +23,8 @@ export function tableFinder(
         for (const { type, target, external } of rels.values()) {
             if (external || !type.endsWith('/table')) continue;
             const root = optional(() => pkg.part(target));
-            const range = root && parseA1Range(xmlAttr(root, '', 'ref') ?? '');
-            if (!root || !range) continue;
+            const range = parseA1Range(xmlAttr(root, '', 'ref') ?? '');
+            if (!range) continue;
             const list = xmlChild(root, SML_NS, 'tableColumns');
             const listed = list ? xmlChildren(list, SML_NS, 'tableColumn') : [];
             const columns = new Map<string, number>();

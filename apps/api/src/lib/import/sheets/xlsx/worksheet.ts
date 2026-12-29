@@ -8,9 +8,8 @@ import { parseA1Range, parseRangeText } from '@workspace/formula/text';
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
 import type { CellLink } from '@workspace/lib/sheets';
 import { REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
-import { MAX_LINE_SIZE } from '@workspace/lib/sheets/limits';
-import type { LineAttrs, Rect, SheetFields, Span } from '@workspace/lib/sheets/ops';
-import { unquoteSheetName } from '@workspace/sheet/engine/a1-notation';
+import { MAX_LINE_SIZE, MAX_ROW_HEIGHT_PT } from '@workspace/lib/sheets/limits';
+import type { Rect } from '@workspace/lib/sheets/ops';
 import type { XmlElement } from '../../../core/xml';
 import { xmlAttr, xmlChild, xmlChildren } from '../../../core/xml';
 import type { Lost } from '../../../document/transform/protocol';
@@ -22,10 +21,12 @@ import {
     DEFAULT_FONT_SIZE_PT,
     DEFAULT_ROW_HEIGHT_PT,
     googleColumnWidthToPx,
-    MAX_ROW_HEIGHT_PT,
 } from '../../../ooxml/spreadsheetml';
-import { cellKey } from './cells';
-import type { Look, ThemePalette } from './styles';
+import type { OutputBudget } from '../book';
+import type { GridFrame, Look } from '../grid';
+import { cellKey, mergeList } from '../grid';
+import { placeLink } from '../links';
+import type { ThemePalette } from './styles';
 import { resolveColor } from './styles';
 
 type WorksheetContext = {
@@ -47,24 +48,18 @@ type WorksheetContext = {
     // By cellXfs index, which a column's style names.
     looks: readonly Look[];
     // Called with the cells and the characters each part emits; throws past the budget.
-    charge(cells: number, text: number): void;
+    charge: OutputBudget['charge'];
 };
 
-export type Worksheet = {
-    fields: Omit<SheetFields, 'name' | 'order' | 'hide'> & { defaultColWidth: number; defaultRowHeight: number };
-    // Ascending, each column once.
-    columns: [Span, LineAttrs][];
-    // The looks of the columns that name a style, ascending, each column once.
-    looks: [Span, Look][];
-    merges: Rect[];
+type Worksheet = GridFrame & {
     filter?: Rect;
     // By cellKey, already charged.
     links: Map<number, CellLink>;
 };
 
 export function readWorksheet(rest: XmlElement | undefined, context: WorksheetContext): Worksheet {
-    const format = rest && xmlChild(rest, SML_NS, 'sheetFormatPr');
-    const sheetWidth = Number.parseFloat((format && xmlAttr(format, '', 'defaultColWidth')) ?? '');
+    const format = xmlChild(rest, SML_NS, 'sheetFormatPr');
+    const sheetWidth = Number.parseFloat(xmlAttr(format, '', 'defaultColWidth') ?? '');
     const worksheet: Worksheet = {
         fields: readDefaults(format, sheetWidth, context),
         columns: [],
@@ -74,18 +69,16 @@ export function readWorksheet(rest: XmlElement | undefined, context: WorksheetCo
     };
     if (!rest) return worksheet;
     const { fields } = worksheet;
-    const properties = xmlChild(rest, SML_NS, 'sheetPr');
-    const color = resolveColor(properties && xmlChild(properties, SML_NS, 'tabColor'), context.palette);
+    const color = resolveColor(xmlChild(xmlChild(rest, SML_NS, 'sheetPr'), SML_NS, 'tabColor'), context.palette);
     if (color) fields.color = color;
     readColumns(rest, sheetWidth, context, worksheet);
     worksheet.merges = readMerges(rest, context);
     readHyperlinks(rest, context, worksheet.links);
-    const views = xmlChild(rest, SML_NS, 'sheetViews');
-    const view = views && xmlChild(views, SML_NS, 'sheetView');
-    if (view && isOn(xmlAttr(view, '', 'showGridLines')) === false) fields.grid = 0;
-    const pane = view && xmlChild(view, SML_NS, 'pane');
-    const state = pane && xmlAttr(pane, '', 'state');
-    if (pane && (state === 'frozen' || state === 'frozenSplit')) {
+    const view = xmlChild(xmlChild(rest, SML_NS, 'sheetViews'), SML_NS, 'sheetView');
+    if (isOn(xmlAttr(view, '', 'showGridLines')) === false) fields.grid = 0;
+    const pane = xmlChild(view, SML_NS, 'pane');
+    const state = xmlAttr(pane, '', 'state');
+    if (state === 'frozen' || state === 'frozenSplit') {
         // ySplit freezes the top rows, xSplit the left columns.
         const xSplit = Number.parseInt(xmlAttr(pane, '', 'xSplit') ?? '', 10) || 0;
         const ySplit = Number.parseInt(xmlAttr(pane, '', 'ySplit') ?? '', 10) || 0;
@@ -94,8 +87,7 @@ export function readWorksheet(rest: XmlElement | undefined, context: WorksheetCo
     }
     // Only the span is read. A column's criteria need the editor's condition model, and a filter without them is what
     // the editor's own new filter holds.
-    const autoFilter = xmlChild(rest, SML_NS, 'autoFilter');
-    const filter = autoFilter && parseA1Range(xmlAttr(autoFilter, '', 'ref') ?? '');
+    const filter = parseA1Range(xmlAttr(xmlChild(rest, SML_NS, 'autoFilter'), '', 'ref') ?? '');
     if (filter) worksheet.filter = [filter.start.row, filter.start.column, filter.end.row, filter.end.column];
     return worksheet;
 }
@@ -107,7 +99,7 @@ function readDefaults(
     sheetWidth: number,
     context: WorksheetContext,
 ): Worksheet['fields'] {
-    const number = (name: string) => Number.parseFloat((format && xmlAttr(format, '', name)) ?? '');
+    const number = (name: string) => Number.parseFloat(xmlAttr(format, '', name) ?? '');
     const base = number('baseColWidth');
     const points = number('defaultRowHeight');
     const fitted = (DEFAULT_ROW_HEIGHT_PT * context.normalSize) / DEFAULT_FONT_SIZE_PT;
@@ -161,20 +153,11 @@ function columnPx(width: number, sheetWidth: number, { google, digitWidth }: Wor
 // as Excel repairs it.
 function readMerges(rest: XmlElement, context: WorksheetContext): Rect[] {
     const mergeCells = xmlChild(rest, SML_NS, 'mergeCells');
-    const merges: Rect[] = [];
-    const covered = new Set<number>();
+    const { merges, add } = mergeList(context.charge);
     for (const mergeCell of mergeCells ? xmlChildren(mergeCells, SML_NS, 'mergeCell') : []) {
         const range = parseA1Range(xmlAttr(mergeCell, '', 'ref') ?? '');
         if (!range || range.sheet !== undefined) continue;
-        const { row: top, column: left } = range.start;
-        const { row: bottom, column: right } = range.end;
-        context.charge((bottom - top + 1) * (right - left + 1), 0);
-        const keys: number[] = [];
-        for (let row = top; row <= bottom; row++)
-            for (let column = left; column <= right; column++) keys.push(cellKey(row, column));
-        if (keys.some((key) => covered.has(key))) continue;
-        for (const key of keys) covered.add(key);
-        merges.push([top, left, bottom, right]);
+        add([range.start.row, range.start.column, range.end.row, range.end.column]);
     }
     return merges;
 }
@@ -193,7 +176,9 @@ function readHyperlinks(rest: XmlElement, context: WorksheetContext, links: Work
         const web = target !== undefined && !target.startsWith('#');
         const written = web ? `${target}${location ? `#${location}` : ''}` : (location ?? target)?.replace(/^#/, '');
         if (written === undefined || written.trim().length === 0) continue;
-        const link = web ? { type: 'webpage' as const, address: written } : placeLink(written, context);
+        const link = web
+            ? { type: 'webpage' as const, address: written }
+            : placeLink(written, parseRangeText(written, context.findSheet), context);
         if (!link) {
             context.lost('links-dropped');
             continue;
@@ -202,14 +187,4 @@ function readHyperlinks(rest: XmlElement, context: WorksheetContext, links: Work
         context.charge(links.has(key) ? 0 : 1, written.length);
         links.set(key, link);
     }
-}
-
-// A place in the workbook by its sheet's id: a sheet by its name, quoted or not, else a range, on this sheet when it
-// names none. A web address's scheme is checked where it is followed or exported, by resolveWebLink.
-function placeLink(location: string, { id, findSheet }: WorksheetContext): CellLink | undefined {
-    const sheet = findSheet(unquoteSheetName(location));
-    if (sheet) return { type: 'sheet', sheet: sheet.id };
-    const range = parseRangeText(location, findSheet);
-    if (range === null || range.missing !== undefined) return undefined;
-    return { type: 'range', ref: { sheet: range.sheet ?? id, rect: range.rect } };
 }

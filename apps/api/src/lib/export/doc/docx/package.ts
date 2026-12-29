@@ -3,19 +3,20 @@
 
 import type { JSONContent } from '@tiptap/core';
 import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
+import { SINGLE_LINE } from '../../../document/looks';
 import type { CodeHighlighter } from '../../../document/lowlight';
 import type { Lost } from '../../../document/transform/protocol';
 import { A_NS, M_NS, MC_NS, PIC_NS, R_NS, W_NS, W14_NS, WP_NS, WPS_NS } from '../../../ooxml/ooxml';
 import type { PartRelationships } from '../../../ooxml/opc';
 import type { NOTE_SEPARATORS, StyleId } from '../../../ooxml/wordml';
-import { SINGLE_LINE, WEB_VIEW, WORD_SETTINGS_URI } from '../../../ooxml/wordml';
-import type { OfficeImages } from '../../export-image';
+import { WEB_VIEW, WORD_SETTINGS_URI } from '../../../ooxml/wordml';
+import type { PackageImages } from '../../export-image';
 import type { OfficeCharts } from '../../office-chart';
-import type { FontSlot } from './fonts';
+import type { Faces } from '../font-files';
+import type { BodyOutline } from '../outline';
 import type { List } from './numbering';
 import type { Block, NumberingRef } from './paragraphs';
 import type { Styles } from './styles';
-import type { DocxOutline } from './table-of-contents';
 
 export const DOCUMENT_NAMESPACES = [
     `xmlns:w="${W_NS}"`,
@@ -45,15 +46,15 @@ export type Package = {
     languages: Set<string>;
     // The export's one highlighter, so its code blocks share one budget.
     highlight: CodeHighlighter;
-    images: OfficeImages;
+    images: PackageImages;
     // The charts the walk wrote, each part under word/charts/ and its workbook under word/embeddings/.
     charts: OfficeCharts;
     lastDrawingId: number;
-    faces: Map<string, Set<FontSlot>>;
+    faces: Faces;
     // The notes the body references, note n at index n - 1.
     footnotes: JSONContent[];
     // The body's headings that a table of contents lists and links to.
-    outline: DocxOutline;
+    outline: BodyOutline;
     // The doc's Normal, which docDefaults and the Normal style write, and the styles built on it.
     normal: NormalStyle;
     styles: Styles;
@@ -92,7 +93,7 @@ export type Context = {
     // a note and a band draw one in line.
     positions?: true;
     // An item's first paragraph, which takes the item's number and Word's list indent in place of its own.
-    numbered?: true;
+    opensItem?: true;
 };
 
 export function sectionXml(

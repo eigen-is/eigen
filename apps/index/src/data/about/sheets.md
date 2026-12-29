@@ -1,6 +1,6 @@
 ---
 title: Sheets
-description: Spreadsheets with formulas, charts and Excel files, edited together on your own server.
+description: Spreadsheets with formulas and charts, and Excel and OpenDocument files, edited together on your own server.
 ---
 
 eigen|sheets⟩ is the [spreadsheet app](/support/sheets/get-started) in Eigen. You type a formula, the totals update, and everyone with the sheet open sees it happen. It is also [the fastest spreadsheet app online](#the-fastest-sheets-app-online), as our own benchmarks show.
@@ -25,7 +25,7 @@ You [share a sheet](/support/sheets/share-and-comment) with people, a team or a 
 
 [Conditional formatting](/support/sheets/conditional-formatting) and [data validation](/support/sheets/data-validation) keep a sheet readable when many people fill it in. In the budget every amount has a bar as long as it is big, and the margin turns red below zero. The status of a line comes from a list: confirmed, pending or paid.
 
-You can [bring your `.xlsx` files](/support/sheets/import-excel). An import keeps the values, formulas, formatting, charts and images. The generator hire mailed its quote as an Excel file, and Saar opened it as a sheet in the team drive. When you leave, you [download the sheet](/support/sheets/export-spreadsheet) as Excel, PDF or a web page.
+You can [bring your `.xlsx` and `.ods` files](/support/sheets/import-excel). An import keeps the values, formulas, formatting, charts and images. The generator hire mailed its quote as an Excel file, and Saar opened it as a sheet in the team drive. When you leave, you [download the sheet](/support/sheets/export-spreadsheet) as Excel, OpenDocument, PDF or a web page.
 
 ## Charts
 

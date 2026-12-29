@@ -1,6 +1,6 @@
 // Figures: the thumbnail Worker's PNG or JPEG, an SVG beside its PNG fallback, and charts, each a Word chart. A block
 // figure is a paragraph of its own and a wrapped one a floating table. One in front of or behind the text is an anchor
-// in the paragraph that holds it. The paragraph walker calls figureOf or anchoredFigure for each figure it meets.
+// in the paragraph that holds it. The paragraph walker calls figureOf or anchoredFigureXml for each figure it meets.
 
 import type { JSONContent } from '@tiptap/core';
 import { readChartSpec } from '@workspace/lib/charts';
@@ -9,13 +9,20 @@ import { chartBox, readChartAttrs, readFigureAttrs, readFigureFrameAttrs } from 
 import type { ImageCrop } from '@workspace/lib/vector';
 import { parseCrop } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
-import { anchorIndentPx, anchorPaddingPx, BODY, boxSide, cssPt, FIGURE_MARGIN, twips } from '../../../document/looks';
-import { proseValue } from '../../../document/prose-css';
+import {
+    anchorIndentPx,
+    anchorPaddingPx,
+    FIGURE_MARGIN,
+    SINGLE_LINE,
+    TWIPS_PER_PX,
+    twips,
+    wrapGap,
+} from '../../../document/looks';
 import { blipXml, cropXml, xfrmAttributes } from '../../../ooxml/drawingml';
 import { EMU_PER_PX, PIC_NS, pxToEmu } from '../../../ooxml/ooxml';
 import { chartGraphicXml } from '../../../ooxml/ooxml-chart-writer';
-import { BORDER_SIDES, EMU_PER_TWIP, SINGLE_LINE, TWIPS_PER_PX } from '../../../ooxml/wordml';
-import type { OfficeImage } from '../../export-image';
+import { BORDER_SIDES, EMU_PER_TWIP } from '../../../ooxml/wordml';
+import type { PackageImage } from '../../export-image';
 import { addOfficeChart } from '../../office-chart';
 import { figureMediaKey } from '../pasted-media';
 import { useFace } from './fonts';
@@ -27,7 +34,7 @@ import { TABLE_BORDER_SIDES } from './tables';
 
 // One image file per media name, and one relationship per part that shows it; an SVG's PNG is its blip, the SVG its
 // extension.
-type Image = OfficeImage & { kind: 'picture'; width: number; height: number; rId: string; svgRId?: string };
+type Image = PackageImage & { kind: 'picture'; width: number; height: number; rId: string; svgRId?: string };
 
 // A chart part of its own per chart node, related from the part that shows it.
 type WordChart = { kind: 'chart'; width: number; height: number; rId: string; alt: string };
@@ -45,9 +52,9 @@ type Drawn = {
 // Where an anchored drawing sits: in front of or behind the text, in EMU from the text column and from the top of its
 // paragraph's first line, or wrapped by the text on one side of the column, at its paragraph's top, with the gap the
 // text keeps from it in EMU.
-export type Placement = { x: number; y: number; behind: boolean } | { side: 'left' | 'right'; fromText: Gap };
-
-type Gap = { top: number; right: number; bottom: number; left: number };
+export type Placement =
+    | { x: number; y: number; behind: boolean }
+    | { side: 'left' | 'right'; fromText: ReturnType<typeof wrapGap> };
 
 // Word stacks anchors by relativeHeight. Eigen draws each layer in document order, and the drawing ids follow it.
 const RELATIVE_HEIGHT = 251658240;
@@ -136,7 +143,7 @@ export function figureOf(node: JSONContent, context: Context): Block[] {
 
 // A figure in front of or behind the text: an anchor run in the paragraph that holds it. A picture it can't write
 // writes nothing.
-export function anchoredFigure(node: JSONContent, textblock: JSONContent, context: Context): string {
+export function anchoredFigureXml(node: JSONContent, textblock: JSONContent, context: Context): string {
     const { pkg } = context;
     const paperPx = Math.floor(pkg.paper / TWIPS_PER_PX);
     const drawn = drawnFigure(node, pkg, paperPx, paperPx);
@@ -149,18 +156,10 @@ export function anchoredFigure(node: JSONContent, textblock: JSONContent, contex
 // above its text into Y.
 export function positionedPlacement(frame: FigureFrameAttrs, textblock: JSONContent, context: Context): Placement {
     // A numbered paragraph's own indent isn't in the file, so it isn't in X either, as the reader reads it back.
-    const x = (frame.offsetX ?? 0) + anchorIndentPx(context.indent, context.numbered ? undefined : textblock);
+    const x = (frame.offsetX ?? 0) + anchorIndentPx(context.indent, context.opensItem ? undefined : textblock);
     const nested = context.depth > 0 || context.quotes > 0;
     const y = (frame.offsetY ?? 0) - anchorPaddingPx(textblock, nested, context.pkg.normal);
     return { x: pxToEmu(x), y: pxToEmu(y), behind: frame.layout === 'behind' };
-}
-
-// The gap the text keeps from a frame wrapped on `side`, per edge, in the unit `fromPt` converts to. It is the
-// stylesheet's float margin, as the HTML draws it.
-export function wrapGap(side: 'left' | 'right', fromPt: (pt: number) => number): Gap {
-    const float = proseValue(`.eigen-prose .figure[data-layout="wrap-${side}"]`, 'margin');
-    const edge = (name: 'top' | 'right' | 'bottom' | 'left') => fromPt(cssPt(boxSide(float, name), BODY.sizePt));
-    return { top: edge('top'), right: edge('right'), bottom: edge('bottom'), left: edge('left') };
 }
 
 // The picture or chart a figure draws: as wide as its width up to `cap` px, else its natural width up to `room`, and as

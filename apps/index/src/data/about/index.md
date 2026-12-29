@@ -15,7 +15,7 @@ rows:
   admin: People, teams, storage and backups, for whoever runs the server.
 ---
 
-Eigen is a self-hosted alternative to Google Workspace. Your mail, files and calendar live on your own server. It syncs with the apps you already use over IMAP, SMTP, CalDAV, CardDAV and WebDAV, and it opens and saves Word, Excel and PowerPoint files.
+Eigen is a self-hosted alternative to Google Workspace. Your mail, files and calendar live on your own server. It syncs with the apps you already use over IMAP, SMTP, CalDAV, CardDAV and WebDAV, and it opens and saves Word, Excel, PowerPoint and OpenDocument files.
 
 You can try it without installing anything at [demo.eigen.is](https://demo.eigen.is). It is a shared workspace that resets every hour.
 

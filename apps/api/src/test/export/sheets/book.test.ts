@@ -1,0 +1,68 @@
+import { describe, expect, test } from 'bun:test';
+import type { CountedWarningCode } from '../../../lib/document/transform/protocol';
+import { activeTabOf, sheetNames } from '../../../lib/export/sheets/book';
+import { bookOf } from '../../fixtures/sheets-book';
+
+function namesOf(names: string[]) {
+    const lost: CountedWarningCode[] = [];
+    const written = sheetNames(
+        names.map((name) => ({ name })),
+        (code) => lost.push(code),
+    );
+    return { written, changed: lost.filter((code) => code === 'sheet-names-changed').length };
+}
+
+describe("a sheet's name in the workbook", () => {
+    test('is kept when Excel takes it', () => {
+        expect(namesOf(['Sheet1', "It's", 'Data (2)', 'Ünïcødé 表'])).toEqual({
+            written: ['Sheet1', "It's", 'Data (2)', 'Ünïcødé 表'],
+            changed: 0,
+        });
+    });
+
+    test('loses the characters Excel refuses and the quotes at its ends; an empty one is named by its place', () => {
+        expect(namesOf(['a/b\\c?d*e[f]g:h', "'quoted'", "''", 'ok'])).toEqual({
+            written: ['a_b_c_d_e_f_g_h', 'quoted', 'Sheet3', 'ok'],
+            changed: 3,
+        });
+    });
+
+    test('History, which Excel keeps for itself, is numbered as Excel numbers a copy', () => {
+        expect(namesOf(['history', 'History (2)']).written).toEqual(['history (3)', 'History (2)']);
+    });
+
+    test('a name that clashes in any case is numbered past every name the workbook holds, the first keeping it', () => {
+        expect(namesOf(['Data', 'DATA', 'Data (2)', 'data']).written).toEqual([
+            'Data',
+            'DATA (3)',
+            'Data (2)',
+            'data (4)',
+        ]);
+    });
+
+    test('a Greek name clashes in any case, its final sigma too, and ß never clashes with ss', () => {
+        expect(namesOf(['ΟΔΟΣ', 'οδοσ', 'Straße', 'STRASSE']).written).toEqual([
+            'ΟΔΟΣ',
+            'οδοσ (2)',
+            'Straße',
+            'STRASSE',
+        ]);
+    });
+
+    test('is cut to 31 characters, and a clash the cut makes is numbered within them', () => {
+        const long = 'Quarterly revenue by region and product';
+        const { written, changed } = namesOf([`${long} A`, `${long} B`, 'x'.repeat(31)]);
+        expect(written).toEqual(['Quarterly revenue by region and', 'Quarterly revenue by region (2)', 'x'.repeat(31)]);
+        expect(changed).toBe(2);
+        for (const name of written) expect(name.length).toBeLessThanOrEqual(31);
+    });
+
+    test('a repair that lands on a name the workbook holds is numbered, and the holder keeps its name', () => {
+        expect(namesOf(['a/b', 'a_b']).written).toEqual(['a_b (2)', 'a_b']);
+    });
+});
+
+test('a book opens on the first sheet shown; with every sheet hidden, on the first, shown', () => {
+    expect(activeTabOf(bookOf({ fields: { hide: 1 } }, {}, { fields: { hide: 1 } }).sheets())).toBe(1);
+    expect(activeTabOf(bookOf({ fields: { hide: 1 } }, { fields: { hide: 1 } }).sheets())).toBe(0);
+});

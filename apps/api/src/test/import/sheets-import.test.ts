@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { numberDisplay } from '@workspace/formula/format';
+import { ODS_MIME, XLSX_MIME } from '@workspace/lib/constants/mime';
 import type { CellLink } from '@workspace/lib/sheets';
 import { batchLog, readEntry, readSheetsSnapshotJson, writeBookSnapshot } from '@workspace/lib/sheets';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
@@ -25,11 +26,14 @@ import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { convertToDocument, importIntoDocument } from '../../lib/import/import-document';
 import { TOO_MANY_CELLS } from '../../lib/import/messages';
-import { importXlsxBook } from '../../lib/import/sheets/transform';
+import { importSheetsBook } from '../../lib/import/sheets/transform';
 import { readLooks } from '../../lib/import/sheets/xlsx/styles';
 import { parseOoxml } from '../../lib/ooxml/ooxml';
 import { getUserById } from '../../lib/user';
 import { cellAt, formulaAt, importedSheets, lineAt, linksOf, placesOf } from '../fixtures/imported-sheets';
+import { manifestPart } from '../fixtures/odf';
+import { chartContent, chartEntry, chartFile, series } from '../fixtures/odf-charts';
+import { buildOds, float, row, table } from '../fixtures/ods';
 import { PIXEL_PNG } from '../fixtures/pptx';
 import { build, deflated } from '../fixtures/raw-zip';
 import type { SheetSpec } from '../fixtures/sheets-book';
@@ -44,13 +48,12 @@ import {
     driveGet,
     drivePut,
     driveUpload,
+    exportRequest,
     getTestContext,
     listVersions,
     setMaxUploadSizeMB,
 } from '../setup';
 import { present } from '../wait-test-helpers';
-
-const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 // Transitional OOXML, then Strict, which uses the same package relationships namespace.
 const TRANSITIONAL = {
@@ -151,7 +154,7 @@ function parseXlsx(xlsx: ArrayBuffer | Uint8Array): ListedSheet[] {
         current: undefined,
     } as const;
     const book = present(
-        decodeBook(new TextDecoder().decode(importXlsxBook(data, job, Date.now() + 60_000).snapshotJson)),
+        decodeBook(new TextDecoder().decode(importSheetsBook(data, job, Date.now() + 60_000).snapshotJson)),
         'a book',
     );
     return listedBook(book).sheets;
@@ -191,8 +194,8 @@ describe('Sheets xlsx import/convert', () => {
         rootId = root.id;
     });
 
-    async function convertUpload(buffer: ArrayBuffer, filename: string): Promise<ConvertResult> {
-        const xlsxFile = new File([buffer], filename, { type: XLSX_MIME });
+    async function convertUpload(buffer: ArrayBuffer, filename: string, type = XLSX_MIME): Promise<ConvertResult> {
+        const xlsxFile = new File([buffer], filename, { type });
         const uploaded = await driveUpload<DrivePath>(
             ctx.alice.user.sessionToken,
             ctx.alice.user.id,
@@ -278,7 +281,7 @@ describe('Sheets xlsx import/convert', () => {
         );
         const importRes = await authedRequest(
             ctx.alice.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsDoc.id}/import?mode=replace`,
+            `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsDoc.id}/import?format=xlsx&mode=replace`,
             { method: 'POST', body: replacement },
         );
         const importBody = await assertJson<{ success: boolean }>(importRes);
@@ -293,10 +296,15 @@ describe('Sheets xlsx import/convert', () => {
         expect(cellMap['1:0']).toBe('Row2');
     });
 
-    function importRequest(pathId: string, body: ArrayBuffer, mode: 'insert' | 'replace'): Promise<Response> {
+    function importRequest(
+        pathId: string,
+        body: ArrayBuffer,
+        mode: 'insert' | 'replace',
+        format = 'xlsx',
+    ): Promise<Response> {
         return authedRequest(
             ctx.alice.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/import?mode=${mode}`,
+            `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/import?format=${format}&mode=${mode}`,
             { method: 'POST', body },
         );
     }
@@ -339,6 +347,76 @@ describe('Sheets xlsx import/convert', () => {
         expect(cellAt(sheets[2], 'A1')?.v).toBe(10);
         expect(formulaAt(sheets[2], 'A1', sheets)).toBe("='Data (2)'!A1*2");
         expect(await listVersions(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, sheetsDoc.id)).toEqual([]);
+    });
+
+    describe('an ods takes the path an xlsx takes', () => {
+        const dataAndSummaryOds = () =>
+            toTransferableBuffer(
+                buildOds({
+                    body:
+                        table(row(float(5)), 'Data') +
+                        table(
+                            row(float(10, 'table:formula="of:=[Data.A1]*2"') + float(1, 'table:formula="of:=[."')),
+                            'Summary',
+                        ),
+                }),
+            );
+
+        test('converted, its sheets are the document’s, and what it lost is told', async () => {
+            const { path, summary } = await convertUpload(dataAndSummaryOds(), 'budget.ods', ODS_MIME);
+            expect(path.name).toBe('budget.eigensheets');
+            const sheets = await readLive(path.id);
+            expect(names(sheets)).toEqual(['Data', 'Summary']);
+            expect(formulaAt(sheets[1], 'A1', sheets)).toBe('=Data!A1*2');
+            expect(summary).toContain('1 formula');
+        });
+
+        test('imported, its sheets join the workbook’s own or take their place', async () => {
+            const target = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Mine' }], 'Data'), 'ods.xlsx');
+            await assertJson<ImportResult>(await importRequest(target.id, dataAndSummaryOds(), 'insert', 'ods'));
+            const joined = await readLive(target.id);
+            expect(names(joined)).toEqual(['Data', 'Data (2)', 'Summary']);
+            expect(formulaAt(joined[2], 'A1', joined)).toBe("='Data (2)'!A1*2");
+
+            await assertJson<ImportResult>(await importRequest(target.id, dataAndSummaryOds(), 'replace', 'ods'));
+            expect(names(await readLive(target.id))).toEqual(['Data', 'Summary']);
+        });
+
+        test('its chart is the same one after Convert, Download as and Import', async () => {
+            const frame =
+                '<table:shapes><draw:frame svg:x="75pt" svg:y="30pt" svg:width="300pt" svg:height="150pt"><draw:object xlink:href="./Object 1"/></draw:frame></table:shapes>';
+            const plot = series('chart:values-cell-range-address="Data.$A$1:.$B$1"');
+            const files = [
+                { name: 'META-INF/manifest.xml', data: manifestPart(chartEntry()) },
+                chartFile(chartContent({ plot, table: '' })),
+            ];
+            const file = toTransferableBuffer(
+                buildOds({ body: table(frame + row(float(5) + float(6)), 'Data'), files }),
+            );
+            const { path: source, summary } = await convertUpload(file, 'chart.ods', ODS_MIME);
+            const download = await exportRequest(ctx.alice.user, mountId, source.id, 'ods');
+            const target = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Mine' }]), 'chart-target.xlsx');
+            const body = await download.arrayBuffer();
+            const result = await assertJson<ImportResult>(await importRequest(target.id, body, 'replace', 'ods'));
+            expect([summary, result]).toEqual([null, { success: true, summary: null }]);
+            const chartsOf = async (id: string) => {
+                const [sheet] = await readLive(id);
+                // A sheet's id is its own in each document.
+                return JSON.parse(
+                    JSON.stringify(Object.values(sheet.records.chart ?? {})).replaceAll(sheet.id, 'data'),
+                );
+            };
+            const charts = await chartsOf(source.id);
+            expect(charts).toMatchObject([{ x: 100, y: 40, width: 400, height: 200 }]);
+            expect(await chartsOf(target.id)).toEqual(charts);
+        });
+
+        test('an xlsx under its name is refused, and the document stays', async () => {
+            const target = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'Mine' }], 'Data'), 'kept.xlsx');
+            const res = await importRequest(target.id, dataAndSummary(), 'replace', 'ods');
+            expect([res.status, await res.text()]).toEqual([400, 'Not a valid ods file']);
+            expect(names(await readLive(target.id))).toEqual(['Data']);
+        });
     });
 
     test('an insert into a workbook whose log holds an entry that is no text adds its sheets', async () => {
@@ -455,7 +533,15 @@ describe('Sheets xlsx import/convert', () => {
         });
         const replacement = Buffer.from(dataAndSummary());
         try {
-            await importIntoDocument(home.drive, path, replacement, { mode: 'replace' }, home.user, 'foreground');
+            await importIntoDocument(
+                home.drive,
+                path,
+                replacement,
+                'xlsx',
+                { mode: 'replace' },
+                home.user,
+                'foreground',
+            );
             return { id: sheetsDoc.id, doc, error: undefined };
         } catch (error) {
             return { id: sheetsDoc.id, doc, error };
@@ -572,6 +658,7 @@ describe('Sheets xlsx import/convert', () => {
                 home.drive,
                 path,
                 Buffer.from(await labelled()),
+                'xlsx',
                 { mode: 'insert' },
                 user,
                 'foreground',
@@ -603,7 +690,7 @@ describe('Sheets xlsx import/convert', () => {
             { method: 'POST' },
         );
         expect(res.status).toBe(400);
-        expect(await res.text()).toBe('Only .xlsx files can be converted to Sheets');
+        expect(await res.text()).toBe('Only .xlsx and .ods files can be converted to Sheets');
     });
 
     test('convert rejects an .xlsx for a target that reads another format', async () => {
@@ -622,7 +709,7 @@ describe('Sheets xlsx import/convert', () => {
             { method: 'POST' },
         );
         expect(res.status).toBe(400);
-        expect(await res.text()).toBe('Only .docx files can be converted to Docs');
+        expect(await res.text()).toBe('Only .docx and .odt files can be converted to Docs');
     });
 
     test('import rejects upload into non-sheets documents', async () => {
@@ -636,7 +723,7 @@ describe('Sheets xlsx import/convert', () => {
         const buffer = buildXlsxBuffer([{ a1: 'A1', value: 'x' }]);
         const res = await authedRequest(
             ctx.alice.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${mountId}/file/${uploaded.id}/import?mode=replace`,
+            `/drive/${ctx.alice.user.id}/${mountId}/file/${uploaded.id}/import?format=xlsx&mode=replace`,
             { method: 'POST', body: buffer },
         );
         expect(res.status).toBe(400);
@@ -684,7 +771,7 @@ describe('Sheets xlsx import/convert', () => {
         const notXlsx = new TextEncoder().encode('this is not a valid xlsx file');
         const res = await authedRequest(
             ctx.alice.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsDoc.id}/import?mode=replace`,
+            `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsDoc.id}/import?format=xlsx&mode=replace`,
             { method: 'POST', body: notXlsx },
         );
         expect(res.status).toBe(400);
@@ -699,7 +786,7 @@ describe('Sheets xlsx import/convert', () => {
         locked.set(Buffer.from('EncryptedPackage', 'utf16le'), 1024);
         const res = await authedRequest(
             ctx.alice.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsDoc.id}/import?mode=replace`,
+            `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsDoc.id}/import?format=xlsx&mode=replace`,
             { method: 'POST', body: locked },
         );
         expect(res.status).toBe(400);
@@ -731,7 +818,7 @@ describe('Sheets xlsx import/convert', () => {
 
         const res = await authedRequest(
             ctx.alice.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsDoc.id}/import?mode=replace`,
+            `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsDoc.id}/import?format=xlsx&mode=replace`,
             { method: 'POST', body: new Uint8Array(bomb) },
         );
         expect(res.status).toBe(413);
@@ -742,7 +829,7 @@ describe('Sheets xlsx import/convert', () => {
         const sheetsDoc = await uploadAndConvert(buildXlsxBuffer([{ a1: 'A1', value: 'seed' }]), 'cells-target.xlsx');
         const res = await authedRequest(
             ctx.alice.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsDoc.id}/import?mode=replace`,
+            `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsDoc.id}/import?format=xlsx&mode=replace`,
             { method: 'POST', body: toTransferableBuffer(hugeGrid()) },
         );
         expect(res.status).toBe(413);
@@ -779,7 +866,7 @@ describe('Sheets xlsx import/convert', () => {
         try {
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsDoc.id}/import?mode=replace`,
+                `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsDoc.id}/import?format=xlsx&mode=replace`,
                 { method: 'POST', body: new Uint8Array(2 * 1024 * 1024) },
             );
             expect(res.status).toBe(413);
@@ -807,7 +894,7 @@ describe('Sheets xlsx import/convert', () => {
         try {
             const res = await authedRequest(
                 ctx.alice.user.sessionToken,
-                `/drive/${ctx.alice.user.id}/${mountId}/file/${spoofed.id}/import?mode=replace`,
+                `/drive/${ctx.alice.user.id}/${mountId}/file/${spoofed.id}/import?format=xlsx&mode=replace`,
                 { method: 'POST', body: buildXlsxBuffer([{ a1: 'A1', value: 'payload' }]) },
             );
             expect(res.status).toBe(400);
@@ -826,7 +913,7 @@ describe('Sheets xlsx import/convert', () => {
         const replacement = buildXlsxBuffer([{ a1: 'A1', value: 'Bob was here' }]);
         const res = await authedRequest(
             ctx.bob.user.sessionToken,
-            `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsDoc.id}/import?mode=replace`,
+            `/drive/${ctx.alice.user.id}/${mountId}/file/${sheetsDoc.id}/import?format=xlsx&mode=replace`,
             { method: 'POST', body: replacement },
         );
         expect(res.status).toBe(403);
@@ -855,7 +942,9 @@ describe('Sheets xlsx import/convert', () => {
         const before = await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id);
         const replacement = Buffer.from(buildXlsxBuffer([{ a1: 'A1', value: 'Bob was here' }]));
         expect(
-            await rejectionOf(importIntoDocument(bobDrive, path, replacement, { mode: 'replace' }, bob, 'foreground')),
+            await rejectionOf(
+                importIntoDocument(bobDrive, path, replacement, 'xlsx', { mode: 'replace' }, bob, 'foreground'),
+            ),
         ).toEqual(new ApiError(403, 'No write permission'));
         expect(await readSnapshot(ctx.alice.user.id, mountId, sheetsDoc.id)).toEqual(before);
     });
@@ -888,7 +977,7 @@ describe('Sheets xlsx import/convert', () => {
         try {
             expect(
                 await rejectionOf(
-                    importIntoDocument(bobDrive, path, replacement, { mode: 'replace' }, bob, 'foreground'),
+                    importIntoDocument(bobDrive, path, replacement, 'xlsx', { mode: 'replace' }, bob, 'foreground'),
                 ),
             ).toEqual(new ApiError(403, 'No write permission'));
         } finally {
@@ -914,7 +1003,7 @@ describe('Sheets xlsx import/convert', () => {
         });
         try {
             const replacement = Buffer.from(buildXlsxBuffer([{ a1: 'A1', value: 'New' }], 'Replaced'));
-            await importIntoDocument(home.drive, path, replacement, { mode: 'replace' }, user, 'foreground');
+            await importIntoDocument(home.drive, path, replacement, 'xlsx', { mode: 'replace' }, user, 'foreground');
         } finally {
             canWriteSpy.mockRestore();
         }

@@ -173,6 +173,49 @@
       }
     },
     {
+      // OpenDocument and Office are two families of formats: what both need is neither's, so it sits in lib/core, lib/document, packages/lib or packages/formula.
+      "includes": [
+        "apps/api/src/lib/odf/**",
+        // The one file that calls the parser and the finders of core/xml, as it bounds what they cost.
+        "!apps/api/src/lib/odf/odf.ts",
+        "apps/api/src/lib/import/*/{odt,ods,odp}/**",
+        "apps/api/src/lib/export/*/{odt,ods,odp}/**",
+        "apps/api/src/lib/import/{doc,sheets,slides}/*.ts",
+        "apps/api/src/lib/export/{doc,sheets,slides}/*.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["**/ooxml/**"],
+                    "message": "OpenDocument code and what the formats of one app share import nothing from lib/ooxml (see ARCHITECTURE.md § Dependency direction)."
+                  },
+                  {
+                    "group": ["**/core/xml"],
+                    "importNamePattern": "xml.*|parseXml",
+                    "message": "An OpenDocument reader parses a part and looks into an element with the functions of lib/odf/odf.ts, which bound the read's work (see lib/odf/README.md § Safety model)."
+                  },
+                  // Overrides replace the root rule options wholesale — restate the suffix ban.
+                  {
+                    "group": ["@workspace/**/*.ts", "@workspace/**/*.tsx"],
+                    "message": "Workspace imports resolve through the package exports map — drop the .ts/.tsx suffix (see CODE-STANDARDS.md § Imports)."
+                  },
+                  {
+                    "group": ["./**/*.ts", "./**/*.tsx", "../**/*.ts", "../**/*.tsx"],
+                    "message": "Relative imports resolve extensionless under moduleResolution: bundler — drop the .ts/.tsx suffix (see CODE-STANDARDS.md § Imports)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       // Dependency direction is one-way: sheet/ui -> lib, never the reverse (would pull React into the backend).
       "includes": ["packages/lib/**"],
       "linter": {

@@ -9,6 +9,8 @@ import * as xml from '../../lib/core/xml';
 export function countXmlScans(count: Count): void {
     count(spyOn(xml, 'xmlElements'), ([element]) => element.children.length);
     count(spyOn(xml, 'xmlChildren'), ([element]) => element.children.length);
-    count(spyOn(xml, 'xmlChild'), ([element]) => element.children.length);
-    count(spyOn(xml, 'xmlAttr'), ([element, ns]) => (ns === '' ? 0 : Object.keys(element.attributeNs).length));
+    count(spyOn(xml, 'xmlChild'), ([element]) => element?.children.length ?? 0);
+    count(spyOn(xml, 'xmlAttr'), ([element, ns]) =>
+        !element || ns === '' ? 0 : Object.keys(element.attributeNs).length,
+    );
 }

@@ -6,6 +6,7 @@ import {
     FIRST_SERIAL,
     isoWeek,
     LAST_SERIAL,
+    serialAt,
     serialDate,
     shiftMonths,
     timeOf,
@@ -61,6 +62,12 @@ describe('dateSerial and serialDate', () => {
         expect(dateSerial(1900, 1, 0)).toBe(1);
         expect(dateSerial(0, 12, 31)).toBe(FIRST_SERIAL - 1);
         expect(dateSerial(10000, 1, 1)).toBe(LAST_SERIAL + 1);
+    });
+
+    test("a host's milliseconds count from 1970, its hours the part of a day", () => {
+        expect(serialAt(0)).toBe(dateSerial(1970, 1, 1));
+        expect(serialAt(Date.UTC(2026, 0, 5, 9))).toBe(46027.375);
+        expect(serialAt(Date.UTC(1899, 11, 29, 18))).toBe(-0.25);
     });
 
     // The model: a count that walks the calendar a day at a time from Monday 1 January of the year 1, with the

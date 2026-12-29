@@ -124,7 +124,18 @@ describe('Eigendoc export route — response contract', () => {
         expect(core).toContain('<dc:title>Doc Contract</dc:title>');
     });
 
-    test.each(['xlsx', 'pptx'])('an unsupported format, %s, is rejected with 400', async (format) => {
+    test('odt export serves an OpenDocument text with its content type', async () => {
+        const res = await exportRequest(ctx.alice.user, mountId, docPath.id, 'odt');
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toBe('application/vnd.oasis.opendocument.text');
+        expect(res.headers.get('content-disposition')).toBe('attachment; filename="Doc Contract.odt"');
+        const zip = openZip(Buffer.from(await res.arrayBuffer()));
+        expect(new TextDecoder().decode(zip.read('mimetype'))).toBe('application/vnd.oasis.opendocument.text');
+        expect(new TextDecoder().decode(zip.read('meta.xml'))).toContain('<dc:title>Doc Contract</dc:title>');
+        expect(zip.names().filter((name) => name.startsWith('Pictures/'))).toHaveLength(1);
+    });
+
+    test.each(['xlsx', 'pptx', 'odp'])('an unsupported format, %s, is rejected with 400', async (format) => {
         const res = await exportRequest(ctx.alice.user, mountId, docPath.id, format);
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('not supported');
@@ -215,6 +226,19 @@ describe('Eigenslides export route — response contract', () => {
         ).toBe('ffd8ff');
         // A deck the pptx holds whole says nothing about losses.
         expect(res.headers.get(EXPORT_SUMMARY_HEADER)).toBeNull();
+    });
+
+    test('odp export serves an OpenDocument presentation with its content type', async () => {
+        const res = await exportRequest(ctx.alice.user, mountId, deckPath.id, 'odp');
+        expect(res.status).toBe(200);
+        expect(res.headers.get('content-type')).toBe('application/vnd.oasis.opendocument.presentation');
+        expect(res.headers.get('content-disposition')).toBe('attachment; filename="Deck Contract.odp"');
+        const zip = openZip(Buffer.from(await res.arrayBuffer()));
+        const part = (name: string) => new TextDecoder().decode(zip.read(name));
+        expect(part('mimetype')).toBe('application/vnd.oasis.opendocument.presentation');
+        expect(part('meta.xml')).toContain('<dc:title>Deck Contract</dc:title>');
+        expect(part('content.xml').match(/<draw:page /g)?.length).toBe(10);
+        expect(zip.names().filter((name) => name.startsWith('Pictures/'))).toEqual(['Pictures/image1.jpeg']);
     });
 
     test('a pptx that draws a fill simpler says so in its summary header', async () => {

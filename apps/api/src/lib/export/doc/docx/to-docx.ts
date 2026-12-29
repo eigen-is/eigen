@@ -3,45 +3,34 @@
 // fonts and the media. What Word can't hold is counted through the loss counter the caller passes.
 
 import type { JSONContent } from '@tiptap/core';
-import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
 import { FIRST_PAGE_BAND, flattenNestedStories, pageColumnWidth, pageTwips } from '@workspace/lib/docs/eigendoc';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
-import type { EigendocBands } from '../../../document/doc';
+import type { DocContent } from '../../../document/doc';
 import { codeHighlighter } from '../../../document/lowlight';
-import type { LossCounter } from '../../../document/transform/protocol';
 import type { PackagePart } from '../../../ooxml/opc';
-import { partRelationships, relationshipsXml, relsPathOf, writePackage } from '../../../ooxml/opc';
+import { partRelationships, relatedParts, relationshipsXml, writePackage } from '../../../ooxml/opc';
 import { NOTE_SEPARATORS, WML } from '../../../ooxml/wordml';
-import type { OfficeMedia } from '../../export-image';
-import { OFFICE_IMAGE_CONTENT_TYPES, officeImages } from '../../export-image';
+import type { WriteOptions } from '../../export-image';
+import { OFFICE_IMAGE_CONTENT_TYPES, packageImages } from '../../export-image';
 import { officeChartContentTypes, officeCharts } from '../../office-chart';
-import type { FontSlot } from './fonts';
+import type { FontSlot } from '../font-files';
+import { bodyOutline } from '../outline';
 import { embeddedFonts, fontTableXml } from './fonts';
 import { numberingXml } from './numbering';
 import type { Context, Package } from './package';
 import { BAND_TAGS, DOCUMENT_NAMESPACES, sectionXml, separatorXml, settingsXml, withNoteNumber } from './package';
 import { blocksOf, blocksXml, withoutAfter } from './paragraphs';
 import { styleDefinitions, stylesXml } from './styles';
-import { docxOutline, tocStyleLook } from './table-of-contents';
+import { tocStyleLook } from './table-of-contents';
 
 // Every look comes from eigen-prose.css. No schema checked the CRDT's JSON, so attrs are checked where they are used.
 export function writeDocx(
-    {
-        json,
-        bands,
-        page: setup,
-        style: normal,
-    }: { json: JSONContent; bands: EigendocBands; page: PageSetup; style: NormalStyle },
-    {
-        title,
-        media,
-        publicOrigin,
-        lost,
-    }: { title: string; media: OfficeMedia[]; publicOrigin?: string; lost: LossCounter['lost'] },
+    { json, bands, page: setup, style: normal }: DocContent,
+    { title, media, publicOrigin, lost }: WriteOptions & { publicOrigin?: string },
 ): Uint8Array {
     const page = pageTwips(setup);
     const column = pageColumnWidth(page);
-    const outline = docxOutline(json);
+    const outline = bodyOutline(json);
     const document = partRelationships();
     for (const type of ['styles', 'numbering', 'settings', 'fontTable']) document.relate(type, `${type}.xml`);
     const pkg: Package = {
@@ -53,7 +42,7 @@ export function writeDocx(
         checkboxes: false,
         languages: new Set(),
         highlight: codeHighlighter(),
-        images: officeImages(media, 'word/media'),
+        images: packageImages(media, 'word/media'),
         charts: officeCharts('word'),
         lastDrawingId: 0,
         footnotes: [],
@@ -81,13 +70,10 @@ export function writeDocx(
             const blocks = blocksOf(flattenNestedStories(node).content ?? [], {}, note);
             return `<w:footnote w:id="${index + 1}">${blocksXml(withNoteNumber(blocks), pkg.styles)}</w:footnote>`;
         });
-        noteParts.push([
-            'word/footnotes.xml',
-            `<w:footnotes ${DOCUMENT_NAMESPACES}>${NOTE_SEPARATORS.slice(0, 2).map(separatorXml).join('')}${notes.join('')}</w:footnotes>`,
-            `${WML}.footnotes+xml`,
-        ]);
-        if (pkg.partRels.relationships.length > 0)
-            noteParts.push([relsPathOf('word/footnotes.xml'), relationshipsXml(pkg.partRels.relationships)]);
+        const xml = `<w:footnotes ${DOCUMENT_NAMESPACES}>${NOTE_SEPARATORS.slice(0, 2).map(separatorXml).join('')}${notes.join('')}</w:footnotes>`;
+        noteParts.push(
+            ...relatedParts(['word/footnotes.xml', xml, `${WML}.footnotes+xml`], pkg.partRels.relationships),
+        );
         document.relate('footnotes', 'footnotes.xml');
     }
 
@@ -106,13 +92,8 @@ export function writeDocx(
             const content = band
                 ? blocksXml(withoutAfter(blocksOf(band.content ?? [], {}, flow)), pkg.styles)
                 : '<w:p/>';
-            bandParts.push([
-                path,
-                `<${BAND_TAGS[edge]} ${DOCUMENT_NAMESPACES}>${content}</${BAND_TAGS[edge]}>`,
-                `${WML}.${edge}+xml`,
-            ]);
-            if (pkg.partRels.relationships.length > 0)
-                bandParts.push([relsPathOf(path), relationshipsXml(pkg.partRels.relationships)]);
+            const xml = `<${BAND_TAGS[edge]} ${DOCUMENT_NAMESPACES}>${content}</${BAND_TAGS[edge]}>`;
+            bandParts.push(...relatedParts([path, xml, `${WML}.${edge}+xml`], pkg.partRels.relationships));
             const rId = document.relate(edge, path.slice('word/'.length));
             references.push(`<w:${edge}Reference w:type="${type}" r:id="${rId}"/>`);
         }

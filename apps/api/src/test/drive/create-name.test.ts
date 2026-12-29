@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -16,7 +16,7 @@ describe('Drive.create stem validation', () => {
     let ctx: TestContext;
     let folderId: string;
 
-    beforeAll(async () => {
+    beforeEach(async () => {
         ctx = await getTestContext();
         const rootId = (await driveGet<DrivePath>(ctx.alice.user.sessionToken, ctx.alice.user.id, MOUNT, 'root')).id;
         const folder = await drivePost<DrivePath>(

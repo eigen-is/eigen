@@ -4,22 +4,37 @@
 // that call those routes.
 
 import type { DrivePath, EigenDocType, ExportFormat } from './drive';
+import { EIGEN_DOC_TYPE_INFO } from './drive';
 
-// What the convert route turns an office file into: the one format each target reads, by its extension alone, and the
-// type of the document it makes. The file action offers a convert by the same extension the route refuses on.
+// What the convert route turns an office file into: the formats each target reads, by a file's extension alone, and the
+// type of the document it makes. No two targets read one format. The file action offers a convert by the same extension
+// the route refuses on.
 export const CONVERT_SOURCES = {
-    eigensheets: { format: 'xlsx', type: 'sheets' },
-    eigendoc: { format: 'docx', type: 'doc' },
-    eigenslides: { format: 'pptx', type: 'slides' },
-} as const satisfies Record<string, { format: string; type: EigenDocType }>;
+    eigensheets: { formats: ['xlsx', 'ods'], type: 'sheets' },
+    eigendoc: { formats: ['docx', 'odt'], type: 'doc' },
+    eigenslides: { formats: ['pptx', 'odp'], type: 'slides' },
+} as const satisfies Record<string, { formats: readonly string[]; type: EigenDocType }>;
 export type ConvertTarget = keyof typeof CONVERT_SOURCES;
+export type ImportFormat<T extends ConvertTarget = ConvertTarget> = (typeof CONVERT_SOURCES)[T]['formats'][number];
 
 export function isConvertTarget(t: string): t is ConvertTarget {
     return Object.hasOwn(CONVERT_SOURCES, t);
 }
 
+// The one of the target's formats the file's name ends in.
+export function convertSourceFormat(name: string, target: ConvertTarget): ImportFormat | undefined {
+    const lowerName = name.toLowerCase();
+    return CONVERT_SOURCES[target].formats.find((format) => lowerName.endsWith(`.${format}`));
+}
+
 export function isConvertSource(name: string, target: ConvertTarget): boolean {
-    return name.toLowerCase().endsWith(`.${CONVERT_SOURCES[target].format}`);
+    return convertSourceFormat(name, target) !== undefined;
+}
+
+export function wrongFormatMessage(target: ConvertTarget, action: 'converted to' | 'imported into'): string {
+    const { formats, type } = CONVERT_SOURCES[target];
+    const extensions = formats.map((format) => `.${format}`).join(' and ');
+    return `Only ${extensions} files can be ${action} ${EIGEN_DOC_TYPE_INFO[type].labelPlural}`;
 }
 
 // What an import answers: `summary` counts what did not come over or was accepted, such as a table or a tracked change,
@@ -41,11 +56,16 @@ export const LOSS_TOAST_MS = 10_000;
 // after saving a version. A doc is only ever replaced: the file's page setup and headers can't sit beside the doc's.
 export type ImportMode = 'insert' | 'replace';
 export type DocumentImportOptions = { mode: ImportMode; afterFrameId?: string };
+// An upload is bytes without a name, so it says its format. A Drive pick's is read from the name the server holds.
+export type DocumentUploadOptions = DocumentImportOptions & { format: ImportFormat };
 
 export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = {
     docx: 'Microsoft Word (.docx)',
+    odt: 'OpenDocument Text (.odt)',
     xlsx: 'Microsoft Excel (.xlsx)',
+    ods: 'OpenDocument Spreadsheet (.ods)',
     pptx: 'Microsoft PowerPoint (.pptx)',
+    odp: 'OpenDocument Presentation (.odp)',
     pdf: 'PDF (.pdf)',
     html: 'Web page (.html)',
 };

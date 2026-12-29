@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import { MAX_SLIDE_WIDTH, MIN_SLIDE_WIDTH, slideFontSize, slidePtToPx } from '@workspace/lib/vector';
-import { ApiError } from '../../../../lib/core/errors';
-import { MAX_MEDIA_PARTS } from '../../../../lib/import/image-types';
+import { MAX_MEDIA_PARTS } from '../../../../lib/import/media';
+import { MAX_DECK_WEIGHT, MAX_ELEMENTS } from '../../../../lib/import/slides/elements';
 import { MAX_PPTX_WORK, readPptx } from '../../../../lib/import/slides/pptx/from-pptx';
-import { MAX_ELEMENTS, MAX_PPTX_WEIGHT } from '../../../../lib/import/slides/pptx/shapes';
 import { box, buildPptx, NS, PIXEL_PNG, para, pic, pptxParts, rel, solid, sp, zipParts } from '../../../fixtures/pptx';
+import { refusal } from '../../../fixtures/refusal';
 
 const MAX_SLIDES = 500;
 
@@ -121,14 +121,7 @@ describe('a deck read', () => {
 });
 
 describe('limits', () => {
-    const refusal = (bytes: Uint8Array, options = OPTIONS) => {
-        try {
-            readPptx(bytes, options);
-        } catch (error) {
-            return error instanceof ApiError ? [error.status, error.message] : error;
-        }
-        return 'read';
-    };
+    const refusalOf = (bytes: Uint8Array, options = OPTIONS) => refusal(() => readPptx(bytes, options));
     const filled = sp({ xfrm: box(0, 0, 1, 1), spPr: solid('FF0000') });
 
     test(`more than ${MAX_SLIDES} slides is refused before a slide is read`, () => {
@@ -136,11 +129,11 @@ describe('limits', () => {
             Array.from({ length: count }, (_, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 10}"/>`).join('');
         const presentation = (count: number) =>
             `<p:presentation ${NS}><p:sldIdLst>${ids(count)}</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>`;
-        expect(refusal(buildPptx({ slides: [{}], presentation: presentation(MAX_SLIDES + 1) }))).toEqual([
+        expect(refusalOf(buildPptx({ slides: [{}], presentation: presentation(MAX_SLIDES + 1) }))).toEqual([
             413,
             TOO_LARGE,
         ]);
-        expect(refusal(buildPptx({ slides: [{}], presentation: presentation(MAX_SLIDES) }))).toBe('read');
+        expect(refusalOf(buildPptx({ slides: [{}], presentation: presentation(MAX_SLIDES) }))).toBeUndefined();
     });
 
     test(`more than ${MAX_ELEMENTS} elements after the master's are copied is too large`, () => {
@@ -149,9 +142,9 @@ describe('limits', () => {
             .replace('<a:bodyPr/>', '<a:bodyPr vert="vert"/>')
             .repeat(20);
         const slides = Array.from({ length: 500 }, () => ({}));
-        expect(refusal(buildPptx({ masters: [{ shapes: master }], slides }))).toBe('read');
+        expect(refusalOf(buildPptx({ masters: [{ shapes: master }], slides }))).toBeUndefined();
         const more = Array.from({ length: 500 }, () => ({ shapes: filled }));
-        expect(refusal(buildPptx({ masters: [{ shapes: master }], slides: more }))).toEqual([413, TOO_LARGE]);
+        expect(refusalOf(buildPptx({ masters: [{ shapes: master }], slides: more }))).toEqual([413, TOO_LARGE]);
     });
 
     test(`every child the walk visits, hidden and unknown ones too, is charged to ${MAX_PPTX_WORK} units of work`, () => {
@@ -164,8 +157,11 @@ describe('limits', () => {
         const hidden = '<p:sp><p:nvSpPr><p:cNvPr id="1" name="" hidden="1"/></p:nvSpPr></p:sp>';
         for (const child of [hidden, '<p:x/>']) {
             const master = child.repeat(MAX_PPTX_WORK / 20);
-            expect(refusal(buildPptx({ masters: [{ shapes: master }], slides: slides(19) }))).toBe('read');
-            expect(refusal(buildPptx({ masters: [{ shapes: master }], slides: slides(20) }))).toEqual([413, TOO_LARGE]);
+            expect(refusalOf(buildPptx({ masters: [{ shapes: master }], slides: slides(19) }))).toBeUndefined();
+            expect(refusalOf(buildPptx({ masters: [{ shapes: master }], slides: slides(20) }))).toEqual([
+                413,
+                TOO_LARGE,
+            ]);
         }
     });
 
@@ -209,19 +205,19 @@ describe('limits', () => {
         });
     });
 
-    test(`the elements and their text are weighed against ${MAX_PPTX_WEIGHT} as they are written`, () => {
+    test(`the elements and their text are weighed against ${MAX_DECK_WEIGHT} as they are written`, () => {
         // A master's text, copied onto every slide: four 60,000-character boxes weigh 472 a slide, and its frame 1.
         const big = sp({ xfrm: box(0, 0, 1, 1), txBox: true, text: para('x'.repeat(60_000)) }).repeat(4);
         const slides = (count: number) => Array.from({ length: count }, () => ({}));
-        expect(refusal(buildPptx({ masters: [{ shapes: big }], slides: slides(105) }))).toBe('read');
-        expect(refusal(buildPptx({ masters: [{ shapes: big }], slides: slides(106) }))).toEqual([413, TOO_LARGE]);
+        expect(refusalOf(buildPptx({ masters: [{ shapes: big }], slides: slides(105) }))).toBeUndefined();
+        expect(refusalOf(buildPptx({ masters: [{ shapes: big }], slides: slides(106) }))).toEqual([413, TOO_LARGE]);
         // Refused at the slide that passes the weight, before a later slide is read.
         const broken = buildPptx({
             masters: [{ shapes: big }],
             slides: slides(107),
             files: { 'ppt/slides/slide107.xml': '<p:sld' },
         });
-        expect(refusal(broken)).toEqual([413, TOO_LARGE]);
+        expect(refusalOf(broken)).toEqual([413, TOO_LARGE]);
     });
 
     test("a master's shapes and their text are read once and copied onto every slide, each slide's its own", () => {
@@ -249,8 +245,8 @@ describe('limits', () => {
             Array.from({ length: count }, (_, i) => ({
                 after: `<p:clrMapOvr><a:overrideClrMapping bg1="${slots[i]}" tx1="dk1" bg2="lt2"/></p:clrMapOvr>`,
             }));
-        const read = (count: number) => refusal(buildPptx({ masters: [{ shapes: master }], slides: slides(count) }));
-        expect(read(9)).toBe('read');
+        const read = (count: number) => refusalOf(buildPptx({ masters: [{ shapes: master }], slides: slides(count) }));
+        expect(read(9)).toBeUndefined();
         expect(read(10)).toEqual([413, TOO_LARGE]);
     });
 });

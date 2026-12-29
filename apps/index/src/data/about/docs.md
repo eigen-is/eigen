@@ -1,6 +1,6 @@
 ---
 title: Docs
-description: Documents you write together, with comments, footnotes, equations and Word files, on your own server.
+description: Documents you write together, with comments, footnotes, equations, and Word and OpenDocument files, on your own server.
 ---
 
 eigen|docs⟩ is [where you write](/support/docs/get-started) in Eigen. You work on a page, and it saves as you type, so there is no Save button. Other people can write in the same document at the same time.
@@ -37,6 +37,6 @@ There are [tables, images and charts](/support/docs/images-and-tables), [headers
 ![The File menu open on Download: Word, PDF or a web page](/data/about/media/docs-still-download.webp)
 :::
 
-## Word files
+## Word and LibreOffice files
 
-You can [bring a `.docx` in](/support/docs/import-word). The import keeps the text and formatting, tables, images, charts, footnotes and equations. You [download any document](/support/docs/export) as Word, PDF or a web page.
+You can [bring a `.docx` or `.odt` in](/support/docs/import-word). The import keeps the text and formatting, tables, images, charts, footnotes and equations. You [download any document](/support/docs/export) as Word, OpenDocument, PDF or a web page.

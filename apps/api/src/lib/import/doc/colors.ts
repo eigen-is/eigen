@@ -1,6 +1,5 @@
-// The docx reader's color tests: Word's hex as a mark holds it, and whether a fill is one, a light gray, or too light
-// or dark for text on Eigen's paper. Readers such as the run and table readers decide a color mark and a fill
-// through them.
+// What a reader of a document file asks of a color, given as six hex digits: how a mark holds it, and whether a fill is
+// a light gray, or too light or dark for text on Eigen's paper.
 
 import { linearize } from '@workspace/lib/background';
 
@@ -10,7 +9,7 @@ export function hexColor(value: string | undefined): string | undefined {
     return /^#?[0-9a-f]{6}$/i.test(value) ? value.slice(-6).toUpperCase() : '';
 }
 
-// A color as a mark holds it, from Word's hex.
+// A color as a mark holds it.
 export function markColor(hex: string): string {
     return `#${hex.toLowerCase()}`;
 }

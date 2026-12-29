@@ -1,18 +1,27 @@
-// Works out how tall each row of an imported sheet is, and which rows are hidden or sized by hand. The xlsx reader
-// calls it once per worksheet, after the grid is read. A row the file sizes keeps that height, and one it leaves
-// unsized fits its text, whose wrapped lines are counted here as the editor's canvas will break them.
+// Works out how tall each row of an imported sheet is, and which rows are hidden or sized by hand. A reader calls it
+// once per sheet, after the grid is read. A row the file sizes keeps that height, and one it leaves unsized fits its
+// text, whose wrapped lines are counted here as the editor's canvas will break them.
 
 import { ptToPx } from '@workspace/lib/docs/eigendoc';
-import { cellFontName, cellFontSize, fittedRowHeight, SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
+import {
+    cellFontName,
+    cellFontSize,
+    fittedRowHeight,
+    REFERENCE_ROW_COUNT,
+    SHEET_DEFAULT_FONT,
+} from '@workspace/lib/sheets';
 import type { CellAttrs, CellContent, LineAttrs, Rect, Span } from '@workspace/lib/sheets/ops';
 import { advanceOf, textFace } from '@workspace/lib/vector';
 import { breaksLineAfter } from '@workspace/sheet/engine';
-import type { Grid } from './xlsx/cells';
-import { cellKey, spanAt } from './xlsx/cells';
-import type { Worksheet } from './xlsx/worksheet';
+import type { Grid, GridFrame, RowLine } from './grid';
+import { cellKey, spanAt } from './grid';
 
 // As spans of equal rows. A row that fits its text is never shorter than the sheet's default height.
-export function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, normalSize: number): [Span, LineAttrs][] {
+export function rowLines(
+    grid: Grid,
+    { fields, columns, merges }: Omit<GridFrame, 'looks'>,
+    normalSize: number,
+): [Span, LineAttrs][] {
     const { defaultRowHeight, defaultColWidth } = fields;
     const widthOf = (column: number) => spanAt(columns, column)?.size ?? defaultColWidth;
     // Each merged cell's merge, charged from the merge's area when the worksheet was read.
@@ -22,9 +31,12 @@ export function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, nor
             for (let column = rect[1]; column <= rect[3]; column++) mergeOf.set(cellKey(row, column), rect);
     }
     const sizes = new Map<number, number>();
+    let sized = { row: -1, stated: false };
     for (const { row, column, look, cell } of grid.cells) {
-        // A height without customHeight is the one Excel fitted the row to when it saved: only a row without one fits.
-        if (!cell || grid.heights.has(row)) continue;
+        if (!cell) continue;
+        // A height not set by hand is the one the file's application fitted the row to: only a row without one fits.
+        if (row !== sized.row) sized = { row, stated: spanAt(grid.rows, row)?.height !== undefined };
+        if (sized.stated) continue;
         const merge = mergeOf.get(cellKey(row, column));
         if (merge && (merge[0] !== merge[2] || merge[1] !== column)) continue;
         let width = 0;
@@ -37,28 +49,46 @@ export function rowLines(grid: Grid, { fields, columns, merges }: Worksheet, nor
         const height = fittedRowHeight(lines, size);
         if (height > Math.max(defaultRowHeight, sizes.get(row) ?? 0)) sizes.set(row, height);
     }
-    // A row at the sheet's default height has none of its own.
-    for (const [row, points] of grid.heights) {
-        const pixels = Math.round(ptToPx(points));
-        if (pixels !== defaultRowHeight) sizes.set(row, pixels);
-    }
     const lines: [Span, LineAttrs][] = [];
-    for (const row of [...new Set([...sizes.keys(), ...grid.custom, ...grid.hidden])].sort((a, b) => a - b)) {
+    const push = (first: number, last: number, size: number | undefined, { custom, hidden }: RowLine) => {
+        if (first > last || (size === undefined && !custom && !hidden)) return;
         const attrs: LineAttrs = {};
-        const size = sizes.get(row);
         if (size !== undefined) attrs.size = size;
-        if (grid.custom.has(row)) attrs.custom = 1;
-        if (grid.hidden.has(row)) attrs.hidden = 1;
+        if (custom) attrs.custom = 1;
+        if (hidden) attrs.hidden = 1;
         const previous = lines.at(-1);
         if (
-            previous?.[0][1] === row - 1 &&
+            previous?.[0][1] === first - 1 &&
             previous[1].size === size &&
             previous[1].custom === attrs.custom &&
             previous[1].hidden === attrs.hidden
         ) {
-            previous[0] = [previous[0][0], row];
-        } else lines.push([[row, row], attrs]);
+            previous[0] = [previous[0][0], last];
+        } else lines.push([[first, last], attrs]);
+    };
+    const fitted = [...sizes].sort(([a], [b]) => a - b);
+    let next = 0;
+    // The fitted rows up to `end`, each with what the file says of the rows it stands in.
+    const pushFitted = (end: number, line: RowLine, from = end) => {
+        let at = from;
+        for (; next < fitted.length && fitted[next][0] < end; next++) {
+            const [row, size] = fitted[next];
+            push(at, row - 1, undefined, line);
+            push(row, row, size, line);
+            at = row + 1;
+        }
+        push(at, end - 1, undefined, line);
+    };
+    for (const [[first, last], line] of grid.rows) {
+        pushFitted(first, {});
+        if (line.height === undefined) pushFitted(last + 1, line, first);
+        else {
+            // A row at the sheet's default height has none of its own.
+            const pixels = Math.round(ptToPx(line.height));
+            push(first, last, pixels === defaultRowHeight ? undefined : pixels, line);
+        }
     }
+    pushFitted(REFERENCE_ROW_COUNT, {});
     return lines;
 }
 

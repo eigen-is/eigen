@@ -1,15 +1,11 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { ApiError } from '../../lib/core/errors';
-import * as xml from '../../lib/core/xml';
-import { XmlError } from '../../lib/core/xml';
+import { MAX_PACKAGE_XML_BYTES } from '../../lib/core/xml-package';
 import { openZip, writeZip, ZipError, ZipReader } from '../../lib/core/zip';
 import { CONTENT_TYPES_NS, PACKAGE_RELATIONSHIPS_NS, parseOoxml } from '../../lib/ooxml/ooxml';
 import {
     isEncryptedPackage,
-    MAX_PACKAGE_XML_BYTES,
-    MAX_PACKAGE_XML_TAGS,
     openPackage,
-    optional,
     relationshipsOf,
     relationshipsXml,
     relOfType,
@@ -18,6 +14,7 @@ import {
     writePackage,
 } from '../../lib/ooxml/opc';
 import { build, deflated } from '../fixtures/raw-zip';
+import { refusal } from '../fixtures/refusal';
 import { present } from '../wait-test-helpers';
 
 const MESSAGES = { passwordProtected: 'Locked', tooLarge: 'Too large' };
@@ -144,21 +141,12 @@ describe('a package', () => {
         expect(thrown(() => openPackage(ole('Workbook'), MESSAGES))).toBeInstanceOf(ZipError);
     });
 
-    test('reads a part once, and its relationships, the package\'s own under ""', () => {
+    test('reads a part and its relationships, the package\'s own under ""', () => {
         const pkg = open({ '[Content_Types].xml': CONTENT_TYPES, '_rels/.rels': ROOT_RELS, 'a/b.xml': '<b/>' });
         const part = relOfType(pkg.relationships(''), 'officeDocument');
         expect(part).toBe('a/b.xml');
         expect(pkg.part('a/b.xml')?.local).toBe('b');
-        expect(pkg.part('a/b.xml')).toBe(pkg.part('a/b.xml'));
-        expect(pkg.part('a/missing.xml')).toBeUndefined();
         expect(pkg.relationships('a/b.xml').size).toBe(0);
-    });
-
-    test('a part that fails throws the same error to every reader, and parses no second time', () => {
-        const pkg = open({ 'a/b.xml': '<b>' });
-        const first = thrown(() => pkg.part('a/b.xml'));
-        expect(first).toBeInstanceOf(XmlError);
-        expect(thrown(() => pkg.part('a/b.xml'))).toBe(first);
     });
 
     test('names a content type by override, else by extension, case-insensitively', () => {
@@ -186,14 +174,6 @@ describe('a package', () => {
         expect(pkg.contentTypeOf('xl/bad%zz.xml')).toBe('text/bad');
         expect(pkg.contentTypeOf('xl/data.bin')).toBe('text/bin');
     });
-
-    test('an optional read is undefined for damaged XML or a damaged entry, and a cap still refuses', () => {
-        expect(optional(() => parseOoxml('<b>'))).toBeUndefined();
-        expect(optional(() => thrownBy(new ZipError('bad-crc')))).toBeUndefined();
-        expect(thrown(() => optional(() => thrownBy(new ZipError('too-large'))))).toBeInstanceOf(ZipError);
-        expect(thrown(() => optional(() => thrownBy(new ApiError(413, 'Too large'))))).toBeInstanceOf(ApiError);
-        expect(optional(() => 1)).toBe(1);
-    });
 });
 
 describe("a package's parse budget", () => {
@@ -205,36 +185,6 @@ describe("a package's parse budget", () => {
     const comment = (bytes: number) => `<a><!--${'x'.repeat(bytes)}--></a>`;
     const pkg = (files: Record<string, string>) =>
         openPackage(build(Object.entries(files).map(([name, data]) => deflated(name, data))), MESSAGES);
-    const refusal = (run: () => unknown) => {
-        try {
-            run();
-        } catch (error) {
-            return error instanceof ApiError ? [error.status, error.message] : error;
-        }
-        return undefined;
-    };
-
-    test('a part past the bytes left is 413 before it inflates', () => {
-        const reads = spyOn(ZipReader.prototype, 'read');
-        spies.push(reads);
-        const half = MAX_PACKAGE_XML_BYTES / 2;
-        const opened = pkg({ 'a.xml': comment(half), 'b.xml': comment(half) });
-        expect(opened.part('a.xml')?.local).toBe('a');
-        expect(refusal(() => opened.part('b.xml'))).toEqual([413, 'Too large']);
-        expect(reads.mock.calls.map(([name]) => name)).not.toContain('b.xml');
-    });
-
-    test('the parts past the tags left are 413 before they parse', () => {
-        const parses = spyOn(xml, 'parseXml');
-        spies.push(parses);
-        const tags = (count: number) => `<a>${'<b/>'.repeat(count - 2)}</a>`;
-        const opened = pkg({ 'a.xml': tags(MAX_PACKAGE_XML_TAGS / 2), 'b.xml': tags(MAX_PACKAGE_XML_TAGS / 2 + 1) });
-        expect(opened.part('a.xml')?.local).toBe('a');
-        const parsed = parses.mock.calls.length;
-        expect(refusal(() => opened.part('b.xml'))).toEqual([413, 'Too large']);
-        expect(parses.mock.calls.length).toBe(parsed);
-    });
-
     test('[Content_Types].xml and the relationships parts are charged too', () => {
         const types = `<Types xmlns="${CONTENT_TYPES_NS}">${comment(MAX_PACKAGE_XML_BYTES - 1000)}</Types>`;
         const opened = pkg({ '[Content_Types].xml': types, '_rels/.rels': comment(1000), 'a.xml': '<a/>' });
@@ -350,7 +300,3 @@ describe('a written package', () => {
         );
     });
 });
-
-function thrownBy(error: unknown): never {
-    throw error;
-}

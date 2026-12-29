@@ -61,4 +61,4 @@ Right-click an image for its menu:
 - **Download original image** saves the image file at its full size.
 - **Delete** removes it.
 
-Images come along in the Excel, PDF, and web page downloads, and in the preview of the file in Drive.
+Images come along in the Excel, OpenDocument, PDF, and web page downloads, and in the preview of the file in Drive.

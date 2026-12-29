@@ -1,4 +1,4 @@
-// Reads of what the xlsx reader made, for the import's tests and the export's round trips: the sheets of a file, and a
+// Reads of what a spreadsheet reader made, for the import's tests and the export's round trips: the sheets of a file, and a
 // cell, its look, its formula as the formula bar shows it and a line's keys, read straight from a sheet's content.
 
 import { columnLabel, parseStored, printA1 } from '@workspace/formula/text';
@@ -10,13 +10,16 @@ import { MAX_DECOMPRESSED_BYTES } from '../../lib/core/zip';
 import type { TransformWarning } from '../../lib/document/transform/protocol';
 import { readXlsx } from '../../lib/import/sheets/xlsx/from-xlsx';
 
-export function importedSheets(bytes: Uint8Array): ListedSheet[] {
-    return importedBook(bytes).sheets;
+export function importedSheets(bytes: Uint8Array, read = readXlsx): ListedSheet[] {
+    return importedBook(bytes, read).sheets;
 }
 
 // What the reader made of a file, its sheets listed cell by cell.
-export function importedBook(bytes: Uint8Array): { sheets: ListedSheet[]; warnings: TransformWarning[] } {
-    const { sheets, formulas, warnings } = readXlsx(bytes, {
+export function importedBook(
+    bytes: Uint8Array,
+    read = readXlsx,
+): { sheets: ListedSheet[]; warnings: TransformWarning[] } {
+    const { sheets, formulas, warnings } = read(bytes, {
         maxMediaBytes: MAX_DECOMPRESSED_BYTES,
         reserved: [],
         sheetId: (index) => `sheet-${index}`,

@@ -1,0 +1,118 @@
+// An odp as the deck reader opens it: its pages in order, the master each one shows, the size of its slides and the
+// words a footer or a date draws, with a resolver for the styles of each part. The deck and shape readers work through
+// it, and through the state one read carries from slide to slide.
+
+import { ODP_MIME } from '@workspace/lib/constants/mime';
+import type { NewVectorElement } from '@workspace/lib/vector';
+import { MAX_SLIDE_WIDTH } from '@workspace/lib/vector';
+import { ApiError } from '../../../core/errors';
+import type { XmlElement } from '../../../core/xml';
+import { optional } from '../../../core/xml-package';
+import type { OdfName } from '../../../odf/odf';
+import { odfAttr, odfChild, odfChildren, odfName, odfText, readLength } from '../../../odf/odf';
+import type { OdfPackage } from '../../../odf/package';
+import { openPackage } from '../../../odf/package';
+import type { OdfStyles } from '../../../odf/styles';
+import { odfStyles } from '../../../odf/styles';
+import { IMPORT_MESSAGES } from '../../messages';
+import type { odfPictures } from '../../odf-media';
+import type { DeckWalkBase } from '../deck';
+import { MAX_SLIDES } from '../deck';
+
+type OdpPackage = Pick<OdfPackage, 'zip' | 'readMedia' | 'object'> & {
+    pages: XmlElement[];
+    // The styles of the pages, and those of the masters, whose automatic ones live beside them in styles.xml.
+    styles: OdfStyles;
+    masterStyles: OdfStyles;
+    // The style:master-page a page shows.
+    masterOf(page: XmlElement): XmlElement | undefined;
+    // Whether the shape's layer is one that isn't shown. PowerPoint keeps a hidden shape on one.
+    onHiddenLayer(shape: XmlElement): boolean;
+    // In points, as the first page's master states it.
+    slide: { width: number; height: number };
+    // The words of a presentation:footer-decl or a presentation:date-time-decl, by its name.
+    declared(kind: OdfName, name: string | undefined): string | undefined;
+};
+
+// What a master shows on a slide: an element read once, or a drawing whose text each slide fills in.
+export type Decoration = { element: NewVectorElement } | { drawing: XmlElement };
+
+// What a walk over one deck shares.
+export type DeckWalk = DeckWalkBase & {
+    pkg: OdpPackage;
+    // Each master's in order, copied onto every slide that shows it: once for the light slides and once for the dark.
+    decorations: Map<string, Decoration[]>;
+    picture: ReturnType<typeof odfPictures>;
+};
+
+// Nearly three times what the largest real decks take.
+const MAX_ODP_WORK = 30_000_000;
+
+// LibreOffice's 4:3, 28 by 21 cm, where the file states none.
+const DEFAULT_SLIDE = { width: 793.7, height: 595.3 };
+
+// A slide's side is an inch at least, as in PowerPoint.
+const MIN_SIDE_PT = 72;
+
+export function readOdpPackage(bytes: Uint8Array): OdpPackage {
+    const messages = IMPORT_MESSAGES.odp;
+    const pkg = openPackage(bytes, ODP_MIME, messages, MAX_ODP_WORK);
+    const content = pkg.part('content.xml');
+    const body = content && odfChild(content, 'office:body');
+    const presentation = body && odfChild(body, 'office:presentation');
+    if (!presentation) throw new ApiError(400, messages.invalid);
+    const pages = odfChildren(presentation, 'draw:page');
+    if (pages.length > MAX_SLIDES) throw new ApiError(413, messages.tooLarge);
+
+    const common = optional(() => pkg.part('styles.xml'));
+    const masterList = common && odfChild(common, 'office:master-styles');
+    const masterPages = masterList ? odfChildren(masterList, 'style:master-page') : [];
+    const masters = new Map(masterPages.map((master) => [odfAttr(master, 'style:name') ?? '', master]));
+    const masterOf = (page: XmlElement) => masters.get(odfAttr(page, 'draw:master-page-name') ?? '');
+    const hidden = new Set(
+        (masterList ? odfChildren(masterList, 'draw:layer-set') : [])
+            .flatMap((layers) => odfChildren(layers, 'draw:layer'))
+            .filter(isUndisplayed)
+            .map((layer) => odfAttr(layer, 'draw:name')),
+    );
+    // LibreOffice shows this one whatever the file says, as an old one of its own marked it hidden by mistake.
+    hidden.delete('DrawnInSlideshow');
+    const declarations = new Map(
+        [
+            ...odfChildren(presentation, 'presentation:footer-decl'),
+            ...odfChildren(presentation, 'presentation:date-time-decl'),
+        ].map((element) => [`${odfName(element)} ${odfAttr(element, 'presentation:name')}`, odfText(element).trim()]),
+    );
+    return {
+        zip: pkg.zip,
+        readMedia: pkg.readMedia,
+        object: pkg.object,
+        pages,
+        styles: odfStyles(content, common),
+        masterStyles: common ? odfStyles(common, common) : odfStyles(content, undefined),
+        masterOf,
+        onHiddenLayer: (shape) => hidden.has(odfAttr(shape, 'draw:layer') ?? 'layout'),
+        slide: slideSize(common, pages[0] && masterOf(pages[0])),
+        declared: (kind, name) => declarations.get(`${kind} ${name}`),
+    };
+}
+
+function slideSize(common: XmlElement | undefined, master: XmlElement | undefined): { width: number; height: number } {
+    const automatic = common && odfChild(common, 'office:automatic-styles');
+    const name = master && odfAttr(master, 'style:page-layout-name');
+    const layout =
+        automatic &&
+        odfChildren(automatic, 'style:page-layout').find((layout) => odfAttr(layout, 'style:name') === name);
+    const properties = layout && odfChild(layout, 'style:page-layout-properties');
+    const width = readLength(properties && odfAttr(properties, 'fo:page-width')) ?? 0;
+    const height = readLength(properties && odfAttr(properties, 'fo:page-height')) ?? 0;
+    if (width <= 0 || height <= 0) return DEFAULT_SLIDE;
+    const held = (side: number) => Math.min(MAX_SLIDE_WIDTH, Math.max(MIN_SIDE_PT, side));
+    return { width: held(width), height: held(height) };
+}
+
+// LibreOffice says of a shape what the standard says of a layer.
+export function isUndisplayed(drawn: XmlElement): boolean {
+    const display = odfAttr(drawn, 'draw:display') ?? odfAttr(drawn, 'drawooo:display');
+    return display === 'none' || display === 'printer';
+}

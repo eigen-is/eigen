@@ -6,6 +6,7 @@ import {
     fits,
     MAX_BATCH_JSON,
     MAX_ID_LENGTH,
+    MAX_LINE_SIZE,
     MAX_ORDER_KEY,
     MAX_RECORDS_PER_TYPE,
     MAX_RUNS_PER_CELL,
@@ -88,6 +89,7 @@ describe('the limits', () => {
         // A text value and a formula have their own bounds: a formula is 8,192 characters stored, a text 131,072.
         expect([MAX_TEXT_LENGTH, MAX_STORED_LENGTH]).toEqual([131_072, 8192]);
         expect(MAX_BATCH_JSON).toBe(16 * 1024 * 1024);
+        expect(MAX_LINE_SIZE).toEqual({ row: 545, column: 2038 });
         // The value text a workbook holds, typed or computed, counted per cell: twice the most of any corpus file.
         expect(MOST_TEXT).toBe(2 ** 26);
     });

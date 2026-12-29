@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { PPTX_MIME } from '@workspace/lib/constants/mime';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { ConvertResult, DocumentImportOptions, ImportResult } from '@workspace/lib/types/drive-convert';
-import type { VectorScene } from '@workspace/lib/vector';
+import type { VectorElement, VectorScene } from '@workspace/lib/vector';
 import { readVectorFromDoc, SLIDES_STYLE_DEFAULTS, writeElementInDoc, writeFrameInDoc } from '@workspace/lib/vector';
 import { ApiError } from '../../lib/core';
 import { MAX_DECOMPRESSED_BYTES } from '../../lib/core/zip';
@@ -13,6 +13,8 @@ import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import { convertToDocument, importIntoDocument } from '../../lib/import/import-document';
 import { getUserById } from '../../lib/user';
+import { chartContent, chartEntry, chartFile } from '../fixtures/odf-charts';
+import { at, buildOdp, masterPage, page as odpPage, p as odpText } from '../fixtures/odp';
 import { box, buildPptx, graphicFrame, PIXEL_PNG, para, pic, rel, solid, sp, xfrm } from '../fixtures/pptx';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
@@ -24,6 +26,7 @@ import {
     drivePost,
     drivePut,
     driveUpload,
+    exportRequest,
     getTestContext,
     listVersions,
     restoreVersion,
@@ -120,10 +123,10 @@ function convertRequest(pathId: string): Promise<Response> {
     );
 }
 
-function importRequest(pathId: string, body: ArrayBuffer, query = 'mode=insert'): Promise<Response> {
+function importRequest(pathId: string, body: ArrayBuffer, query = 'mode=insert', format = 'pptx'): Promise<Response> {
     return authedRequest(
         ctx.alice.user.sessionToken,
-        `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/import?${query}`,
+        `/drive/${ctx.alice.user.id}/${mountId}/file/${pathId}/import?format=${format}&${query}`,
         { method: 'POST', body },
     );
 }
@@ -152,6 +155,18 @@ async function listing(parentId: string): Promise<string[]> {
     return entries.map((entry) => entry.name).sort();
 }
 
+// A 4:3 presentation of a title and a picture, over what its master shows.
+const ODP = toTransferableBuffer(
+    buildOdp({
+        size: 'fo:page-width="10in" fo:page-height="7.5in"',
+        masters: masterPage(`<draw:rect ${at(0, 0, 720, 20)}/>`),
+        pages: odpPage(
+            `<draw:frame presentation:class="title" ${at(50, 50, 600, 60)}><draw:text-box>${odpText('Welcome')}</draw:text-box></draw:frame><draw:frame ${at(50, 200, 300, 200)}><draw:image xlink:href="Pictures/a.png"/></draw:frame>`,
+        ),
+        files: [{ name: 'Pictures/a.png', data: PIXEL_PNG }],
+    }),
+);
+
 // A deck someone works in: one slide holding one box, and a meta key of its own.
 async function seededDeck(fileName: string, meta: Record<string, string> = { own: 'kept' }): Promise<DrivePath> {
     const deck = await createDeck(fileName);
@@ -170,6 +185,73 @@ async function seededDeck(fileName: string, meta: Record<string, string> = { own
     });
     return deck;
 }
+
+describe('an .odp', () => {
+    const typesIn = ({ elements }: VectorScene, frameId: string | undefined) =>
+        elements.filter((el) => el.frameId === frameId).map((el) => el.type);
+    const SHOWN: VectorElement['type'][] = ['rectangle', 'rectangle', 'image'];
+
+    test('converts to a deck beside it, with its slides, shapes and pictures', async () => {
+        const uploaded = await upload(ODP, 'talk.odp');
+        const { path, summary } = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
+        expect([path.type, path.name, summary]).toEqual(['slides', 'talk.eigenslides', null]);
+        const deck = await readDeck(path.id);
+        expect(deck.meta.slideSize).toBe('4:3');
+        expect(deck.frames.map((frame) => frame.name)).toEqual(['Welcome']);
+        expect(typesIn(deck, deck.frames[0]?.id)).toEqual(SHOWN);
+        expect((await mediaNames(path.id)).length).toBe(1);
+    });
+
+    test('is inserted after the slides of an open deck', async () => {
+        const deck = await seededDeck('odp-insert');
+        expect(await assertJson<ImportResult>(await importRequest(deck.id, ODP, 'mode=insert', 'odp'))).toEqual({
+            success: true,
+            summary: null,
+        });
+        const scene = await readDeck(deck.id);
+        expect(scene.frames.map((frame) => frame.name)).toEqual(['Own slide', 'Welcome']);
+        expect(scene.meta.slideSize).toBe('16:9');
+        expect(typesIn(scene, scene.frames[1]?.id)).toEqual(SHOWN);
+    });
+
+    test('replaces an open deck, its size with it, after saving a version', async () => {
+        const deck = await seededDeck('odp-replace');
+        await assertJson<ImportResult>(await importRequest(deck.id, ODP, 'mode=replace', 'odp'));
+        const scene = await readDeck(deck.id);
+        expect(scene.frames.map((frame) => frame.name)).toEqual(['Welcome']);
+        expect(scene.meta.slideSize).toBe('4:3');
+        expect((await versionNames(deck.id)).length).toBe(1);
+    });
+
+    test('its chart is the same one after Convert, Download as and Import', async () => {
+        const shape = `<draw:frame ${at(50, 50, 400, 300)}><draw:object xlink:href="./Object 1"/></draw:frame>`;
+        const file = buildOdp({
+            pages: odpPage(shape),
+            manifest: chartEntry(),
+            files: [chartFile(chartContent({ title: 'Sales' }))],
+        });
+        const uploaded = await upload(toTransferableBuffer(file), 'chart.odp');
+        const { path: source, summary } = await assertJson<ConvertResult>(await convertRequest(uploaded.id));
+        const download = await exportRequest(ctx.alice.user, mountId, source.id, 'odp');
+        const target = await createDeck('odp-chart-target');
+        const body = await download.arrayBuffer();
+        const result = await assertJson<ImportResult>(await importRequest(target.id, body, 'mode=replace', 'odp'));
+        expect([summary, result]).toEqual([null, { success: true, summary: null }]);
+        const chartsOf = async (id: string) =>
+            (await readDeck(id)).elements.map(({ id: _id, frameId: _frameId, seed: _seed, ...element }) => element);
+        const charts = await chartsOf(source.id);
+        expect(charts).toMatchObject([{ type: 'chart' }]);
+        expect(await chartsOf(target.id)).toEqual(charts);
+    });
+
+    test('that is a .pptx by its content is refused, and the deck left as it was', async () => {
+        const deck = await seededDeck('odp-garbage');
+        const before = await readDeck(deck.id);
+        const res = await importRequest(deck.id, PPTX, 'mode=insert', 'odp');
+        expect([res.status, await res.text()]).toEqual([400, 'Not a valid odp file']);
+        expect(await readDeck(deck.id)).toEqual(before);
+    });
+});
 
 describe('Convert to Slides', () => {
     test('makes a deck beside the .pptx with its slides, shapes and pictures, and answers what did not come over', async () => {
@@ -218,7 +300,7 @@ describe('Convert to Slides', () => {
         const uploaded = await upload(PPTX, 'macros.pptm', parent.id);
         const res = await convertRequest(uploaded.id);
         expect(res.status).toBe(400);
-        expect(await res.text()).toBe('Only .pptx files can be converted to Slides');
+        expect(await res.text()).toBe('Only .pptx and .odp files can be converted to Slides');
         expect(await listing(parent.id)).toEqual(['macros.pptm']);
     });
 
@@ -449,7 +531,7 @@ describe('Import… into a deck', () => {
             },
         );
         try {
-            await importIntoDocument(drive, path, Buffer.from(PPTX), { mode: 'replace' }, alice, 'foreground');
+            await importIntoDocument(drive, path, Buffer.from(PPTX), 'pptx', { mode: 'replace' }, alice, 'foreground');
         } finally {
             createSpy.mockRestore();
         }
@@ -507,7 +589,7 @@ describe('Import… into a deck', () => {
             return response;
         });
         try {
-            expect(await importIntoDocument(drive, path, Buffer.from(PPTX), INSERT, alice, 'foreground')).toBe(
+            expect(await importIntoDocument(drive, path, Buffer.from(PPTX), 'pptx', INSERT, alice, 'foreground')).toBe(
                 '1 table was not imported.',
             );
         } finally {
@@ -532,7 +614,7 @@ describe('Import… into a deck', () => {
             });
             try {
                 const refusal = await rejectionOf(
-                    importIntoDocument(drive, path, Buffer.from(PPTX), { mode }, alice, 'foreground'),
+                    importIntoDocument(drive, path, Buffer.from(PPTX), 'pptx', { mode }, alice, 'foreground'),
                 );
                 expect(refusal).toMatchObject({ status: 404 });
             } finally {
@@ -564,7 +646,9 @@ describe('Import… into a deck', () => {
         const before = await readDeck(deck.id);
         try {
             expect(
-                await rejectionOf(importIntoDocument(bobDrive, path, Buffer.from(PPTX), INSERT, bob, 'foreground')),
+                await rejectionOf(
+                    importIntoDocument(bobDrive, path, Buffer.from(PPTX), 'pptx', INSERT, bob, 'foreground'),
+                ),
             ).toEqual(new ApiError(403, 'No write permission'));
         } finally {
             createSpy.mockRestore();
@@ -593,7 +677,7 @@ describe('Import… into a deck', () => {
         try {
             expect(
                 await rejectionOf(
-                    importIntoDocument(bobDrive, path, Buffer.from(TEXT_PPTX), INSERT, bob, 'foreground'),
+                    importIntoDocument(bobDrive, path, Buffer.from(TEXT_PPTX), 'pptx', INSERT, bob, 'foreground'),
                 ),
             ).toEqual(new ApiError(403, 'No write permission'));
         } finally {

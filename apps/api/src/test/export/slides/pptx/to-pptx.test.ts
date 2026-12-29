@@ -20,7 +20,7 @@ import { xmlAttr, xmlChild, xmlElements, xmlText } from '../../../../lib/core/xm
 import type { ZipReader } from '../../../../lib/core/zip';
 import { openZip } from '../../../../lib/core/zip';
 import { toTransferableText } from '../../../../lib/document/transform/protocol';
-import type { OfficeMedia } from '../../../../lib/export/export-image';
+import type { PackageMedia } from '../../../../lib/export/export-image';
 import { sanitizeSceneHtml } from '../../../../lib/export/sanitize';
 import { writePptx } from '../../../../lib/export/slides/pptx/to-pptx';
 import { renderEigenslidesExport } from '../../../../lib/export/slides/transform';
@@ -105,7 +105,7 @@ function sceneOf(
     return sanitizeSceneHtml(readVectorFromDoc(deckDoc(frames, elements, slideSize, slideWidth)));
 }
 
-function pptx(scene: VectorScene, media: OfficeMedia[] = []): ZipReader {
+function pptx(scene: VectorScene, media: PackageMedia[] = []): ZipReader {
     return openZip(writePptx(scene, { title: 'Deck & <co>.eigenslides', media, lost: () => {} }));
 }
 
@@ -211,7 +211,7 @@ function srgb(element: XmlElement): { val?: string; alpha?: number } {
     return { val: attr(color, 'val'), alpha: alpha ? Number(attr(alpha, 'val')) : undefined };
 }
 
-const PNG_MEDIA: OfficeMedia = {
+const PNG_MEDIA: PackageMedia = {
     name: 'wide.png',
     contentType: 'image/png',
     data: toTransferableText('wide png'),
@@ -1310,7 +1310,7 @@ describe('pptx images and backgrounds', () => {
 
     // A fit that matches the box, or so nearly that its inset rounds to nothing, draws the picture stretched.
     test('a picture whose aspect matches its box, or rounds to it, writes no crop and no inset', () => {
-        const media = (name: string, width: number, height: number): OfficeMedia => ({
+        const media = (name: string, width: number, height: number): PackageMedia => ({
             ...PNG_MEDIA,
             name,
             width,
@@ -1362,7 +1362,7 @@ describe('pptx images and backgrounds', () => {
     });
 
     test('an SVG goes in beside its PNG, a picture with no media writes nothing', () => {
-        const svg: OfficeMedia = {
+        const svg: PackageMedia = {
             name: 'd.svg',
             contentType: 'image/svg+xml',
             data: toTransferableText('<svg xmlns="http://www.w3.org/2000/svg"/>'),

@@ -7,6 +7,7 @@ import { escapeXml } from '@workspace/lib/xml';
 import type { Lost } from '../../../document/transform/protocol';
 import { SML_NS } from '../../../ooxml/ooxml';
 import { encodeEscapes, MAX_TEXT_LENGTH } from '../../../ooxml/spreadsheetml';
+import { BATCH_CHARS } from '../book';
 import { runPropertiesXml } from './styles';
 
 // A plain string is keyed by the text the sheet already holds; a rich one by its runs' XML.
@@ -16,8 +17,6 @@ export type SharedStringTable = {
     runs(segments: readonly Readonly<Run>[]): number | undefined;
     xml(): Iterable<string>;
 };
-
-export const BATCH_CHARS = 1024 * 1024;
 
 export function sharedStringTable(lost: Lost): SharedStringTable {
     const plain = new Map<string, number>();

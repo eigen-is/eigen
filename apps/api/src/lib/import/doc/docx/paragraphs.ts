@@ -1,15 +1,14 @@
 // The docx reader's block walk: it turns every paragraph into items in document order, so Word's counters run in
-// order across tables, text boxes and notes, and buildBlocks turns the items into blocks. A paragraph keeps what it sets
-// apart from the docx's Normal or its style.
+// order across tables, text boxes and notes, and assembleBlocks turns the items into blocks. A paragraph keeps what it
+// sets apart from the docx's Normal or its style.
 
 import { isDeepStrictEqual } from 'node:util';
 import type { JSONContent } from '@tiptap/core';
 import { DOCUMENT_FONT, readFontSize } from '@workspace/lib/constants/fonts';
-import type { NormalStyle, PageSetup } from '@workspace/lib/docs/eigendoc';
+import type { PageSetup } from '@workspace/lib/docs/eigendoc';
 import {
     flattenNestedStories,
     MAX_HEADING_LEVEL,
-    PROSE_TEXTBLOCKS,
     pageColumnWidth,
     pagePx,
     pageTwips,
@@ -24,44 +23,45 @@ import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlElements, xmlText } from '../../../core/xml';
 import {
     CAPTION_LOOK,
+    CHECKBOX_GLYPHS,
     CODE_BLOCK_LOOK,
     nodeLook,
     ownTextLook,
     QUOTE_LOOK,
+    SINGLE_LINE,
     TASK_DONE_LOOK,
+    TWIPS_PER_PX,
 } from '../../../document/looks';
 import type { CountedWarningCode, LossCounter } from '../../../document/transform/protocol';
-import type { DrawingTheme } from '../../../ooxml/drawingml';
 import { drawingTheme } from '../../../ooxml/drawingml';
 import { isAlternateContent, W_NS } from '../../../ooxml/ooxml';
 import type { Part } from '../../../ooxml/opc';
 import {
     BODY_TEXT_OUTLINE_LEVEL,
-    CHECKBOX_GLYPHS,
     DEFAULT_RUN_SIZE,
     LIST_LEVELS,
     NO_TOC_ENTRIES,
     NOTE_SEPARATORS,
-    SINGLE_LINE,
     STYLE_NAMES,
-    TWIPS_PER_PX,
     textAlignOf,
     tocLevel,
 } from '../../../ooxml/wordml';
-import type { MediaFiles } from '../../image-types';
+import type { MediaFiles } from '../../media';
 import { IMPORT_MESSAGES } from '../../messages';
+import { MAX_INLINE_NODES } from '../blocks';
 import { isFill, isLightNeutral, markColor } from '../colors';
+import { isFigureOnly, isWhitespace, placeAnchors } from '../figures';
+import { dropOwn, isBodySizedRun } from '../marks';
+import { openingCheckbox, trimStart } from '../tasks';
+import { storyParagraphs } from '../text-boxes';
 import type { Item, ParagraphItem } from './assemble';
-import { buildBlocks, isFigureOnly, isWhitespace, paraOf, placeAnchors } from './assemble';
-import type { DocxChart } from './drawings';
-import type { FontTable, Theme } from './fonts';
+import { assembleBlocks, paraOf } from './assemble';
 import { byFace, fontMark, isMonospaceFont, latinFace, readFontTable, readTheme } from './fonts';
-import type { Numbering } from './numbering';
+import { descendants, twipsOf, w, wChild, wordAlternative } from './lookup';
 import { readNumbering } from './numbering';
-import type { DocxPackage } from './package';
-import { descendants, twipsOf, w, wChild, wordAlternative } from './package';
-import type { Field, OpenToc, Piece, RunContext, TocCut } from './runs';
-import { walkInline } from './runs';
+import type { DocxPackage, Reader, Scope } from './package';
+import type { OpenToc, Piece, RunContext, TocCut } from './runs';
+import { readInlines } from './runs';
 import type { DocxRunProps, ParaProps, Role } from './styles';
 import { mergePara, mergeRun, readParaProps, readRunProps, Styles } from './styles';
 import { entryLeads, tableOfContentsAttrs } from './table-of-contents';
@@ -78,64 +78,6 @@ const TRACKED_CHANGES = new Map<string, CountedWarningCode>([
     ['del', 'deletions-accepted'],
     ['moveFrom', 'deletions-accepted'],
 ]);
-
-// y-tiptap spreads a paragraph's children into one call, which overflows near 500,000; the corpus's most is 274.
-export const MAX_INLINE_NODES = 50_000;
-
-export type Reader = {
-    pkg: DocxPackage;
-    theme: Theme;
-    fontTable: FontTable;
-    styles: Styles;
-    numbering: Numbering;
-    // Named per import, so a replace's pictures land beside the ones a restored version names.
-    files: MediaFiles;
-    // Each note by type and id, its part beside it, and each as read at its depth: a note is read once per depth
-    // however often it is referenced. The notes being read, outermost first.
-    noteElements: Map<string, { part: Part; note: XmlElement }>;
-    notes: Map<string, { content: JSONContent[]; weight: number }>;
-    openNotes: string[];
-    fields: Field[];
-    // The table of contents whose result the walk is in, and each one the body holds, in document order.
-    openToc: OpenToc | undefined;
-    tocs: OpenToc[];
-    // The parts of a SmartArt's or a band's chart read: each is read once.
-    graphicParts: Set<string>;
-    // The theme's colors a chart's series take, and each chart part as read.
-    colors: DrawingTheme;
-    charts: Map<XmlElement, DocxChart>;
-    // The body's size in half-points, its complex script's, and its color, which no run needs a mark for.
-    bodySize: number;
-    bodySizeCs: number;
-    baseColor: string | undefined;
-    // The docx's Normal as the doc stores it, which a run in its font and a paragraph in its format need no mark for.
-    normal: NormalStyle;
-    // The doc holds one page, the body's final section's; its text column places anchors and caps widths.
-    page: PageSetup;
-    columnTwips: number;
-    columnPx: number;
-    // What the doc can't hold, and the tracked changes it takes as accepted, counted by kind.
-    lost: LossCounter['lost'];
-    publicOrigin: string | undefined;
-};
-
-// Where the walk is. Only the body's breaks page, and only its pictures float.
-export type Scope = {
-    part: Part;
-    story: 'body' | 'note' | 'band';
-    // How many tables are around it.
-    tables: number;
-    tableRun?: DocxRunProps;
-    // The cell's width in px.
-    room?: number;
-    // On a fill the schema drops.
-    onFill?: boolean;
-    // The cell fill drawn behind it.
-    fill?: string;
-    inShape?: boolean;
-    // Inside a text box, whose paragraphs own no spacing and whose pictures draw in line.
-    box?: boolean;
-};
 
 export function createReader(
     pkg: DocxPackage,
@@ -226,21 +168,19 @@ export function readDocument(reader: Reader): JSONContent[] {
     // A table of contents the file never ends would take the rest of the doc with it.
     const items = [...readBlocks(reader, xmlElements(body), scope), ...abandonToc(reader)];
     for (const toc of reader.tocs) toc.node.attrs = tableOfContentsAttrs(reader, toc);
-    return placeAnchors(buildBlocks(items), reader.normal);
+    return placeAnchors(assembleBlocks(items), reader.normal, LIST_LEVELS);
 }
 
-// A header's or footer's lists count on their own, as a band's do in Eigen, and its last block draws no space after, so
-// one the docx sets there isn't kept.
+// A header or footer part's blocks, read as the body's are, through the part's own relationships.
 export function readBand(reader: Reader, part: Part): JSONContent[] {
-    reader.fields.length = 0;
-    reader.openToc = undefined;
-    const { numbering } = reader;
-    reader.numbering = numbering.restarted();
-    const blocks = buildBlocks(readBlocks(reader, xmlElements(part.root), { part, story: 'band', tables: 0 }));
-    reader.numbering = numbering;
-    const last = blocks.at(-1);
-    if (last?.attrs?.['spaceAfter'] == null) return blocks;
-    return [...blocks.slice(0, -1), { ...last, attrs: { ...last.attrs, spaceAfter: null } }];
+    const scope: Scope = { part, story: 'band', tables: 0 };
+    return assembleBlocks(readBlocks(ownStory(reader), xmlElements(part.root), scope));
+}
+
+// The state a band or a note is read with. A field or a table of contents open in the body around it stays open there,
+// and its lists count on their own, as they do in Eigen.
+function ownStory(reader: Reader): Reader {
+    return { ...reader, fields: [], openToc: undefined, numbering: reader.numbering.restarted() };
 }
 
 // Endnotes are footnotes: Google Docs has none, and Word draws both from one kind of part. The separators and the
@@ -276,20 +216,9 @@ export function readNote(reader: Reader, type: 'footnote' | 'endnote', id: strin
     }
     const found = reader.noteElements.get(note);
     if (!found || reader.openNotes.length > 1 || reader.openNotes.includes(note)) return undefined;
-    // A field open in the body around the reference stays open there, a table of contents too, and so do the body's
-    // list counters.
-    const { fields, openToc, numbering } = reader;
-    reader.fields = [];
-    reader.openToc = undefined;
-    reader.numbering = numbering.restarted();
-    reader.openNotes.push(note);
-    const blocks = buildBlocks(
-        readBlocks(reader, xmlElements(found.note), { part: found.part, story: 'note', tables: 0 }),
-    );
-    reader.openNotes.pop();
-    reader.fields = fields;
-    reader.openToc = openToc;
-    reader.numbering = numbering;
+    const own: Reader = { ...ownStory(reader), openNotes: [...reader.openNotes, note] };
+    const scope: Scope = { part: found.part, story: 'note', tables: 0 };
+    const blocks = assembleBlocks(readBlocks(own, xmlElements(found.note), scope));
     const paragraphs = blocks.flatMap(storyParagraphs);
     trimStart(paragraphs[0]?.content ?? []);
     const content =
@@ -299,15 +228,6 @@ export function readNote(reader: Reader, type: 'footnote' | 'endnote', id: strin
         }).content ?? [];
     reader.notes.set(key, { content, weight: weightOf(content) });
     return content;
-}
-
-// A note or a text box holds paragraphs: a heading's or a code block's text is one, and a list's, a quote's or a table's
-// paragraphs are its own. A rule or a break holds none.
-export function storyParagraphs(block: JSONContent): JSONContent[] {
-    if (block.type === 'paragraph') return [block];
-    if (PROSE_TEXTBLOCKS.includes(block.type ?? '') || block.type === 'codeBlock')
-        return [{ type: 'paragraph', ...(block.content && { content: block.content }) }];
-    return (block.content ?? []).flatMap(storyParagraphs);
 }
 
 function weightOf(nodes: JSONContent[]): number {
@@ -337,12 +257,6 @@ export function readBlocks(reader: Reader, elements: XmlElement[], scope: Scope)
 
 // The roles whose node draws its own size: set at the body's, it reads as body text, and no list holds it.
 const SIZED = new Set<Role['kind']>(['heading', 'title', 'subtitle']);
-
-const CHECKBOXES = new Map([
-    [CHECKBOX_GLYPHS.unchecked, false],
-    ['☑', true],
-    [CHECKBOX_GLYPHS.checked, true],
-]);
 
 function readParagraph(reader: Reader, p: XmlElement, scope: Scope): Item[] {
     const { styles } = reader;
@@ -383,7 +297,7 @@ function readParagraph(reader: Reader, p: XmlElement, scope: Scope): Item[] {
         leftOut: [],
         tocCuts: between ? (carried ? [carried] : []) : undefined,
     };
-    walkInline(
+    readInlines(
         reader,
         xmlElements(p).filter((child) => child.ns !== W_NS || child.local !== 'pPr'),
         context,
@@ -683,7 +597,7 @@ function paragraphItems(
         if (label && index === 0) para.labelled = true;
         // A framed paragraph holding only an image or a chart is a wrapped figure.
         if (props.frame) para.frame = props.frame;
-        if (props.frame && isFigureOnly(para)) {
+        if (props.frame && isFigureOnly(para.inlines)) {
             for (const node of content)
                 if (node.attrs && !node.attrs['layout']) node.attrs['layout'] = `wrap-${props.frame}`;
         }
@@ -735,12 +649,6 @@ function textFaces(reader: Reader, p: XmlElement, paraRun: DocxRunProps) {
     });
 }
 
-// A run holding text set by hand below its heading's size and at most the body's, in half points. The audit reads it
-// as the reader does.
-export function isBodySizedRun(size: number | undefined, heading: number, body: number): boolean {
-    return size !== undefined && size < heading && size <= body;
-}
-
 // Every run holding text body sized, which Word draws as body text, complex script at its szCs; the style's bold and
 // italic then stay as marks.
 function isBodySized(reader: Reader, p: XmlElement, heading: DocxRunProps): boolean {
@@ -785,23 +693,10 @@ function taskOf(pieces: Piece[]): { checked: boolean } | undefined {
         return { checked: opener.checked };
     }
     if (opener?.kind !== 'node' || opener.node.type !== 'text') return undefined;
-    const text = opener.node.text ?? '';
-    const checked = CHECKBOXES.get(text.charAt(0));
-    if (checked === undefined || (text.length > 1 && !/^[\t ]/.test(text.slice(1)))) return undefined;
-    opener.node.text = text.slice(1);
-    return { checked };
-}
-
-// Word sets a task's text off its checkbox, and a note's off its number, with spaces or a tab; Eigen draws its own.
-function trimStart(inlines: JSONContent[]): void {
-    for (let first = inlines[0]; first?.type === 'text'; first = inlines[0]) {
-        const rest = (first.text ?? '').replace(/^[\t ]+/, '');
-        if (rest) {
-            first.text = rest;
-            return;
-        }
-        inlines.shift();
-    }
+    const box = openingCheckbox(opener.node.text ?? '');
+    if (!box) return undefined;
+    opener.node.text = box.rest;
+    return { checked: box.checked };
 }
 
 function stripLook(pieces: Piece[], toggle: string | undefined, color: string): void {
@@ -810,15 +705,4 @@ function stripLook(pieces: Piece[], toggle: string | undefined, color: string): 
         if (piece.node.marks && toggle) piece.node.marks = piece.node.marks.filter((mark) => mark.type !== toggle);
         dropOwn(piece.node, 'color', markColor(color));
     }
-}
-
-// A font mark's value the node draws itself goes, and the mark with it when nothing else is left.
-function dropOwn(node: JSONContent, key: 'color' | 'fontSize', value: string | number): void {
-    if (!node.marks) return;
-    node.marks = node.marks.flatMap((mark) => {
-        if (mark.type !== 'textStyle' || mark.attrs?.[key] !== value) return [mark];
-        const attrs = { ...mark.attrs, [key]: null };
-        return Object.values(attrs).some((held) => held !== null) ? [{ ...mark, attrs }] : [];
-    });
-    if (node.marks.length === 0) delete node.marks;
 }

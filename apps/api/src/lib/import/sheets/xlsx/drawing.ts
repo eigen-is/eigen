@@ -2,18 +2,19 @@
 // into a chart or an image record of its sheet. Shapes are not read. A chart's refs may name any sheet, so the
 // drawings are placed once every sheet has its id.
 
-import { exceedsChartSpecBytes, newChartSpecParts } from '@workspace/lib/charts';
+import { newChartSpecParts } from '@workspace/lib/charts';
 import {
     REFERENCE_COLUMN_COUNT,
     REFERENCE_ROW_COUNT,
     SHEET_DEFAULT_COL_WIDTH,
     SHEET_DEFAULT_ROW_HEIGHT,
-    sheetFloatingBox,
 } from '@workspace/lib/sheets';
 import type { ChartRecord, ImageRecord, SheetContent } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween, normalizeAngle } from '@workspace/lib/vector';
+import type { ChartPartRead } from '../../../charts/file-chart';
 import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlAttr, xmlChild, xmlTrimmedText } from '../../../core/xml';
+import { optional } from '../../../core/xml-package';
 import type { Lost } from '../../../document/transform/protocol';
 import type { Box, DrawingTheme } from '../../../ooxml/drawingml';
 import { anchoredBox, blipEmbeds, DEGREE, readCrop } from '../../../ooxml/drawingml';
@@ -30,12 +31,13 @@ import {
     SML_NS,
     XDR_NS,
 } from '../../../ooxml/ooxml';
-import type { ChartPartRead } from '../../../ooxml/ooxml-chart';
 import { chartCost, chartPart, readChart, readChartPartLook } from '../../../ooxml/ooxml-chart';
 import type { OoxmlPackage, Relationship } from '../../../ooxml/opc';
-import { optional, relTarget } from '../../../ooxml/opc';
-import type { MediaPart } from '../../image-types';
-import { pictureMediaPart } from '../../image-types';
+import { relTarget } from '../../../ooxml/opc';
+import type { MediaPart } from '../../media';
+import { pictureMediaPart } from '../../office-media';
+import type { OutputBudget } from '../book';
+import { floatingBox, linesLength } from '../floating';
 
 export type Drawing = {
     // The sheet whose records the drawing's charts and pictures join, its lines and default sizes read.
@@ -57,8 +59,7 @@ const ANCHORS = new Set(['twoCellAnchor', 'oneCellAnchor', 'absoluteAnchor']);
 
 // The drawing part a sheet's part names.
 export function drawingPath(rest: XmlElement | undefined, rels: ReadonlyMap<string, Relationship>): string | undefined {
-    const reference = rest && xmlChild(rest, SML_NS, 'drawing');
-    return relTarget(rels, reference && xmlAttr(reference, R_NS, 'id'), 'drawing');
+    return relTarget(rels, xmlAttr(xmlChild(rest, SML_NS, 'drawing'), R_NS, 'id'), 'drawing');
 }
 
 type DrawingContext = {
@@ -69,7 +70,7 @@ type DrawingContext = {
     // A chart's elements, or an anchor's tracks, charged only when the budget left covers them, else it is left out.
     spend(count: number): boolean;
     // Throws past the output budget, which a chart's parts' text counts toward: enough charts refuse the workbook.
-    charge(cells: number, text: number): void;
+    charge: OutputBudget['charge'];
     // A picture part's media file; none past the import's picture caps or for bytes that don't read.
     mediaName(part: MediaPart): string | undefined;
     lost: Lost;
@@ -128,7 +129,7 @@ export function placeDrawings(drawings: readonly Drawing[], context: DrawingCont
         }
     }
 
-    // By the cells it names, else by its caches; none when the reader can't draw it or it is too large to store.
+    // By the cells it names, else by its caches; none when the reader can't draw it.
     function chartOf(root: XmlElement): ChartPartRead | undefined {
         if (charts.has(root)) return charts.get(root);
         const read = readChart(root, {
@@ -136,8 +137,7 @@ export function placeDrawings(drawings: readonly Drawing[], context: DrawingCont
             data: { ranges: context.sheetId },
             emuPerPx: EMU_PER_PX,
         });
-        const known = 'spec' in read && { parts: newChartSpecParts(read.spec), simplified: read.simplified };
-        const chart = known && !exceedsChartSpecBytes(known.parts) ? known : undefined;
+        const chart = 'spec' in read ? { parts: newChartSpecParts(read.spec), simplified: read.simplified } : undefined;
         charts.set(root, chart);
         return chart;
     }
@@ -160,9 +160,8 @@ function readDrawingPart(path: string, pkg: OoxmlPackage): DrawingPart | undefin
         const pic = held.find((child) => hasXmlName(child, XDR_NS, 'pic'));
         // The c:chart the anchor's graphic frame shows.
         const frame = held.find((child) => hasXmlName(child, XDR_NS, 'graphicFrame'));
-        const graphic = frame && xmlChild(frame, A_NS, 'graphic');
-        const data = graphic && xmlChild(graphic, A_NS, 'graphicData');
-        const reference = data && xmlChild(data, C_NS, 'chart');
+        const data = xmlChild(xmlChild(frame, A_NS, 'graphic'), A_NS, 'graphicData');
+        const reference = xmlChild(data, C_NS, 'chart');
         if (!pic && !reference) return [];
         return [
             {
@@ -181,16 +180,15 @@ type Picture = { part: MediaPart; angle: number; crop: string | null; flipH: boo
 // Its part is its svgBlip's, else its blip's.
 function readPicture(picture: XmlElement, rels: ReadonlyMap<string, Relationship>, pkg: OoxmlPackage): Picture | null {
     const fill = ooxmlChild(picture, XDR_NS, 'blipFill', drawingAlternative);
-    const [svg, raster] = blipEmbeds(fill && xmlChild(fill, A_NS, 'blip'));
+    const [svg, raster] = blipEmbeds(xmlChild(fill, A_NS, 'blip'));
     const part = pictureMediaPart(pkg, rels, svg, 'xl/') ?? pictureMediaPart(pkg, rels, raster, 'xl/');
     if (!part) return null;
-    const properties = xmlChild(picture, XDR_NS, 'spPr');
-    const xfrm = properties && xmlChild(properties, A_NS, 'xfrm');
-    const attribute = (name: string) => xfrm && xmlAttr(xfrm, '', name);
+    const xfrm = xmlChild(xmlChild(picture, XDR_NS, 'spPr'), A_NS, 'xfrm');
+    const attribute = (name: string) => xmlAttr(xfrm, '', name);
     return {
         part,
         angle: normalizeAngle(Number(attribute('rot')) / DEGREE || 0),
-        crop: readCrop(fill && xmlChild(fill, A_NS, 'srcRect')),
+        crop: readCrop(xmlChild(fill, A_NS, 'srcRect')),
         flipH: isOn(attribute('flipH')) === true,
         flipV: isOn(attribute('flipV')) === true,
     };
@@ -233,8 +231,8 @@ type Place = {
 function placeOf(anchor: XmlElement): Place {
     const pair = (local: string, first: string, second: string) => {
         const element = xmlChild(anchor, XDR_NS, local);
-        const a = emu(element && xmlAttr(element, '', first));
-        const b = emu(element && xmlAttr(element, '', second));
+        const a = emu(xmlAttr(element, '', first));
+        const b = emu(xmlAttr(element, '', second));
         return a === undefined || b === undefined ? undefined : [a / EMU_PER_PX, b / EMU_PER_PX];
     };
     const size = pair('ext', 'cx', 'cy');
@@ -253,7 +251,7 @@ type Marker = { col: number; colOff: number; row: number; rowOff: number };
 // A cell in Excel's grid and the EMU into it.
 function markerOf(element: XmlElement | undefined): Marker | undefined {
     const text = (local: string) => {
-        const child = element && xmlChild(element, XDR_NS, local);
+        const child = xmlChild(element, XDR_NS, local);
         return child && xmlTrimmedText(child);
     };
     const col = Number(text('col'));
@@ -285,24 +283,4 @@ function anchorBox(
     }
     if (kind === 'oneCellAnchor') return from && size && floatingBox({ ...point(from), ...size });
     return position && size && floatingBox({ ...position, ...size });
-}
-
-// The laid-out pixels of the first `count` lines, a hidden one none and one without a size the default.
-function linesLength(lines: SheetContent['rows'], fallback: number, count: number): number {
-    let length = count * fallback;
-    for (const [[first, last], { size, hidden }] of lines) {
-        if (first >= count) break;
-        length += (Math.min(last, count - 1) - first + 1) * ((hidden ? 0 : (size ?? fallback)) - fallback);
-    }
-    return length;
-}
-
-// Rounded to whole px and held on the grid by sheetFloatingBox, the clamp every sheet writer uses.
-function floatingBox({ x, y, width, height }: Box): Box {
-    return sheetFloatingBox({
-        x: Math.round(x),
-        y: Math.round(y),
-        width: Math.round(width),
-        height: Math.round(height),
-    });
 }

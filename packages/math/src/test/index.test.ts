@@ -20,6 +20,7 @@ test('the barrel exports the API and nothing else', () => {
         'writeLatex',
         'writeMathml',
         'writeOmml',
+        'writeStarMath',
         'writeText',
     ]);
 });

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Run } from '@workspace/lib/sheets/ops';
 import type { CountedWarningCode } from '../../../../lib/document/transform/protocol';
 import { sharedStringTable } from '../../../../lib/export/sheets/xlsx/strings';
-import { readBudget } from '../../../../lib/import/sheets/xlsx/package';
+import { readBudget } from '../../../../lib/import/sheets/batches';
 import { readSharedStrings } from '../../../../lib/import/sheets/xlsx/strings';
 
 function tableOf() {
@@ -15,7 +15,7 @@ function partOf(xml: Iterable<string>): string {
 }
 
 function readBack(xml: string) {
-    return readSharedStrings(new TextEncoder().encode(xml), [], readBudget());
+    return readSharedStrings(new TextEncoder().encode(xml), [], readBudget('Too large'));
 }
 
 describe('the shared strings', () => {

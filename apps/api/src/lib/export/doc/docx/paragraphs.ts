@@ -12,45 +12,34 @@ import {
     readParagraphFormat,
 } from '@workspace/lib/docs/eigendoc';
 import { readIntIn } from '@workspace/lib/guards';
+import { codeTokens, readCodeBlock } from '../../../document/code-block';
 import type { WordBorder } from '../../../document/looks';
 import {
     autoLine,
     BLOCK_MARGINS,
     CODE_BLOCK_LOOK,
     cssPt,
-    LIST_LEVEL,
     nodeLook,
-    proseTextLook,
-    proseTwips,
     QUOTE_LOOK,
     TITLE_SELECTORS,
     textMetrics,
     twips,
-    untypedListFormat,
 } from '../../../document/looks';
 import type { HastNode } from '../../../document/lowlight';
-import { lowlight } from '../../../document/lowlight';
 import { proseValueIfSet } from '../../../document/prose-css';
 import type { StyleId, TabLeader } from '../../../ooxml/wordml';
-import {
-    BODY_TEXT_OUTLINE_LEVEL,
-    BORDER_SIDES,
-    codeBlockStyle,
-    JUSTIFICATION,
-    LIST_FORMATS,
-    LIST_LEVELS,
-} from '../../../ooxml/wordml';
-import { anchoredFigure, figureOf } from './drawings';
+import { BODY_TEXT_OUTLINE_LEVEL, BORDER_SIDES, JUSTIFICATION, LIST_LEVELS } from '../../../ooxml/wordml';
+import { anchoredFigureXml, figureOf } from './drawings';
 import { useFace } from './fonts';
-import { CLEAR_FLOATS, checkboxXml, itemOf, listOf } from './numbering';
+import { CLEAR_FLOATS, listItemOf, listOf, taskItemOf } from './numbering';
 import type { Context } from './package';
 import type { RunProps } from './runs';
 import { INLINES, LINE_BREAK, rPrXml, runsXml, textXml, withQuoteLook } from './runs';
 import type { Styles } from './styles';
-import { HAIRLINE_TWIPS } from './styles';
+import { codeBlockStyle, HAIRLINE_TWIPS } from './styles';
 import { tableOfContentsBlocks, withBookmark } from './table-of-contents';
 import { TABLE_LOOK, tableOf } from './tables';
-import { anchoredTextBox, inlineTextBox } from './text-boxes';
+import { anchoredTextBoxXml, inlineTextBox } from './text-boxes';
 
 type Spacing = { before?: number; after?: number; line?: number; exact?: true };
 
@@ -149,16 +138,7 @@ export const TITLE_STYLES = [
 ] as const;
 
 const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>([
-    [
-        'paragraph',
-        (node, context) =>
-            blocksOf(
-                node.content ?? [],
-                formatted(node, textProps({ jc: justification(node) }, context), context),
-                context,
-                node,
-            ),
-    ],
+    ['paragraph', (node, context) => textblockOf(node, {}, context)],
     [
         'heading',
         (node, context) => {
@@ -167,20 +147,12 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
             const firstMargin = context.firstInFlow
                 ? proseValueIfSet(`.eigen-prose h${level}:first-child`, 'margin-top')
                 : undefined;
-            const props = textProps(
-                {
-                    style: `Heading${level}`,
-                    spacing: firstMargin === undefined ? undefined : { before: twips(cssPt(firstMargin, sizePt)) },
-                    jc: justification(node),
-                },
-                context,
-            );
+            const spacing = firstMargin === undefined ? undefined : { before: twips(cssPt(firstMargin, sizePt)) };
             const upright = !!nodeLook('heading', level).italic;
-            const blocks = blocksOf(
-                node.content ?? [],
-                formatted(node, props, context),
-                { ...context, blockPt: sizePt, upright },
+            const blocks = textblockOf(
                 node,
+                { style: `Heading${level}`, spacing },
+                { ...context, blockPt: sizePt, upright },
             );
             const number = context.pkg.outline.numbers.get(node);
             return number === undefined ? blocks : withBookmark(blocks, number);
@@ -207,11 +179,9 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
     [
         'codeBlock',
         (node, context) => {
-            const attr = node.attrs?.['language'];
-            // Only a name lowlight knows is written: the style id and name carry it verbatim.
-            const language = typeof attr === 'string' && lowlight.registered(attr) ? attr : undefined;
+            const { language, code } = readCodeBlock(node);
             if (language !== undefined) context.pkg.languages.add(language);
-            const tree = context.pkg.highlight(language ?? '', textOf(node));
+            const tree = context.pkg.highlight(language ?? '', code);
             // The mark of an empty or comment-only line draws in the style's Regular.
             useFace(context.pkg, {}, 'CodeBlock');
             const { indent } = CODE_BLOCK_LOOK;
@@ -219,56 +189,28 @@ const BLOCKS = new Map<string, (node: JSONContent, context: Context) => Block[]>
             return codeLines(tree, context).map((runs) => ({ props: { style: 'CodeBlock', language, ind }, runs }));
         },
     ],
-    ['bulletList', (node, context) => listOf(node, context, 'ul', { format: 'bullet', start: 1 })],
-    [
-        'orderedList',
-        (node, context) => {
-            const type = node.attrs?.['type'];
-            const format =
-                (typeof type === 'string' && LIST_FORMATS.get(type)) || untypedListFormat(context.orderedListsAround);
-            return listOf(node, context, 'ol', { format, start: readIntIn(node.attrs?.['start'], 0, 32767) ?? 1 });
-        },
-    ],
-    ['taskList', (node, context) => listOf(node, context, 'ul', undefined)],
+    ['bulletList', listOf],
+    ['orderedList', listOf],
+    ['taskList', listOf],
     ['table', (node, context) => tableOf(node.content ?? [], context)],
     ['tableRow', (node, context) => tableOf([node], context)],
     ['tableCell', (node, context) => tableOf([{ type: 'tableRow', content: [node] }], context)],
     ['tableHeader', (node, context) => tableOf([{ type: 'tableRow', content: [node] }], context)],
-    [
-        'listItem',
-        (node, context) =>
-            itemOf(node, context, proseTwips('.eigen-prose li', 'margin-bottom'), (first) =>
-                context.list ? { ...first, props: { ...first.props, numPr: context.list, ind: undefined } } : first,
-            ),
-    ],
-    [
-        'taskItem',
-        (node, context) => {
-            const checked = node.attrs?.['checked'] === true;
-            const undone = context.style === 'TaskDone' ? context.undone : context.style;
-            const item: Context = checked ? { ...context, style: 'TaskDone', undone } : { ...context, style: undone };
-            context.pkg.checkboxes = true;
-            const after = proseTwips('.eigen-prose ul[data-type="taskList"] li', 'margin-bottom');
-            return itemOf(node, item, after, (first, inner) => ({
-                ...first,
-                props: { ...first.props, ind: { left: inner.indent, hanging: LIST_LEVEL } },
-                runs: checkboxXml(checked) + first.runs,
-            }));
-        },
-    ],
+    ['listItem', listItemOf],
+    ['taskItem', taskItemOf],
 ]);
+
+// A paragraph, a heading or a title. `own` is what its type sets.
+function textblockOf(node: JSONContent, own: Pick<ParagraphProps, 'style' | 'spacing'>, context: Context): Block[] {
+    const props = textProps({ ...own, jc: justification(node) }, context);
+    return blocksOf(node.content ?? [], formatted(node, props, context), context, node);
+}
 
 function titleOf(type: TitleType, style: StyleId) {
     return (node: JSONContent, context: Context): Block[] => {
-        const props = textProps({ style, jc: justification(node) }, context);
         const { sizePt } = textMetrics(TITLE_SELECTORS[type], context.pkg.normal.size);
         const upright = !!nodeLook(type).italic;
-        return blocksOf(
-            node.content ?? [],
-            formatted(node, props, context),
-            { ...context, blockPt: sizePt, upright },
-            node,
-        );
+        return textblockOf(node, { style }, { ...context, blockPt: sizePt, upright });
     };
 }
 
@@ -305,7 +247,7 @@ export function blocksOf(
             const { layout } = readFigureFrameAttrs(node.attrs ?? {});
             const outOfFlow = layout !== null && layout !== 'block';
             if (textblock && outOfFlow && (context.positions || !isPositioned(layout))) {
-                anchors += anchoredTextBox(node, textblock, context);
+                anchors += anchoredTextBoxXml(node, textblock, context);
                 continue;
             }
             if (inline.length > 0) flush();
@@ -314,7 +256,7 @@ export function blocksOf(
         }
         if (isFigureFrameNode(node.type)) {
             if (textblock && context.positions && isPositioned(readFigureFrameAttrs(node.attrs ?? {}).layout)) {
-                anchors += anchoredFigure(node, textblock, context);
+                anchors += anchoredFigureXml(node, textblock, context);
                 continue;
             }
             // A wrapped figure floats before the paragraph that holds it; a block one breaks the paragraph.
@@ -343,7 +285,7 @@ export function blocksOf(
         const written = write(node, {
             ...context,
             firstInFlow: !textblock && index === 0,
-            numbered: !textblock && index === 0 && node.type === 'paragraph' ? context.numbered : undefined,
+            opensItem: !textblock && index === 0 && node.type === 'paragraph' ? context.opensItem : undefined,
             next: nodes[index + 1]?.type,
             blockPt: undefined,
             upright: undefined,
@@ -573,31 +515,21 @@ export function styleSpacing(styles: Styles, style: StyleId | undefined, side: '
     }
 }
 
-function textOf(node: JSONContent): string {
-    return node.text ?? (node.content ?? []).map(textOf).join('');
-}
-
 // A token that spans lines is split at each break and keeps its color and italic on every line.
 function codeLines(tree: HastNode, context: Context): string[] {
     const lines = [''];
-    const walk = (node: HastNode, props: RunProps) => {
-        if (node.type === 'text') {
-            for (const [index, segment] of (node.value ?? '').split(LINE_BREAK).entries()) {
-                if (index > 0) lines.push('');
-                const content = textXml(segment);
-                if (!content) continue;
-                useFace(context.pkg, props, 'CodeBlock');
-                const rPr = rPrXml(props);
-                lines[lines.length - 1] += `<w:r>${rPr && `<w:rPr>${rPr}</w:rPr>`}${content}</w:r>`;
-            }
-            return;
+    const base = withQuoteLook({}, context, 'CodeBlock');
+    for (const { text, look } of codeTokens(tree)) {
+        const props: RunProps = { ...base, ...look };
+        for (const [index, segment] of text.split(LINE_BREAK).entries()) {
+            if (index > 0) lines.push('');
+            const content = textXml(segment);
+            if (!content) continue;
+            useFace(context.pkg, props, 'CodeBlock');
+            const rPr = rPrXml(props);
+            lines[lines.length - 1] += `<w:r>${rPr && `<w:rPr>${rPr}</w:rPr>`}${content}</w:r>`;
         }
-        const token = { ...props };
-        for (const name of node.properties?.className ?? [])
-            Object.assign(token, proseTextLook(`.eigen-prose pre .${name}`));
-        for (const child of node.children ?? []) walk(child, token);
-    };
-    walk(tree, withQuoteLook({}, context, 'CodeBlock'));
+    }
     return lines;
 }
 

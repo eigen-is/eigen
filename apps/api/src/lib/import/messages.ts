@@ -2,12 +2,10 @@
 // can't read, and for an encrypted one, naming the application that removes the password. Light on purpose: the
 // transform runner maps an out-of-memory with these, and must not load a reader.
 
+import type { ImportFormat } from '@workspace/lib/types/drive-convert';
 import { ApiError, isOutOfMemory } from '../core/errors';
 import { XmlError } from '../core/xml';
 import { ZipError } from '../core/zip';
-import type { ImportTransformJob } from '../document/transform/protocol';
-
-type ImportFormat = ImportTransformJob['sourceFormat'];
 
 export const IMPORT_MESSAGES: Record<ImportFormat, { tooLarge: string; invalid: string; passwordProtected: string }> = {
     docx: {
@@ -15,16 +13,34 @@ export const IMPORT_MESSAGES: Record<ImportFormat, { tooLarge: string; invalid: 
         invalid: 'Not a valid docx file',
         passwordProtected: 'This document is password-protected. Remove the password in Word and import it again.',
     },
+    odt: {
+        tooLarge: 'This document is too large to import',
+        invalid: 'Not a valid odt file',
+        passwordProtected:
+            'This document is password-protected. Remove the password in LibreOffice and import it again.',
+    },
     xlsx: {
         tooLarge: 'This spreadsheet is too large to import',
         invalid: 'Not a valid xlsx file',
         passwordProtected: 'This spreadsheet is password-protected. Remove the password in Excel and import it again.',
+    },
+    ods: {
+        tooLarge: 'This spreadsheet is too large to import',
+        invalid: 'Not a valid ods file',
+        passwordProtected:
+            'This spreadsheet is password-protected. Remove the password in LibreOffice and import it again.',
     },
     pptx: {
         tooLarge: 'This presentation is too large to import',
         invalid: 'Not a valid pptx file',
         passwordProtected:
             'This presentation is password-protected. Remove the password in PowerPoint and import it again.',
+    },
+    odp: {
+        tooLarge: 'This presentation is too large to import',
+        invalid: 'Not a valid odp file',
+        passwordProtected:
+            'This presentation is password-protected. Remove the password in LibreOffice and import it again.',
     },
 };
 

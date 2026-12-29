@@ -5,7 +5,7 @@
 import { MATH_FAMILIES, TEXT_FALLBACK_FAMILIES } from '@workspace/lib/constants/fonts';
 import { escapeHtml } from '@workspace/lib/html';
 import { drawnCodePoints, namedFamilies, slicesFaceCss } from './fonts';
-import { EXPORT_CSP, KEEP_MATHML, sanitizeExportHtml } from './sanitize';
+import { EXPORT_CSP, sanitizeExportHtml } from './sanitize';
 
 // The data-only rule as a <meta>, so it still holds once a download is saved and opened.
 const EXPORT_CSP_META = `<meta http-equiv="Content-Security-Policy" content="${EXPORT_CSP}">`;
@@ -34,7 +34,7 @@ export function exportHtmlDocument({
     viewport?: boolean;
     cssFamilies: Iterable<string>;
 }): string {
-    const sanitized = sanitizeExportHtml(body, { ...KEEP_LINK_TARGETS, ...KEEP_MATHML });
+    const sanitized = sanitizeExportHtml(body, KEEP_LINK_TARGETS);
     const families = new Set([...cssFamilies, ...namedFamilies(sanitized), ...TEXT_FALLBACK_FAMILIES]);
     if (sanitized.includes('<math')) for (const name of MATH_FAMILIES) families.add(name);
     return `<!DOCTYPE html>

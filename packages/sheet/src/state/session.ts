@@ -4,6 +4,7 @@
 // that shows them. An own batch shows at once, written into the copy until the worker has taken it, and the edits of a
 // held gesture undo as one step. A worker that fails or falls behind hands the grid a Session that reloads.
 
+import { serialAt } from '@workspace/formula/text';
 import { fits, MAX_BATCH_JSON, MIDWAY } from '@workspace/lib/sheets/limits';
 import type { Batch, Op } from '@workspace/lib/sheets/ops';
 import { movesCells } from '@workspace/lib/sheets/ops';
@@ -68,12 +69,12 @@ const BUSY: Record<Waiting['kind'], string> = {
     lines: 'Updating rows and columns, one moment.',
 };
 
-// The tab's clock as a batch carries it: the local time as a serial of the engine's day line, where 25,569 is the
-// first day of 1970, and a seed of 32 bits drawn here.
+// The tab's clock as a batch carries it: the local time as a serial of the engine's day line, and a seed of 32 bits
+// drawn here.
 function stamp(): Pick<Batch, 'now' | 'seed'> {
     const date = new Date();
     return {
-        now: 25_569 + (date.getTime() - date.getTimezoneOffset() * 60_000) / 86_400_000,
+        now: serialAt(date.getTime() - date.getTimezoneOffset() * 60_000),
         seed: (Math.random() * 2 ** 32) | 0,
     };
 }

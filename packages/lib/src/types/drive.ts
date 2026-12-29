@@ -57,7 +57,7 @@ export type YjsRootKind = 'map' | 'array' | 'text' | 'xmlfragment';
 
 // Every download format the export route can produce. A type's own list is below and keeps this order,
 // so ⌘K's per-format rows read like that type's Download menu.
-const EXPORT_FORMATS = ['docx', 'xlsx', 'pptx', 'pdf', 'html'] as const;
+const EXPORT_FORMATS = ['docx', 'odt', 'xlsx', 'ods', 'pptx', 'odp', 'pdf', 'html'] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
 // `urlSlug` is the MIME type in a form that fits a URL, such as `application-eigendoc`. A version restore gives the
@@ -97,7 +97,7 @@ export const EIGEN_DOC_TYPE_INFO = {
             [STYLE_ROOT]: 'map',
             ...Object.fromEntries(BAND_ROOTS.map((root) => [root, 'xmlfragment' as const])),
         },
-        exportFormats: ['docx', 'pdf', 'html'],
+        exportFormats: ['docx', 'odt', 'pdf', 'html'],
     },
     stickies: {
         type: DRIVE_TYPE_STICKIES,
@@ -123,7 +123,7 @@ export const EIGEN_DOC_TYPE_INFO = {
         softColorVar: '--app-slides-color-soft',
         appName: 'slides',
         yjsRoots: { elements: 'map', frames: 'map', meta: 'map' },
-        exportFormats: ['pptx', 'pdf', 'html'],
+        exportFormats: ['pptx', 'odp', 'pdf', 'html'],
     },
     sheets: {
         type: DRIVE_TYPE_SHEETS,
@@ -136,7 +136,7 @@ export const EIGEN_DOC_TYPE_INFO = {
         softColorVar: '--app-sheets-color-soft',
         appName: 'sheets',
         yjsRoots: { state: 'map', batches: 'array' },
-        exportFormats: ['xlsx', 'pdf', 'html'],
+        exportFormats: ['xlsx', 'ods', 'pdf', 'html'],
     },
     chat: {
         type: DRIVE_TYPE_CHAT,

@@ -22,7 +22,7 @@ import {
 import type { TransformWarning } from '../lib/document/transform/protocol';
 import { lossCounter } from '../lib/document/transform/protocol';
 import type { writePptx } from '../lib/export/slides/pptx/to-pptx';
-import type { ImportedMedia } from '../lib/import/image-types';
+import type { ImportedMedia } from '../lib/import/media';
 import { EMU_PER_POINT } from '../lib/ooxml/ooxml';
 import type {
     DifferenceGroup,
@@ -278,7 +278,7 @@ export const PPTX_LISTED: Listed<RoundtripDifference, PptxRoundtripContext>[] = 
     },
     {
         kind: "an arrow's points as its freeform's path keeps them",
-        why: "The writer writes an arrow of more than two points as a freeform, whose path the reader keeps to a ten-thousandth of its box (customGeometry's inBox), so each point, and the box they span, comes back within that and the hundredth of a pixel a point is stored to",
+        why: 'The writer writes an arrow of more than two points as a freeform, whose path the reader keeps to a ten-thousandth of its box (unitBox), so each point, and the box they span, comes back within that and the hundredth of a pixel a point is stored to',
         matches: ({ feature, at, a, b }, context) => {
             const element = elementAt(context.a, at);
             if (element?.type !== 'arrow' || !/^arrow (?:x|y|width|height|points)$/.test(feature)) return false;
@@ -388,14 +388,17 @@ async function pptxRoundtripChild(
 ): Promise<void> {
     const Y = await import('yjs');
     const { readVectorFromDoc } = await import('@workspace/lib/vector');
-    const { importPptxToSlidesUpdate } = await import('../lib/import/slides/transform');
+    const { importToSlidesUpdate } = await import('../lib/import/slides/transform');
     const { sanitizeSceneHtml } = await import('../lib/export/sanitize');
     const { MAX_DECOMPRESSED_BYTES } = await import('../lib/core/zip');
     const module: unknown = await import(options.writer);
     const write = typeof module === 'object' && module !== null && 'writePptx' in module && module.writePptx;
     if (!isWriter(write)) throw new Error(`${options.writer} exports no writePptx`);
     const read = async (data: ArrayBuffer): Promise<Deck & { warnings: TransformWarning[] }> => {
-        const { update, images, warnings } = importPptxToSlidesUpdate(data, { maxMediaBytes: MAX_DECOMPRESSED_BYTES });
+        const { update, images, warnings } = importToSlidesUpdate(data, {
+            sourceFormat: 'pptx',
+            maxMediaBytes: MAX_DECOMPRESSED_BYTES,
+        });
         const doc = new Y.Doc();
         Y.applyUpdate(doc, new Uint8Array(update));
         const media = images.map(({ name, contentType, data }) => ({ name, contentType, data: Buffer.from(data) }));

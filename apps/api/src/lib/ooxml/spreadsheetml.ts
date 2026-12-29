@@ -1,20 +1,11 @@
 // Excel's vocabulary, one source for the xlsx writer that writes it and the xlsx reader that recognizes it: content
-// types, the date systems, column widths in pixels, Excel's limits, sheet names repaired to its rule, number formats,
-// the _xHHHH_ escapes, and the names of conditional formats. The OOXML every format shares sits in its own module,
-// and a formula's own dialect in the formula package.
+// types, the 1904 date system, column widths in pixels, the limits only its files have, number formats, the _xHHHH_
+// escapes, and the names of conditional formats. The OOXML every format shares sits in its own module, and a formula's
+// own dialect in the formula package.
 
-import { sheetNameKey } from '@workspace/formula/text';
 import type { EigenFont } from '@workspace/lib/constants/fonts';
 import type { ConditionalFormatConditionName } from '@workspace/lib/sheets';
-import {
-    MAX_SHEET_NAME_LENGTH,
-    SHEET_DEFAULT_DIGIT_WIDTH,
-    SHEET_DEFAULT_FONT,
-    SHEET_NAME_END_QUOTES,
-    SHEET_NAME_FORBIDDEN,
-} from '@workspace/lib/sheets';
-import { truncateText } from '@workspace/lib/validation';
-import { stripNonXmlChars } from '@workspace/lib/xml';
+import { SHEET_DEFAULT_DIGIT_WIDTH, SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
 
 // The prefix of SpreadsheetML's content types, and the content type of a sheet's drawing part, which is DrawingML's.
 export const SPREADSHEETML = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
@@ -23,9 +14,6 @@ export const DRAWING_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocume
 // The format a date shows in when its own format draws no date. It is Excel's for a bare serial in the US locale.
 export const DATE_FORMAT = 'm/d/yyyy';
 
-// Day 0 of Excel's 1900 date system is 1899-12-30, because Lotus 1-2-3 counted a 29 February 1900 that never was.
-export const EXCEL_EPOCH_MS = Date.UTC(1899, 11, 30);
-export const DAY_MS = 86_400_000;
 // A 1904 workbook counts its days from 1904-01-01, 1,462 days after the 1900 system's day 0.
 export const DAYS_1904 = 1462;
 
@@ -35,8 +23,6 @@ export const DEFAULT_BASE_COL_WIDTH = 8;
 export const DEFAULT_ROW_HEIGHT_PT = 15;
 // Excel's default font size, Calibri 11's. Excel and LibreOffice grow a row that isn't custom for a font above it.
 export const DEFAULT_FONT_SIZE_PT = 11;
-// Excel's tallest row.
-export const MAX_ROW_HEIGHT_PT = 409;
 
 // The default font's widest digit in px, each from its point size up, as Excel for Windows draws it at 96 dpi: GDI's
 // hinted advances, measured in EPPlus' FontSize table, which the corpus's Excel-written widths agree with.
@@ -103,10 +89,9 @@ export function googleColumnWidthToPx(width: number, defaultColWidth: number): n
     return Math.max(Math.round(width * digit) - 1, 0);
 }
 
-// Excel's limits on the characters of a formula and of a number format, and of a string a formula quotes, such as a
-// list validation's literal.
+// Excel's limits on the characters of a formula as a file writes it, without its =, and of a string a formula quotes,
+// such as a list validation's literal.
 export const MAX_FORMULA_LENGTH = 8192;
-export const MAX_NUMBER_FORMAT_LENGTH = 255;
 export const MAX_FORMULA_STRING_LENGTH = 255;
 // Excel's limits on a cell's text, a workbook's cell formats and a sheet's links.
 export const MAX_TEXT_LENGTH = 32_767;
@@ -114,34 +99,6 @@ export const MAX_CELL_FORMATS = 64_000;
 export const MAX_SHEET_LINKS = 65_530;
 // Excel's limit on a validation's input message.
 export const MAX_PROMPT_LENGTH = 255;
-
-// What a file's sheets are called, each unique in any case: the first holding a name keeps it, any other is repaired
-// and numbered as Excel numbers a copy. `reserved` holds names none may take, such as the workbook's own on an add.
-export function legalSheetNames(names: readonly string[], reserved: readonly string[] = []): string[] {
-    const taken = new Set(reserved.map(sheetNameKey));
-    const kept = names.map((name) => {
-        if (!name || name !== legalSheetName(name) || taken.has(sheetNameKey(name))) return undefined;
-        taken.add(sheetNameKey(name));
-        return name;
-    });
-    return kept.map((name, index) => {
-        if (name !== undefined) return name;
-        const base = legalSheetName(names[index]) || `Sheet${index + 1}`;
-        let candidate = base;
-        for (let copy = 2; taken.has(sheetNameKey(candidate)); copy += 1) {
-            const suffix = ` (${copy})`;
-            candidate = `${truncateText(base, MAX_SHEET_NAME_LENGTH - suffix.length)}${suffix}`;
-        }
-        taken.add(sheetNameKey(candidate));
-        return candidate;
-    });
-}
-
-function legalSheetName(name: string): string {
-    const replaced = stripNonXmlChars(name).replace(SHEET_NAME_FORBIDDEN, '_');
-    const legal = truncateText(replaced, MAX_SHEET_NAME_LENGTH).replace(SHEET_NAME_END_QUOTES, '');
-    return legal.trim() ? legal : '';
-}
 
 // ECMA-376 § 18.8.30's built-in formats that name one code whatever the locale.
 export const BUILTIN_NUMBER_FORMATS = new Map<number, string>([
@@ -208,9 +165,6 @@ export function encodeEscapes(text: string): string {
         return held ? char : `_x${code.toString(16).toUpperCase().padStart(4, '0')}_`;
     });
 }
-
-// A number as a rule's operand holds it, unquoted. Any other operand is a reference, a function or a quoted string.
-export const NUMERIC = /^-?(?:\d+(?:\.\d*)?|\.\d+)$/;
 
 // The engine's top and bottom rules as a top10 rule's flags, one table both ways.
 export const TOP10_CONDITION = new Map<ConditionalFormatConditionName, { percent: boolean; bottom: boolean }>([

@@ -6,7 +6,7 @@ import type { XmlElement } from '../../../core/xml';
 import { hasXmlName, xmlChild, xmlElements, xmlText } from '../../../core/xml';
 import { SML_NS } from '../../../ooxml/ooxml';
 import { decodeEscapes } from '../../../ooxml/spreadsheetml';
-import type { ReadBudget } from './package';
+import type { ReadBudget } from '../batches';
 import { readInBatches } from './package';
 import type { ThemePalette } from './styles';
 import { fontLook } from './styles';

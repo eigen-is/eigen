@@ -1,5 +1,5 @@
-// A spreadsheet's export inside the transform process: the HTML download, the document WeasyPrint prints, and the
-// xlsx. Each returns its bytes and the warnings that count what it left out.
+// A spreadsheet's export inside the transform process: the HTML download, the document WeasyPrint prints, the xlsx and
+// the ods. Each returns its bytes and the warnings that count what it left out.
 
 import { engineBook } from '@workspace/sheet/engine';
 import type * as Y from 'yjs';
@@ -17,7 +17,7 @@ import { withSvgFallbacks } from '../export-image';
 
 // The writers load lazily, so an HTML export never evaluates the xlsx writer. A workbook no book loads from exports
 // nothing, and the formulas the read had no time for export the values they hold, with a warning. Images embed as
-// data: URIs in the HTML, and go into an xlsx as the media prep made them, an SVG beside its PNG.
+// data: URIs in the HTML, and go into an xlsx and an ods as the media prep made them, an SVG beside its PNG.
 export async function renderEigensheetsExport(
     doc: Y.Doc,
     format: SheetExportFormat,
@@ -52,6 +52,12 @@ export async function renderEigensheetsExport(
             const media = await withSvgFallbacks(await loadMedia(mediaNamesIn(images)));
             const xlsx = writeXlsx(book, { title, media, lost: losses.lost });
             return { data: toTransferableBuffer(xlsx), warnings: [...warnings, ...losses.warnings()] };
+        }
+        case 'ods': {
+            const { writeOds } = await import('./ods/to-ods');
+            const media = await withSvgFallbacks(await loadMedia(mediaNamesIn(images)));
+            const ods = writeOds(book, { title, media, lost: losses.lost });
+            return { data: toTransferableBuffer(ods), warnings: [...warnings, ...losses.warnings()] };
         }
     }
 }

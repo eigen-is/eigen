@@ -29,7 +29,7 @@ import * as Y from 'yjs';
 import { commitEigendocImport } from '../../lib/document/doc';
 import { docExtensions } from '../../lib/document/doc-schema';
 import { toTransferableText } from '../../lib/document/transform/protocol';
-import type { OfficeMedia } from '../../lib/export/export-image';
+import type { PackageMedia } from '../../lib/export/export-image';
 import type { Mount } from '../../lib/mount';
 import { parseOoxml } from '../../lib/ooxml/ooxml';
 import { seedFile } from '../mount-test-helpers';
@@ -621,7 +621,7 @@ function figure(attrs: FigureAttrs): JSONContent {
 
 // The all-features doc's media as the docx prep hands it over: sizes from the thumbnail Worker, an SVG beside its PNG.
 // The writer never decodes a raster, so marker bytes stand in for the PNG and the JPEG.
-export function buildAllFeaturesDocMedia(): OfficeMedia[] {
+export function buildAllFeaturesDocMedia(): PackageMedia[] {
     return [
         { name: 'chart.png', contentType: 'image/png', data: toTransferableText('chart png'), width: 800, height: 500 },
         {

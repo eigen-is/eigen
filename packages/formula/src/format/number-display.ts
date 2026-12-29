@@ -4,11 +4,23 @@
 // text section, as in Excel. It is the package's one use of numfmt, behind an entry of its own that holds no engine, so
 // a document or a slide formats a tick as the sheet does.
 
-import type { FormatOptions } from 'numfmt';
-import { format, formatColor, getFormatInfo, TOKEN_BREAK, TOKEN_CONDITION, TOKEN_TEXT, tokenize } from 'numfmt';
+import type { FormatOptions, LocaleData } from 'numfmt';
+import {
+    format,
+    formatColor,
+    getFormatInfo,
+    getLocale,
+    listLocales,
+    TOKEN_BREAK,
+    TOKEN_CONDITION,
+    TOKEN_TEXT,
+    tokenize,
+} from 'numfmt';
 import type { FormulaError } from '../values/errors';
 
-export { isDateFormat } from 'numfmt';
+export type { Token as FormatToken } from 'numfmt';
+// tokenize throws on a format no reader can parse.
+export { isDateFormat, tokenize as formatTokens } from 'numfmt';
 
 type Shown = number | string | boolean | FormulaError | null | undefined;
 
@@ -102,6 +114,30 @@ export function formatKind(fa: string): 'date' | 'time' | 'percent' | 'amount' {
     const { type } = getFormatInfo(fa);
     if (type === 'datetime') return 'date';
     return type === 'date' || type === 'time' || type === 'percent' ? type : 'amount';
+}
+
+// The language of a format's locale, which the format gives as a tag, fr-FR, or as Windows' number for it, 40C. It names
+// a country only where the language is written more ways than one, such as de-CH.
+export function formatLanguage(locale: string): string | undefined {
+    const data = getLocale(/^[0-9A-F]+$/i.test(locale) ? Number.parseInt(locale, 16) : locale);
+    return data && listLocales().find((known) => getLocale(known) === data);
+}
+
+// Finds Windows' number for a language's tag, as an Excel format holds it, such as 413 for nl-NL. None for a language
+// numfmt doesn't know, and for plain English, which a format without a language shows. numfmt lists no numbers, so every
+// one is asked for its language here, which takes a few milliseconds: keep the finder.
+export function formatLanguageNumbers(): (tag: string) => string | undefined {
+    const numbers = new Map<LocaleData, string>();
+    for (let number = 1; number <= 0x7fff; number++) {
+        const data = getLocale(number);
+        if (data && data !== getLocale('en') && !numbers.has(data))
+            numbers.set(data, number.toString(16).toUpperCase());
+    }
+    return (tag) => {
+        // numfmt keeps the number of Norwegian Bokmål under no alone.
+        const data = getLocale(tag.replace(/^nb\b/, 'no'));
+        return data && numbers.get(data);
+    };
 }
 
 // What TEXT makes of a number or a text, and null where Excel answers #VALUE!: a format that does not parse, and a

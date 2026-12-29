@@ -1,15 +1,11 @@
 // The docx writer's table of contents: Word's TOC field in its gallery's content control, one paragraph per entry, and
-// the bookmark on each heading that its entry links to. The entries come from the body's stored JSON through the
-// outline's one rule, so they are the ones the editor and the PDF list. They hold no page numbers, so the field is
-// marked dirty and Word fills them in when it updates the field. Word's toc 1 to toc 6 styles carry the first table of
-// contents' look, as Word keeps a look there.
+// the bookmark on each heading that its entry links to. The entries hold no page numbers, so the field is marked dirty
+// and Word fills them in when it updates the field. Word's toc 1 to toc 6 styles carry the first table of contents'
+// look, as Word keeps a look there.
 
 import type { JSONContent } from '@tiptap/core';
-import type { OutlineEntry } from '@workspace/lib/docs/eigendoc';
 import {
     MAX_HEADING_LEVEL,
-    outlineEntry,
-    PROSE_TEXTBLOCKS,
     readTocLayout,
     readTocLevelStyle,
     readTocLevels,
@@ -19,30 +15,12 @@ import {
 import { halfPoints } from '../../../document/looks';
 import type { StyleId } from '../../../ooxml/wordml';
 import { NO_TOC_ENTRIES, TOC_GALLERY, tocBookmark, tocInstruction } from '../../../ooxml/wordml';
+import type { BodyOutline } from '../outline';
 import { useFace } from './fonts';
 import type { Context } from './package';
 import type { Block, Paragraph, RightTab } from './paragraphs';
 import type { RunProps } from './runs';
-import { fieldEnd, fieldStart, rPrXml, textXml } from './runs';
-
-// The body's outline: its entries in document order, each heading's number in it, from 1, by its JSON node, and the
-// body's first table of contents, whose look the toc styles take.
-export type DocxOutline = { entries: OutlineEntry[]; numbers: Map<JSONContent, number>; first?: JSONContent };
-
-// readOutline's walk over the stored JSON: into every block but a textblock, which holds no heading. Empty for a body
-// with no table of contents, whose headings then take no bookmarks, as in Word.
-export function docxOutline(body: JSONContent): DocxOutline {
-    const outline: DocxOutline = { entries: [], numbers: new Map() };
-    const walk = (node: JSONContent) => {
-        if (node.type === 'tableOfContents') outline.first ??= node;
-        const entry = node.type === 'heading' && outlineEntry(node.attrs?.['level'], node.content ?? []);
-        if (entry) outline.numbers.set(node, outline.entries.push(entry));
-        if (PROSE_TEXTBLOCKS.includes(node.type ?? '') || node.type === 'codeBlock') return;
-        for (const child of node.content ?? []) walk(child);
-    };
-    for (const child of body.content ?? []) walk(child);
-    return outline.first ? outline : { entries: [], numbers: new Map() };
-}
+import { fieldEndXml, fieldStartXml, rPrXml, textXml } from './runs';
 
 // A heading's first paragraph holds its bookmark, as Word puts one around the heading's text.
 export function withBookmark(blocks: Block[], number: number): Block[] {
@@ -83,11 +61,11 @@ export function tableOfContentsBlocks(node: JSONContent, context: Context): Bloc
         if (level > levels) return [];
         const name = tocBookmark(index + 1);
         const style: StyleId = `TOC${level}`;
-        const page = pageNumbers ? `<w:r><w:tab/></w:r>${fieldStart(`PAGEREF ${name} \\h`)}${fieldEnd()}` : '';
+        const page = pageNumbers ? `<w:r><w:tab/></w:r>${fieldStartXml(`PAGEREF ${name} \\h`)}${fieldEndXml()}` : '';
         const runs = `<w:hyperlink w:anchor="${name}" w:history="1"><w:r>${rPr}${textXml(text)}</w:r>${page}</w:hyperlink>`;
         return [{ props: { style, rightTab }, runs }];
     });
-    const open = fieldStart(tocInstruction(levels, pageNumbers), { dirty: true });
+    const open = fieldStartXml(tocInstruction(levels, pageNumbers), { dirty: true });
     const [first = { props: {}, runs: `<w:r>${textXml(NO_TOC_ENTRIES)}</w:r>` }, ...rest] = entries;
     return [
         {
@@ -96,7 +74,7 @@ export function tableOfContentsBlocks(node: JSONContent, context: Context): Bloc
             runs: open + first.runs,
         },
         ...rest,
-        { props: {}, runs: fieldEnd(), closes: '</w:sdtContent></w:sdt>' },
+        { props: {}, runs: fieldEndXml(), closes: '</w:sdtContent></w:sdt>' },
     ];
 }
 
@@ -107,7 +85,7 @@ export type TocStyleLook = { runs: readonly (RunProps | undefined)[]; tab?: Righ
 
 // None for a body with no table of contents, or with one that lists nothing and has no look, as Word writes no toc
 // styles then.
-export function tocStyleLook(outline: DocxOutline, column: number): TocStyleLook | undefined {
+export function tocStyleLook(outline: BodyOutline, column: number): TocStyleLook | undefined {
     const attrs = outline.first?.attrs;
     if (!attrs) return undefined;
     // A false flag draws as the body text does, so it writes nothing, as the import reads nothing from none.

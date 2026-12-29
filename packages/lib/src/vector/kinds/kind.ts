@@ -8,7 +8,7 @@ import type { Bounds, Point } from '../geometry';
 import { boxCenter, getElementBounds, rotatePoint } from '../geometry';
 import type { OutlineShape } from '../outline';
 import { EMPTY_OUTLINE } from '../outline';
-import type { Corners, TextProps, VectorElement, VectorElementBase } from '../types';
+import type { Corners, Stroke, TextProps, VectorElement, VectorElementBase } from '../types';
 import { DEFAULT_ELEMENT_PROPS, DEFAULT_SHAPE_TEXT_PROPS, prop } from '../types';
 import type { YMapLike } from './read-fields';
 import { fillField, fontFamily } from './read-fields';
@@ -82,7 +82,7 @@ export function readBoxShape(src: YMapLike, props: TextProps = DEFAULT_SHAPE_TEX
 }
 
 // The base fields a kind may start a new element with other than the shared table's value.
-type BasePaintDefaults = Partial<Pick<VectorElementBase, 'strokeColor' | 'strokeWidth' | 'strokeStyle'>>;
+type BasePaintDefaults = Partial<Stroke>;
 
 type RenderContext = {
     resolveMedia?: (mediaName: string) => string | null;
