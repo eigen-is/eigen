@@ -1,7 +1,3 @@
-// The law of a picked repeat rule, on random series: the event follows the new rule from the date the user opened, and
-// a date changed or deleted on its own stays where it is when the new rule has its day, and goes when it doesn't. The
-// expected dates come from a day-by-day walk written here, which shares nothing with the code under test.
-
 import { expect, test } from 'bun:test';
 import { occurrenceDateToString } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
@@ -10,6 +6,7 @@ import { ApiError } from '../../lib/core/errors';
 import { buildResource } from '../../lib/ical/ical-component';
 import { DAY_MS, expandWallClock, fromWallClock } from '../../lib/ical/wall-clock';
 import { seededRandom } from '../seeded-random';
+import { seriesMaster } from '../series-test-helpers';
 
 const HOUR = 60 * 60 * 1000;
 const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
@@ -68,6 +65,8 @@ function datesOf(rule: Rule, { count = Infinity, until = Infinity }: End, start:
     return dates;
 }
 
+// The law of a picked rule: the event follows it from the date the user opened. A date changed or deleted on its own stays
+// when the rule has its day and goes when it doesn't, and a rule that is no more than the move takes it along.
 // A series with dates renamed, given a time of their own, moved by hand, cancelled or added, and the save that opens
 // one of its dates, sometimes moves it, and picks another rule for all events.
 function pickAtRandom(seed: number) {
@@ -219,32 +218,8 @@ type Drawn = ReturnType<typeof pickAtRandom>;
 // The save through editSeries: what the series shows after it, where each held date ended and when it starts, or the
 // status it was refused with.
 function save({ zone, start, length, oldText, picked, opened, typedStart, rows }: Drawn) {
-    const master: CalendarEvent = {
-        id: 'series',
-        calendarId: 'calendar',
-        uid: 'series@eigen',
-        etag: '',
-        uri: 'series.ics',
-        title: 'Series',
-        description: null,
-        location: null,
-        startTime: start,
-        endTime: new Date(start.getTime() + length),
-        allDay: zone === null,
-        rrule: oldText,
-        timezone: zone,
-        status: 'confirmed',
-        visibility: 'public',
-        availability: 'busy',
-        sequence: 0,
-        invitation: false,
-        parentEventId: null,
-        recurrenceDate: null,
-        data: null,
-        createByUserId: null,
-        createdAt: start,
-        updatedAt: start,
-    };
+    const endTime = new Date(start.getTime() + length);
+    const master = seriesMaster({ startTime: start, endTime, allDay: zone === null, rrule: oldText, timezone: zone });
     const dates = rows.map(
         ({ day, kind, startTime }): CalendarEvent => ({
             ...master,
@@ -297,7 +272,7 @@ function placeOf({ isMove, goesAlong, opened, openedDay, dates, rows }: Drawn, r
 }
 
 test.each([0, 50, 100, 150, 200, 250, 300, 350, 400, 450, 500, 550])(
-    'a picked rule counts from the opened date and leaves every other edited date where it is: fifty seeds from %i',
+    'a picked rule counts from the opened date, and each edited date stays, goes along or is dropped: fifty seeds from %i',
     (from) => {
         for (let seed = from; seed < from + 50; seed++) {
             const drawn = pickAtRandom(seed);

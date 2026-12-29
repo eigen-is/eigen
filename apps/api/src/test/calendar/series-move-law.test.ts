@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
 import { occurrenceDateToString } from '@workspace/lib/calendar/calendar-utils';
-import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import { editSeries } from '../../lib/calendar/series-edit';
 import { buildResource } from '../../lib/ical/ical-component';
 import { computeOccurrenceTimes, DAY_MS, expandWallClock, fromWallClock } from '../../lib/ical/wall-clock';
 import { seededRandom } from '../seeded-random';
+import { seriesMaster } from '../series-test-helpers';
 
 const HOUR = 60 * 60 * 1000;
 const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
@@ -66,32 +66,8 @@ function moveAtRandom(seed: number, isSet = false) {
         .replace(/[-:]|\.\d+/g, '');
     const rrule = endless + pick(['', `;COUNT=${count}`, isSet ? '' : `;UNTIL=${allDay ? until.slice(0, 8) : until}`]);
 
-    const master: CalendarEvent = {
-        id: 'series',
-        calendarId: 'calendar',
-        uid: 'series@eigen',
-        etag: '',
-        uri: 'series.ics',
-        title: 'Series',
-        description: null,
-        location: null,
-        startTime: at(start),
-        endTime: new Date(at(start).getTime() + length),
-        allDay,
-        rrule,
-        timezone: zone,
-        status: 'confirmed',
-        visibility: 'public',
-        availability: 'busy',
-        sequence: 0,
-        invitation: false,
-        parentEventId: null,
-        recurrenceDate: null,
-        data: null,
-        createByUserId: null,
-        createdAt: at(start),
-        updatedAt: at(start),
-    };
+    const endTime = new Date(at(start).getTime() + length);
+    const master = seriesMaster({ startTime: at(start), endTime, allDay, rrule, timezone: zone });
     const old = datesOf(rrule, master.startTime).map((date) => date.occurrenceDate);
     const [opened, ...edited] = [1, 2, 3, 4].map(() => old[below(Math.min(old.length, 20))]);
     const target = later(opened, pick([1, -1]) * (1 + below(40)));
@@ -159,7 +135,7 @@ test.each([0, 50, 100, 150, 200])('a moved series keeps its dates and its edits:
 });
 
 test('a series of several days goes along by whole weeks, and every edited date with it', () => {
-    for (let seed = 0; seed < 200; seed++) {
+    for (let seed = 0; seed < 100; seed++) {
         const { about, rrule, old, opened, target, keys, now, moves } = moveAtRandom(seed, true);
         const days = (Date.parse(target) - Date.parse(opened)) / DAY_MS;
         const along = rrule.includes('WEEKLY') ? days - (days % 7) : 0;

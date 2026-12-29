@@ -18,9 +18,12 @@ describe('movedRule', () => {
         movedRule(rrule, from, to, { from: seriesDay(from), to: seriesDay(to) }).rrule;
     const monday = at('2026-12-14T08:00:00Z');
 
-    test('a weekly day moves with the start, from Monday to Wednesday', () => {
-        expect(shift('FREQ=WEEKLY;BYDAY=MO', monday, at('2026-12-16T08:00:00Z'))).toBe('FREQ=WEEKLY;BYDAY=WE');
-    });
+    test.each(['WEEKLY', 'DAILY'])(
+        'the one weekday of a %s rule moves with the start, from Monday to Wednesday',
+        (freq) => {
+            expect(shift(`FREQ=${freq};BYDAY=MO`, monday, at('2026-12-16T08:00:00Z'))).toBe(`FREQ=${freq};BYDAY=WE`);
+        },
+    );
 
     test('a move across the week boundary wraps the weekday, either way', () => {
         expect(shift('FREQ=WEEKLY;BYDAY=FR', at('2026-12-18T08:00:00Z'), monday)).toBe('FREQ=WEEKLY;BYDAY=MO');
