@@ -30,11 +30,7 @@ export function EigenDocSharedView({ config, route }: EigenDocSharedViewProps) {
     // As in Drive's shared view, the with-me listing doesn't say what access the viewer has, so only the by-me
     // side offers rows that write.
     const byMe = to === 'by-me';
-    const capabilities = {
-        ...DRIVE_CAPABILITIES.listing,
-        canWrite: byMe,
-        createTypes: new Set([config.type]),
-    };
+    const capabilities = { ...DRIVE_CAPABILITIES.listing, canWrite: byMe };
 
     const { data: shared = [], isLoading, error } = useSharedPaths(viewerId, byMe ? 'by-me' : 'with-me');
     const folderContents = shared.filter((path) => path.type === config.type);
