@@ -109,6 +109,20 @@ export function exceptionEdit(parent: CalendarEvent, input: CreateEventArgs, ctx
     return { kind: 'override', event, ctx };
 }
 
+// The form and an organizer's message restate every field, so a bound is written only where it moved against the row. An
+// end is written beside a new start too, since a file may state a length in its place, which would move the end.
+export function moved({ startTime, endTime, allDay, ...patch }: EventPatch, row: CalendarEvent): EventPatch {
+    const startMoved = !!startTime && startTime.getTime() !== row.startTime.getTime();
+    const endMoved = startMoved || endTime?.getTime() !== row.endTime.getTime();
+    return {
+        ...patch,
+        title: patch.title?.trim(),
+        ...(startMoved && { startTime }),
+        ...(endTime && endMoved && { endTime }),
+        ...(allDay !== undefined && allDay !== row.allDay && { allDay }),
+    };
+}
+
 // "Does not repeat" leaves the date the user opened as the one event in the series' place, as it shows with what the
 // save typed, and every other date goes.
 function dateAlone(series: Series, yields: Yields, at: string, typed: EventPatch, ctx: WriteContext): Edits {
@@ -251,20 +265,6 @@ function seriesEdits(
     }
     for (const [at, patch] of patches) edits.set(at, { kind: 'patch', patch, ctx });
     return edits;
-}
-
-// The form and an organizer's message restate every field, so a bound is written only where it moved against the row. An
-// end is written beside a new start too, since a file may state a length in its place, which would move the end.
-export function moved({ startTime, endTime, allDay, ...patch }: EventPatch, row: CalendarEvent): EventPatch {
-    const startMoved = !!startTime && startTime.getTime() !== row.startTime.getTime();
-    const endMoved = startMoved || endTime?.getTime() !== row.endTime.getTime();
-    return {
-        ...patch,
-        title: patch.title?.trim(),
-        ...(startMoved && { startTime }),
-        ...(endTime && endMoved && { endTime }),
-        ...(allDay !== undefined && allDay !== row.allDay && { allDay }),
-    };
 }
 
 // The series' guests, less those the opened date had and the save left out, plus every guest the save lists. A guest
