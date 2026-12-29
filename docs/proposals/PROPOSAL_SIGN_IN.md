@@ -1,6 +1,6 @@
 # Proposal: who gets into Eigen, and how SSO, guests and passwords fit together
 
-**Status:** step 2 is built. Steps 1 and 3 are features, have no yes from the owner, and wait. How it works today: [SSO.md](../SSO.md), [IDENTITY.md](../IDENTITY.md), [GUEST-ACCESS.md](../GUEST-ACCESS.md). It answers most of [#81](https://github.com/eigen-is/eigen/issues/81).
+**Status:** not built, and planned right after 0.6.0 ([ROADMAP.md](../ROADMAP.md#security-pack)), once the owner has answered [the questions](#questions-for-the-owner). SCIM and SSO already know a person by the same id ([SSO.md](../SSO.md#scim-finds-a-person-by-their-sub-and-else-by-address)). How it works today: [SSO.md](../SSO.md), [IDENTITY.md](../IDENTITY.md), [GUEST-ACCESS.md](../GUEST-ACCESS.md). It answers most of [#81](https://github.com/eigen-is/eigen/issues/81).
 
 Three designs were made apart from each other, merged, attacked and doubted. This is what survived.
 
@@ -36,11 +36,9 @@ No step should need a package or a database change. Together they make Eigen mor
 
 - One such login system per server.
 - A former guest is refused until an admin deletes the guest account.
-- Deleting the login system deletes its logins, and adding it again finds every address taken. Until step 3 those people need a password from an admin, and the delete dialog must say so.
+- Deleting the login system deletes its logins, and adding it again finds every address taken. Until step 2 those people need a password from an admin, and the delete dialog must say so.
 
-**2. SCIM and SSO know the same person** (built). SCIM looks a person up by the login their SSO sign-in made, so the login table that exists is enough ([SSO.md](../SSO.md#scim-finds-a-person-by-their-sub-and-else-by-address)). The first plan had SCIM write that login too, on the accounts it makes. It doesn't: where the two ids differ, as with Entra ID, everyone SCIM made would be refused at their first sign-in, and all it saves is the unused account an early address change leaves behind. Someone deleted at Pocket ID stays active in Eigen unless a sync passed on that they were disabled first (read in both sources, not run), and that stays so: question 6.
-
-**3. Connect instead of "Allow SSO"** (M). The password, typed at that moment, plus a sign-in at the login system. Then the DNS record, member domains, the delete of all guests on a domain, Allow SSO for people with a password, and the password at a promotion go: an estimated 230 lines in and 490 out. The library part was tried and works. What it can't do without:
+**2. Connect instead of "Allow SSO"** (M). The password, typed at that moment, plus a sign-in at the login system. Then the DNS record, member domains, the delete of all guests on a domain, Allow SSO for people with a password, and the password at a promotion go: an estimated 230 lines in and 490 out. The library part was tried and works. What it can't do without:
 
 - A session alone may not connect, or a minute at an open laptop is enough to take an account.
 - It is written in the security log and mailed to the person.
@@ -49,7 +47,7 @@ No step should need a package or a database change. Together they make Eigen mor
 
 On a domain that was proven and isn't the mail domain, an address without an account can then be a guest's again, and an old share to it opens for whoever receives mail there.
 
-Step 3 also ends the roadmap's row "The owner adds a member domain by hand", as member domains go.
+Step 2 also ends the roadmap's row "The owner adds a member domain by hand", as member domains go.
 
 **Beside these**: a switch that hides the password form (S), with a way in left for the owner ([SSO.md](../SSO.md#what-we-could-add-next)).
 
@@ -57,11 +55,9 @@ Step 3 also ends the roadmap's row "The owner adds a member domain by hand", as 
 
 1. **May Eigen believe the address a login system sends?** If people can type their own, someone can claim another person's address before that person has an account, and gets what is later shared with it. They never get into an existing account or an older share. The other way is a mailed code for each new person. *Advice: believe it, and say on the form to turn off self-service editing of accounts.*
 2. **May the owner and admins use SSO?** Whoever runs the login system could then become owner of Eigen. *Advice: yes, by their own choice, and the owner always keeps a password.*
-3. **May the DNS record go?** It proves you hold the domain, not that the login system is honest. *Advice: yes, in step 3, with the member domains it is there for.*
+3. **May the DNS record go?** It proves you hold the domain, not that the login system is honest. *Advice: yes, in step 2, with the member domains it is there for.*
 4. **Should a guest who becomes a member keep their shares?** Eigen would have to change shares in other people's homes, about 200 lines. *Advice: not until a second server asks.*
 5. **Should the login system decide who is owner or admin?** #81 asks for it. A mistake there gives away the server. *Advice: no; Connect gives them SSO on the owner account.*
-
-6. **May the SCIM key read who is on the server?** Settled: no, the list stays empty. The help article says how to remove someone at Pocket ID, and [SSO.md](../SSO.md#a-login-system-deactivates-the-people-it-removes-over-scim) says why.
 
 ## Not checked
 

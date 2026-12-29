@@ -2,9 +2,7 @@
 
 This proposal designs how Eigen changes the shape of a stored collab document without losing data. A collab document's format is the set of Yjs root names and value shapes its app reads. When an editor needs to restructure it (stickies grows swimlanes, sheets replaces its op log, docs changes an attribute encoding), every existing document has to move to the new shape, and there is no way to do that today. The design: a format stamp per container, a migration registry per document type, migration when a document opens plus a sweep for documents nobody opens, a WebSocket handshake so a stale client can't write the old shape, and a snapshot to roll back to.
 
-**Status:** the stamp is built: the `doc_format` table of § Where the stamp lives, written by version 2 of `COLLAB_DB_CONFIG` and read by nothing yet ([COLLAB.md](../COLLAB.md#the-contents-format-is-one-row-in-datadb)). The core primitive exists (`restoreYjsDoc`); everything else is new. Before 1.0 a format change is done outright, and from 1.0 every one needs this machinery, so it is the first row of [ROADMAP-POST-1.md § Format-change work](../ROADMAP-POST-1.md#format-change-work). Written 2026-07-05 and checked against the code on 2026-07-06.
-
-**Brought in line with the identity rulings of 28 November 2026** ([DATABASE.md](../DATABASE.md#a-migration-that-converts-an-address-gets-the-accounts-from-the-update-pass)). 0.5.0 is a normal breaking update with versioned migrations. No database restarts its numbering. `doc_format` lands in 0.5.0 as migration 2 of a document's `data.db`, which writes format 1 into every document. A file read without that migration can still lack the row, and then it is at format 1 (Open question 6). What a downgrade meets is in Open question 7.
+**Status:** the stamp is built: the `doc_format` table of § Where the stamp lives, written by version 2 of `COLLAB_DB_CONFIG` and read by nothing yet ([COLLAB.md](../COLLAB.md#the-contents-format-is-one-row-in-datadb)). The core primitive exists (`restoreYjsDoc`); everything else is new. Eigen files and backups from 0.5.0 on stay readable, so a change to a document's content waits on this machinery, the first row of [ROADMAP-POST-1.md § Format-change work](../ROADMAP-POST-1.md#format-change-work).
 
 ## Problem
 
@@ -12,18 +10,18 @@ Every Eigen collab document (`.eigendoc`, `.eigenstickies`, `.eigenslides`, `.ei
 drive container whose `data.db` holds Yjs state as opaque update/snapshot BLOBs. What the *SQLite
 schema* of that file looks like is versioned and migratable today (`ManagedDatabase` runs
 `DatabaseConfig.migrations` on every open). What the *Yjs state inside the BLOBs* looks like — which
-roots exist, what a task/slide/cell entry contains — is versioned nowhere. It is implicitly "whatever
-the current app code writes", and the ROADMAP freezes it precisely because nothing can evolve it.
+roots exist, what a task/slide/cell entry contains — has one number, the `doc_format` row, which says
+1 for every document and which nothing reads. So it is implicitly "whatever the current app code
+writes", and the ROADMAP freezes it precisely because nothing can evolve it.
 
-Concretely, four things are missing:
+Concretely, three things are missing:
 
-1. **No stamp.** Given a `data.db`, nothing records which semantic format its Yjs state is in.
-2. **No migration path.** There is no place to put a "stickies v1 → v2" transform, and no machinery
+1. **No migration path.** There is no place to put a "stickies v1 → v2" transform, and no machinery
    to run one against thousands of containers spread across local and S3-backed mounts.
-3. **No client fencing.** The collab WebSocket accepts any authenticated client and applies its
+2. **No client fencing.** The collab WebSocket accepts any authenticated client and applies its
    sync updates verbatim. A browser tab running last week's bundle would keep writing old-shaped
    data into a migrated document.
-4. **No rollback story.** A migration that mangles content needs a designed recovery, not forensics.
+3. **No rollback story.** A migration that mangles content needs a designed recovery, not forensics.
 
 Because a CRDT's update history cannot be rewritten (concurrent edits, GC'd tombstones, client
 clocks), "migrating" cannot mean editing history. It has to mean **squash-to-snapshot**: build the
@@ -65,8 +63,8 @@ speak the old format.
 **Storage.** Each collab container is an `.eigen*` drive folder holding `data.db` (plus
 `comments.db`, `media/`, `chat/` — see `CollabDocument.create` in
 `../../apps/api/src/lib/collab/collab-document.ts`). `data.db` is a `ManagedDatabase` opened with
-`COLLAB_DB_CONFIG` (`../../apps/api/src/lib/collab/db-config.ts`, currently schema v1): two tables,
-`doc_updates` (one BLOB per Yjs update) and `doc_snapshots` (consolidated state BLOBs). BLOBs are
+`COLLAB_DB_CONFIG` (`../../apps/api/src/lib/collab/db-config.ts`, schema v2): `doc_updates` (one BLOB per Yjs update),
+`doc_snapshots` (consolidated state BLOBs) and the one-row `doc_format`. BLOBs are
 zstd-compressed at the storage seam by `blob-codec.ts`, which is the in-repo precedent for format
 evolution at this layer: **new readers sniff the 4-byte zstd magic and pass legacy raw blobs
 through untouched — absence of the marker means "old format", old and new rows coexist, no schema
@@ -154,8 +152,7 @@ The roadmap row survives grounding as written: the primitive exists, everything 
 - **Collab format version** — new: a small integer per container answering "which semantic Yjs
   shape does the state in `doc_snapshots`/`doc_updates` follow for this `EigenDocType`".
 
-The first is machinery we use as it is: the stamp's table comes as one ordinary migration of
-`COLLAB_DB_CONFIG`. The second is data this proposal adds.
+The first is machinery we use as it is. The second is the stamp, a row in `data.db`.
 
 ### Where the stamp lives
 
@@ -163,13 +160,12 @@ Three candidate homes, weighed:
 
 | Option | Survives byte-copy of the container? | Survives version-restore? | Survives export/import? | Cost |
 |---|---|---|---|---|
-| **A. Row in the container's `data.db`** | Yes — containers copy as byte copies and reference children by name ([ARCHITECTURE.md](../ARCHITECTURE.md) § Backend, the copy / move row), so `data.db` travels whole | Yes — `versions/<ts>.db` is a full copy of `data.db`, so every archive self-describes its format | Yes — exports carry the container's files | One `data.db` migration in 0.5.0 |
+| **A. Row in the container's `data.db`** | Yes — containers copy as byte copies and reference children by name ([ARCHITECTURE.md](../ARCHITECTURE.md) § Backend, the copy / move row), so `data.db` travels whole | Yes — `versions/<ts>.db` is a full copy of `data.db`, so every archive self-describes its format | Yes — exports carry the container's files | One `data.db` migration |
 | B. A meta root inside the `Y.Doc` | Yes | Only if restore surgery special-cases it | Yes | Is itself a frozen-format change to every doc; requires hydrating the doc just to read the version; `restoreYjsDoc` would need to exclude it from surgery |
 | C. Column in the mount's `metadata.db` | **No** — cross-mount copy/export rebuilds rows; the stamp detaches from the bytes it describes | No — restore doesn't touch metadata | No | Cheap to query |
 
 **Decision: A.** A single-row table in `data.db`, mirroring `__schema_version`'s shape exactly.
-It lands in 0.5.0 as one migration. Today `COLLAB_DB_CONFIG` is at version 1 with two tables,
-`doc_updates` and `doc_snapshots`. Its version 2 creates `doc_format` and writes format 1 into it
+Version 2 of `COLLAB_DB_CONFIG` creates `doc_format` and writes format 1 into it
 ([DATABASE.md](../DATABASE.md#a-migration-that-converts-an-address-gets-the-accounts-from-the-update-pass)).
 That is right for every document: every sheet of the old format is deleted at the update
 ([§ 5.3](../DATABASE.md#the-update-pass-converts-every-home-once-before-the-server-listens)), and every other type is at its
@@ -457,8 +453,8 @@ guarantees the pristine old-format bytes exist for as long as retention holds th
 **A fleet:** no bulk tool in v1. The realistic sequence is: halt the sweep (it's a scheduler job),
 fix the migration, redeploy, let lazy-open + sweep re-converge, restore individually where content
 was damaged (the blast radius is bounded by how far the sweep got, which the admin endpoint
-reports). A binary downgrade to an earlier 0.5.x build opens the files, because `doc_format` comes
-in 0.5.0 and every 0.5.x build knows its schema version. But already-migrated docs would render wrong under old app
+reports). A binary downgrade to an earlier 0.5.x build opens the files, because every 0.5.x build
+knows the schema version of `doc_format`. But already-migrated docs would render wrong under old app
 code, and a build that reads the stamp meets one above its own format (Open question 7). So it is
 the last resort, paired with per-doc restores.
 
@@ -466,12 +462,8 @@ the last resort, paired with per-doc restores.
 
 Everything here is **additive**, done through the sanctioned migration mechanisms:
 
-- The `doc_format` table comes in 0.5.0 as version 2 of `COLLAB_DB_CONFIG`
-  ([DATABASE.md](../DATABASE.md#a-migration-that-converts-an-address-gets-the-accounts-from-the-update-pass)).
-  No existing table changes.
-- The mount's `metadata.db` (at v9 today) does not restart. It gets ordinary new versions in
-  0.5.0. `paths.collabFormat` comes with the sweep, after 0.5.0, as its next `DatabaseConfig`
-  version (the `contentDirty` precedent). Note [PROPOSAL_DATA_INTEGRITY.md](PROPOSAL_DATA_INTEGRITY.md)'s
+- `paths.collabFormat` comes with the sweep, as the next `DatabaseConfig` version of the mount's
+  `metadata.db` (the `contentDirty` precedent). Note [PROPOSAL_DATA_INTEGRITY.md](PROPOSAL_DATA_INTEGRITY.md)'s
   `paths.integrityCheckedAt` contends for the same slot — whichever lands second takes the next
   number.
 - Yjs roots, drive MIME values, container layout: untouched by the machinery itself. The first
@@ -540,9 +532,7 @@ meets a stamp above its `collabFormatVersion`. Refuse the document, or open it r
 
 Each phase ships independently; nothing user-visible changes until a real migration exists.
 
-1. **Stamp plumbing (small).** The `doc_format` table lands in 0.5.0 as version 2 of
-   `COLLAB_DB_CONFIG`, writing format 1 into every document when it is next opened, a new one
-   included. Then the read helper;
+1. **Stamp plumbing (small).** The read helper for the `doc_format` row;
    `collabFormatVersion` in `EIGEN_DOC_TYPE_INFO`; registry skeleton with empty arrays + the
    startup/test drift assertion; `formatVersion` in `CollabDocumentInfo`. Pure bookkeeping.
 2. **Handshake.** `?fmt=` via the `WebsocketProvider` `params` option at the four editor call
