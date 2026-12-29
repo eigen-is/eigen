@@ -35,29 +35,7 @@ Each row says why the patches keep coming, so the next bug there is a reason to 
 
 ## Small things to see
 
-Seen in the pictures for the About pages, each XS or S, and none new in 0.6.0 as far as we know. The cause is not looked up yet.
-
-- [ ] **Stickies**: the last line of a card fades, also when nothing is cut off, so the tails of g and p are gone.
-- [ ] **Calendar**: close to the hour, the current time covers the hour beside it, such as 11:11 over 11:00.
-- [ ] **Sheets**: in the demo budget, "Amount (EUR)" stands lower in its row than "Item" and "Status".
-- [ ] **Docs**: the preview of a long equation is cut off on both sides.
-- [ ] **Docs**: Find gives a match inside commented text no color, since the comment's own color covers it.
-- [ ] **Admin**: "Backup created" stays above "No backups yet" after that backup is deleted.
-- [ ] **Drive, Recent activity**: a quoted comment stops in the middle of a word, without dots.
-- [ ] **Drive, sharing**: a file of a team says "1 person with access", though the whole team has it.
-- [ ] **Drive, dark mode**: the "DOCS" badge is hard to read.
-- [ ] **Vector**: the zoom percentage runs behind the zoom.
 - [ ] **New films for the About pages** (S each): cropping a picture, following someone, a chart with columns and a line, and the list of rules in Sheets.
-
-**Not the same in every app**, found by comparing pictures of all apps on 29 December 2026; 0.5.2 had them too.
-
-- [ ] **Rename names the wrong drive** (S): in a team drive the dialog says "Drive > production", where everything else says "festival › production" (`DriveItemNameDialog`).
-- [ ] **An empty "Docs shared with me" says to use "New doc"** (XS), but a new doc never shows up there. All five file apps do it (`EigenDocSharedView`).
-- [ ] **Chat's pencil says "Edit" and opens "Rename"** (XS), also in the phone menu (`DocumentShareCluster`).
-- [ ] **"New slide" makes a file in Drive and one slide in Insert** (S, the owner's choice): the File menu of Slides says "New slides".
-- [ ] **Two dialogs have another title than their button** (XS): Add comment opens "New comment", and Edit column opens "Column settings".
-- [ ] **The menu of a sheet's tab has no icons** (XS), and Admin's list says "member" where the details say "Member" (XS).
-- [ ] **Contacts loses its "Labels" heading when the labels don't load** (XS); Mail and Calendar keep theirs.
 - [ ] **On a phone, only Drive, the file apps and Admin have a + in the bar** (M, the owner's choice): Mail, Calendar, Contacts and Chat don't.
 
 ## Clean-ups
