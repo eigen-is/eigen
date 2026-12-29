@@ -28,6 +28,7 @@ import { useMemo, useState } from 'react';
 import { AddToTeamDialog } from './add-to-team-dialog';
 import { AllowSsoDialog } from './allow-sso-dialog';
 import { CreateUserDialog } from './create-user-dialog';
+import { ROLE_LABELS } from './role-select';
 
 const roleBadgeVariant: Record<OrgRole, 'default' | 'secondary' | 'outline'> = {
     owner: 'default',
@@ -331,11 +332,11 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                         <div className={cn('flex-wrap items-center gap-1 pr-2', visibility.role)}>
                             {u.role ? (
                                 <Badge variant={roleBadgeVariant[u.role]} className="text-xs">
-                                    {u.role}
+                                    {ROLE_LABELS[u.role]}
                                 </Badge>
                             ) : (
                                 <Badge variant="outline" className="text-xs text-muted-foreground">
-                                    no organization
+                                    No organization
                                 </Badge>
                             )}
                             {u.sso === 'linked' && (

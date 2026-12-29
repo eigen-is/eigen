@@ -112,7 +112,13 @@ test('a search matches a name or an email, in any case', async () => {
 
 test('an account outside the organization says so where its role would be', async () => {
     const table = await renderTable({ users: [linus] });
-    expect(table.textContent).toContain('no organization');
+    expect(table.textContent).toContain('No organization');
+});
+
+test('a role reads as it does in the details of the user', async () => {
+    const table = await renderTable({ users: [ada, { ...grace, role: 'admin' }, { ...linus, role: 'member' }] });
+    const roles = [...table.querySelectorAll('[data-slot="badge"]')].map((badge) => badge.textContent);
+    expect(roles).toEqual(['Owner', 'Admin', 'Member']);
 });
 
 test('a Cmd-click selects a member but not an account outside the organization', async () => {
@@ -148,7 +154,7 @@ test('only a member who signs in with SSO has a badge beside the role', async ()
     const roleCells = [...table.querySelectorAll('button.eigen-list-item')].map((row) =>
         [...row.querySelectorAll('[data-slot="badge"]')].map((badge) => badge.textContent),
     );
-    expect(roleCells).toEqual([['member'], ['member', 'SSO'], ['member']]);
+    expect(roleCells).toEqual([['Member'], ['Member', 'SSO'], ['Member']]);
 });
 
 // The badges in each row's name cell, the first, which every page and width shows.
