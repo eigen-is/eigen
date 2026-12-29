@@ -99,7 +99,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **`/reply` in Chat and comments** — goes to the last person who whispered to you. It kept going to the one you first replied to
 - **Messages that fail to send in Chat** — their files no longer stay behind in the chat, where a second try added them twice
 - **Invitations and share emails** — a long guest list or a share with many people no longer loses emails at a mail server that takes only so many at once. Moving a series no longer drops someone invited to only some of its dates
-- **Repeating events in Calendar** — a link to a daily event in the afternoon opens the right day, not the day before. An invitation to a series with fifty or more deleted dates no longer shows them again. Moving a monthly or yearly series no longer loses some of its dates, and a new schedule counts from the occurrence you opened
+- **Repeating events in Calendar** — a link to a daily event in the afternoon opens the right day, not the day before. Moving a monthly or yearly series skips only months without the new day, and a new schedule counts from the occurrence you opened
 - **Huge invitations in Calendar** — an invitation with thousands of guests or dates no longer freezes Calendar. It lists at most 500 guests, and a view shows at most 500 dates of one event
 - **Team calendars update live** — a change to a team's calendar, or to one shared with a team, shows for members who have Calendar open, without a reload. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Setting up single sign-on** — when an SSO sign-in is refused because the address isn't on the provider's domain, the login page says so

@@ -22,7 +22,7 @@ Set up an event once and Calendar repeats it on a schedule. Later you can change
    - **Annually on [day] [month]**: the same date each year, for example "Annually on 8 June".
    - **Every weekday (Monday to Friday)**: each working day.
    - **Custom…**: a schedule of your own, such as every two weeks on Monday and Thursday.
-5. Click **Create**. On an existing event, click **Save** and choose which occurrences to update, as below.
+5. Click **Create**. On an existing event, click **Save**. If it already repeats, choose which occurrences to update, as below.
 
 The options name the day and month of the start date you set.
 
@@ -50,7 +50,7 @@ You get all three choices on every occurrence, also on one you already changed o
 
 To move a repeating event to another day, change the date of one occurrence and choose **This and following events** or **All events in series**. The series then repeats on the new day, and occurrences you changed or deleted on their own move along with it. A month without the new day, such as April for the 31st, has no occurrence, and one you changed there is deleted. A schedule with several weekdays keeps its days when you move one occurrence to another day of the week. To change the days, choose **Custom…** again.
 
-To change how the event repeats, open an occurrence, pick another schedule and choose **This and following events** or **All events in series**. The new schedule counts from the occurrence you opened. Occurrences you changed or deleted stay as they are on days the new schedule still has, and the changes on other days are dropped. When you move the event to a Tuesday and also pick **Weekly on Tuesday**, that is a move, and they all move along.
+To change how the event repeats, open an occurrence, pick another schedule and choose **This and following events** or **All events in series**. The new schedule counts from the occurrence you opened. Occurrences you changed or deleted stay as they are on days the new schedule still has, and the changes on other days are dropped. When an event repeats weekly on one day, you can also move it to a Tuesday and pick **Weekly on Tuesday**. That is a move, and they all move along.
 
 If the new schedule stops too early, Calendar doesn't save it and says "This schedule ends before the date you opened. Choose a later end, or This and following events."
 
