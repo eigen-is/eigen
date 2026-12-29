@@ -1,15 +1,31 @@
 // The one-name dialog a Drive picker's New folder and every Rename open keeps the dialog contract. Create hands the
 // name on as typed, a blank name says "Add a name" under the field, and a name a sibling has already shows the
-// server's reason there until the name changes. The Location line names the folder it works in.
-import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
+// server's reason there until the name changes. The Location line names the folder it works in, from its drive down.
+import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
+import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import { drivePath } from '../../drive-path';
 import { expectFormContract, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
+
+const TEAM_ID = 't1'.padEnd(32, '0');
+const TEAM = teamOwnerId(TEAM_ID);
+const teams = { data: [{ id: TEAM_ID, name: 'Festival crew', mounts: [{ id: 'm1', name: 'festival' }] }] };
+const alice = { displayName: 'Alice Example' };
+// Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
+const realHome = { ...(await import('@workspace/lib/home')) };
+const realPublic = { ...(await import('@workspace/lib/public')) };
+mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => teams }));
+mock.module('@workspace/lib/public', () => ({ ...realPublic, usePerson: () => alice }));
+afterAll(() => {
+    mock.module('@workspace/lib/home', () => realHome);
+    mock.module('@workspace/lib/public', () => realPublic);
+});
 
 const { act, createElement, useState } = await import('react');
 const { DriveItemNameDialog } = await import('../../../components/drive/drive-item-name-dialog');
@@ -25,10 +41,16 @@ beforeEach(() => {
 });
 
 const ROOT = drivePath({ id: 'root', name: '', type: 'folder', mimeType: DRIVE_MIME_FOLDER });
-const PROJECTS = drivePath({ id: 'projects', name: 'Projects', type: 'folder', mimeType: DRIVE_MIME_FOLDER });
+const PROJECTS = drivePath({
+    id: 'projects',
+    name: 'Projects',
+    type: 'folder',
+    mimeType: DRIVE_MIME_FOLDER,
+    parentId: 'root',
+});
 
 // The dialog under a parent that owns `open`, as DriveBrowser does for its New folder.
-function Harness() {
+function Harness({ folder = [ROOT, PROJECTS] }: { folder?: readonly DrivePath[] }) {
     const [open, setOpen] = useState(true);
     return createElement(DriveItemNameDialog, {
         open,
@@ -38,7 +60,9 @@ function Harness() {
         },
         onSave,
         type: 'Folder',
-        folder: [ROOT, PROJECTS],
+        ownerId: folder.at(0)?.ownerId ?? ROOT.ownerId,
+        mountId: folder.at(0)?.mountId ?? ROOT.mountId,
+        folder,
     });
 }
 
@@ -83,7 +107,28 @@ test('New folder shows a labelled name field and the folder it goes in', async (
     const label = document.querySelector(`label[for="${nameField().id}"]`);
     expect(label?.textContent).toBe('Folder name');
     expect(nameField().value).toBe('');
-    expect(dialog()?.textContent).toContain('LocationDrive > Projects');
+    expect(dialog()?.textContent).toContain('LocationDrive › Projects');
+});
+
+const inTeam = { ownerId: TEAM, mountId: 'm1' };
+test.each([
+    [
+        'a team drive by its own name',
+        [
+            { ...ROOT, ...inTeam },
+            { ...PROJECTS, ...inTeam },
+        ],
+        'festival › Projects',
+    ],
+    [
+        'the owner of a folder shared without the ones above it',
+        [{ ...PROJECTS, parentId: 'hidden' }],
+        'Alice Example › Projects',
+    ],
+    ['nothing while the folders load', [], ''],
+])('the Location names %s', async (_, folder, expected) => {
+    ({ unmount } = await renderInDocument(createElement(Harness, { folder })));
+    expect(dialog()?.querySelector('[data-slot="field-description"]')?.textContent).toBe(expected);
 });
 
 test('Create hands the typed name on and closes once it is saved', async () => {
@@ -122,6 +167,8 @@ test('the name opens selected whole, or up to where the caller ends the selectio
                 onOpenChange: () => {},
                 onSave,
                 type: 'File',
+                ownerId: ROOT.ownerId,
+                mountId: ROOT.mountId,
                 folder: [ROOT],
                 defaultValue: 'notes.txt',
                 selectionEnd,
@@ -161,6 +208,8 @@ test('opened from a context menu row, the field has the focus and the selection 
                 onOpenChange: setRenaming,
                 onSave,
                 type: 'File',
+                ownerId: ROOT.ownerId,
+                mountId: ROOT.mountId,
                 folder: [ROOT],
                 defaultValue: 'notes.txt',
                 selectionEnd: 5,
@@ -206,6 +255,8 @@ async function renameFromKebab() {
                 onOpenChange: setRenaming,
                 onSave,
                 type: 'File',
+                ownerId: ROOT.ownerId,
+                mountId: ROOT.mountId,
                 folder: [ROOT],
                 defaultValue: 'notes.txt',
                 selectionEnd: 5,

@@ -14,11 +14,23 @@ import { renderInDocument } from '../../render-in-document';
 installHappyDom();
 
 const ROOT = drivePath({ id: 'root', name: '', type: 'folder', mimeType: DRIVE_MIME_FOLDER });
-const PROJECTS = drivePath({ id: 'projects', name: 'Projects', type: 'folder', mimeType: DRIVE_MIME_FOLDER });
+const PROJECTS = drivePath({
+    id: 'projects',
+    name: 'Projects',
+    type: 'folder',
+    mimeType: DRIVE_MIME_FOLDER,
+    parentId: 'root',
+});
 const breadcrumbsRead: (string | undefined)[] = [];
 const renamePath = mock(async (_variables: { path: DrivePath; newName: string }) => {});
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realDrive = { ...(await import('@workspace/lib/drive')) };
+const realHome = { ...(await import('@workspace/lib/home')) };
+const realPublic = { ...(await import('@workspace/lib/public')) };
+const teams = { data: [] };
+const owner = { displayName: 'Alice Example' };
+mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => teams }));
+mock.module('@workspace/lib/public', () => ({ ...realPublic, usePerson: () => owner }));
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
     useBreadcrumb: (_ownerId: string, _mountId: string, pathId: string | undefined, enabled = true) => {
@@ -28,6 +40,8 @@ mock.module('@workspace/lib/drive', () => ({
     useRenamePath: () => ({ mutateAsync: renamePath, isPending: false }),
 }));
 afterAll(() => {
+    mock.module('@workspace/lib/home', () => realHome);
+    mock.module('@workspace/lib/public', () => realPublic);
     mock.module('@workspace/lib/drive', () => realDrive);
 });
 
@@ -112,7 +126,7 @@ test('the Location is the folder the item is in, read only once Rename opens', a
     await unmount();
     await open(notes);
     expect(breadcrumbsRead.at(-1)).toBe('projects');
-    expect(dialog()?.textContent).toContain('LocationDrive > Projects');
+    expect(dialog()?.textContent).toContain('LocationDrive › Projects');
 });
 
 test("a document's rename asks for its name without the extension", async () => {
