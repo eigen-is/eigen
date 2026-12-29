@@ -1,7 +1,7 @@
 // What a renderer reads to swap its loader for the missing look: a name that cannot resolve reads missing, one that may
 // still be uploading doesn't. A comment thread reads missing the same way. And which URL a small copy of a picture, such
 // as a tile in the Slides rail, draws, also while this tab uploads it.
-import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { driveKeys } from '../../../core/drive/hooks/keys';
 import type { DrivePath } from '../../../types/drive';
@@ -15,6 +15,10 @@ installHappyDom();
 
 const { act } = await import('react');
 const { MediaResolverProvider, useMediaResolver } = await import('../../../core/drive/media-resolver');
+
+afterEach(() => {
+    mock.restore();
+});
 
 // A document without a media folder: nothing it names can resolve, and nothing is fetched.
 async function resolverWithoutMediaFolder() {
@@ -34,6 +38,29 @@ describe('isMediaMissing', () => {
 });
 
 describe('isChatMissing', () => {
+    test('a thread the listing lacks reads missing once the folder was asked again', async () => {
+        spyOn(globalThis, 'fetch').mockImplementation(
+            Object.assign(async () => Response.json([]), { preconnect: fetch.preconnect }),
+        );
+        const missing: boolean[] = [];
+        const { unmount } = await renderHook(
+            () => {
+                const media = useMediaResolver();
+                media.resolveChatId('thread-1.eigenchat');
+                missing.push(media.isChatMissing('thread-1.eigenchat'));
+            },
+            new QueryClient(),
+            (children) => (
+                <MediaResolverProvider ownerId="owner-1" mountId="m1" mediaFolderId={null} chatFolderId="chat-1">
+                    {children}
+                </MediaResolverProvider>
+            ),
+        );
+        await waitUntil(() => missing.at(-1) === true, 'the missing look');
+        expect(missing[0]).toBe(false);
+        await unmount();
+    });
+
     test('a document with no chat folder reads every thread missing', async () => {
         const { latest, unmount } = await resolverWithoutMediaFolder();
         expect(latest.isChatMissing('thread-1.eigenchat')).toBe(true);
@@ -108,13 +135,13 @@ describe('resolveMediaThumbnailUrl', () => {
 
 describe('a picture this tab uploads', () => {
     const uploads = answerUploads(mediaFile({ id: 'photo', name: 'photo.png' }));
-    const loaded = Promise.withResolvers<void>();
-    const spies = [uploads.answerFetch(), spyOn(Image.prototype, 'decode').mockImplementation(() => loaded.promise)];
-    afterEach(() => {
-        for (const spy of spies) spy.mockRestore();
-    });
 
-    test('draws its own file until the stored one has loaded, and then what the listing has', async () => {
+    // A tab whose upload the server has stored, while the stored picture still loads.
+    async function landedUpload() {
+        const loaded = Promise.withResolvers<void>();
+        uploads.answerFetch();
+        const decode = spyOn(Image.prototype, 'decode').mockImplementation(() => loaded.promise);
+        const revoke = spyOn(URL, 'revokeObjectURL');
         const queryClient = new QueryClient();
         const shown: { media?: ReturnType<typeof useMediaResolver>; tile?: string | null } = {};
         let name = '';
@@ -141,17 +168,33 @@ describe('a picture this tab uploads', () => {
 
         await waitUntil(() => {
             uploads.land();
-            return spies[1].mock.calls.length > 0;
+            return decode.mock.calls.length > 0;
         }, 'the stored picture to load');
         const stored = uploads.stored.filter((file) => file.name === name);
         expect(stored).toHaveLength(1);
-        await relist(stored);
+        return { shown, relist, stored: stored[0], loaded, revoke, unmount };
+    }
+
+    test('draws its own file until the stored one has loaded, and then what the listing has', async () => {
+        const { shown, relist, stored, loaded, revoke, unmount } = await landedUpload();
+        const withThumbnail = { ...stored, thumbnail: 'photo.webp' };
+        await relist([withThumbnail]);
         expect(shown.tile).toStartWith('blob:');
+        expect(revoke.mock.calls).toEqual([]);
+        const blobUrl = shown.tile ?? '';
         await relist([]);
         await act(async () => loaded.resolve());
-        expect(shown.tile).toContain(`/file/${encodeURIComponent(stored[0].id)}/preview`);
-        await relist(stored.map((file) => ({ ...file, thumbnail: 'photo.webp' })));
+        expect(shown.tile).toContain(`/file/${encodeURIComponent(stored.id)}/preview`);
+        expect(revoke.mock.calls).toEqual([[blobUrl]]);
+        await relist([withThumbnail]);
         expect(shown.tile).toContain('/thumb/photo.webp');
+        await unmount();
+    });
+
+    test("draws the stored one's preview also when that would not load", async () => {
+        const { shown, stored, loaded, unmount } = await landedUpload();
+        await act(async () => loaded.reject(new Error('The source image cannot be decoded')));
+        expect(shown.tile).toContain(`/file/${encodeURIComponent(stored.id)}/preview`);
         await unmount();
     });
 });
