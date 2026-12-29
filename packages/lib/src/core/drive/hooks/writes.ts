@@ -79,22 +79,16 @@ export function useCreateFolder() {
     });
 }
 
-// An editor's one file, such as a pasted image, whose caller may draw its progress and cancel it.
+// An editor's one file, such as a pasted image.
 export function useUploadFile(ownerId: string, mountId: string) {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: async ({
-            parentId,
-            file,
-            ...options
-        }: { parentId: string; file: File } & UploadOptions): Promise<DrivePath> => {
-            const [path] = await uploadFiles(ownerId, mountId, parentId, [file], options);
+        mutationFn: async ({ parentId, file }: { parentId: string; file: File }): Promise<DrivePath> => {
+            const [path] = await uploadFiles(ownerId, mountId, parentId, [file]);
             return path;
         },
         onSuccess: (_data, variables) => invalidateItemCreated(queryClient, ownerId, mountId, variables.parentId),
-        onError: (error, { signal }) => {
-            if (!signal?.aborted) onMutationError(error);
-        },
+        onError: onMutationError,
     });
 }
 

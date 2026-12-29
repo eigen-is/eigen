@@ -1,5 +1,5 @@
-// The provider behind useUpload: a chip failed with a reason shows that reason, and a chip's cancel runs the
-// caller's cancel and takes the chip away.
+// The provider behind useUpload: a chip that failed says so, and a chip's cancel runs the caller's cancel and takes the
+// chip away.
 import { expect, test } from 'bun:test';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
@@ -23,10 +23,10 @@ async function renderProvider() {
     return { uploads, container, lines };
 }
 
-test('a chip failed with a reason shows that reason', async () => {
+test('a chip whose upload failed says so', async () => {
     const { uploads, lines } = await renderProvider();
-    await act(async () => uploads.createUpload('cat.png').error('Not added to the sheet'));
-    expect(lines()).toEqual(['cat.png', 'Not added to the sheet']);
+    await act(async () => uploads.createUpload('cat.png').error());
+    expect(lines()).toEqual(['cat.png', 'Upload failed']);
 });
 
 test("a chip's cancel runs the caller's cancel and removes the chip", async () => {

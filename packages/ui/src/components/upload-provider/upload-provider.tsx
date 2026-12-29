@@ -11,8 +11,6 @@ export type UploadItem = {
     filename: string;
     progress: number;
     status: 'uploading' | 'completed' | 'error';
-    // Why it failed, where that is not the upload itself, such as an editor that could not take the file.
-    message?: string;
     cancelFn?: () => void;
 };
 
@@ -23,7 +21,7 @@ type UploadContextValue = {
     ) => {
         updateProgress: (progress: number) => void;
         complete: () => void;
-        error: (message?: string) => void;
+        error: () => void;
     };
 };
 
@@ -47,8 +45,8 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
                     setTimeout(() => remove(id), 1000);
                 },
                 // A failed chip stays longer, so it is read.
-                error: (message) => {
-                    update(id, { status: 'error', message });
+                error: () => {
+                    update(id, { status: 'error' });
                     setTimeout(() => remove(id), 3000);
                 },
             };
