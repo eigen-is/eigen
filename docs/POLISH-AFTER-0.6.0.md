@@ -28,7 +28,6 @@ Each row says why the patches keep coming, so the next bug there is a reason to 
 ## Clean-ups
 
 - [ ] **`ObjectTransform` writes one drag twice** (S, about -40): with the drags above.
-- [ ] **`FormulaPopup` follows its cell by hand** (S, about -30): it moves a box and anchors the popover to that, where the anchor's `virtualRef` can take the cell itself. Look at it in the browser.
 - [ ] **Admin's three tables and two pickers share a scaffold** (S, about -40): they get arrow keys with it.
 - [ ] **Two shapes for a sheet rectangle** (S, at most -40): mainly `xlsx/rules.ts` and `coalescedRanges`.
 - [ ] **`Drive.runInOrder` repeats `FolderLocks`** (XS, about -12), and WebDAV has XML helpers beside those in `lib/dav` (XS, about -12).

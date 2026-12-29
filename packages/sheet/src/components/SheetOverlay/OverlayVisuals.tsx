@@ -15,6 +15,7 @@ import type { OverlayRegionSpec, Presence } from '../../state';
 import {
     cellGlyphAtPointer,
     cellSelection,
+    endingAt,
     freezeOf,
     onCellsMoveStart,
     onFillStart,
@@ -79,8 +80,9 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
     const focus = selections?.at(-1);
     const lines = { visibledatarow, visibledatacolumn };
     const outlined = ruleOutline?.sheetId === currentSheetId ? ruleOutline.ranges : [];
-    // A whole column runs past the lines laid out, where no box can be placed.
-    const laidOut: Rect = [0, 0, visibledatarow.length - 1, visibledatacolumn.length - 1];
+    // A whole column can run past the lines laid out, where no box can be placed.
+    const [lastRow, lastColumn] = [visibledatarow.length - 1, visibledatacolumn.length - 1];
+    const laidOut: Rect = [0, 0, lastRow, lastColumn];
 
     return (
         <>
@@ -131,7 +133,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             {formulaRangeSelections.length > 0 && (
                 <div>
                     {formulaRangeSelections.map((range) => {
-                        const rect = rectOf(range);
+                        const rect = rectOf(endingAt(range, lastRow, lastColumn));
                         const box = rangeBox(lines, rect);
                         if (!box) return null;
                         return (

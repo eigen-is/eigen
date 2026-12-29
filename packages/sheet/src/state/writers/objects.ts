@@ -169,7 +169,7 @@ export function deleteFloatingObject(ctx: Context, apply: Apply, ref: FloatingRe
 export function insertChart(ctx: Context, apply: Apply): void {
     const selection = ctx.selections?.at(-1);
     if (!selection) return;
-    const [{ row, column }] = clipToUsedExtent(ctx, [selection]);
+    const { row, column } = clipToUsedExtent(ctx, selection);
     const ref = currentRegion(
         { sheetId: ctx.currentSheetId, row: [row[0], row[1]], column: [column[0], column[1]] },
         ctx.book,

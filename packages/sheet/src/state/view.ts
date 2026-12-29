@@ -2,7 +2,8 @@
 // the book holds and grown past them as the selection or the scroll goes on. A scroll tick moves the scroll bus, which
 // the headers and the canvas follow outside React. settleView runs for every version of the book, whoever made it,
 // with what it changed, such as a load's everything or a recalc's cells: the rule counts, rule answers and chart
-// drawings that read a change are dropped, and a version that changed more than values lays the view out anew.
+// drawings that read a change are dropped, and a version that changed more than values, or wrote one past the lines
+// laid out, lays the view out anew.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
@@ -16,7 +17,7 @@ import { closeCellEditor } from './modules/cell-editor';
 import { forgetChartDrawings } from './modules/chart';
 import { forgetRules } from './modules/condition-format';
 import { createFilterOptions } from './modules/filter';
-import { normalizeSelection } from './modules/selection';
+import { focusOf, normalizeSelection } from './modules/selection';
 import type { GlobalCache } from './types';
 
 type Runs = ReturnType<Sheet['lines']>;
@@ -38,9 +39,18 @@ export function bothChanged(first: Changed, then: Changed): Changed {
 export function settleView(ctx: Context, changed: Changed, laysOut: boolean): void {
     forgetRules(ctx, changed);
     forgetChartDrawings(ctx.book, changed);
-    if (!laysOut) return;
+    if (!laysOut && !outgrown(ctx)) return;
     settleCurrentSheet(ctx);
     layOut(ctx);
+}
+
+// Whether the sheet on screen uses a cell past the lines laid out, as after a long paste.
+function outgrown(ctx: Context): boolean {
+    const used = ctx.book.sheet(ctx.currentSheetId)?.extent();
+    return (
+        used !== undefined &&
+        (used.lastRow >= ctx.visibledatarow.length || used.lastColumn >= ctx.visibledatacolumn.length)
+    );
 }
 
 // A load, a delete or a hide can take away the sheet on screen.
@@ -120,7 +130,8 @@ export function followScroll(cache: GlobalCache, area: HTMLElement): boolean {
 }
 
 // The current sheet's geometry, gridlines, selection and filter boxes. Excel's grid has no end, so the view's grows
-// past the sheet's to every selection, the line `row` or `column` a move selects and a screen past the scroll.
+// past the sheet's to every selection, the line `row` or `column` a move selects and a screen past the scroll. A whole
+// row or column ends where the grid does, so along its length only its focus counts.
 function layOut(ctx: Context, row = 0, column = 0): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return;
@@ -131,11 +142,15 @@ function layOut(ctx: Context, row = 0, column = 0): void {
 
     const shown = shownGrid(sheet);
     const selections = ctx.selections ?? [];
-    const rows = Math.max(shown.rows, row + 1, ...selections.map((selection) => (selection.row.at(-1) ?? 0) + 1));
+    const rows = Math.max(
+        shown.rows,
+        row + 1,
+        ...selections.map((held) => (held.column_select ? focusOf(held).row : (held.row.at(-1) ?? 0)) + 1),
+    );
     const columns = Math.max(
         shown.columns,
         column + 1,
-        ...selections.map((selection) => (selection.column.at(-1) ?? 0) + 1),
+        ...selections.map((held) => (held.row_select ? focusOf(held).column : (held.column.at(-1) ?? 0)) + 1),
     );
     const filtered = [...sheet.records('filterColumn').values()].flatMap((filter) => filter.rows);
     const rowReach = ctx.scrollTop + 2 * ctx.cellmainHeight;
