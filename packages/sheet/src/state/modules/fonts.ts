@@ -42,8 +42,8 @@ export function loadCellFont(cell: CellStyle | null | undefined, text: string) {
     document.fonts.load(getFontSet(cell ?? PLAIN), text).catch(() => {});
 }
 
-// What one font measures: its texts, and how deep letters such as g reach where others, such as a, stop.
-type FontMeasures = { texts: Map<string, MeasureTextMetrics>; shallow: number; deep: number };
+// What one font measures: its texts, and how deep letters such as g reach.
+type FontMeasures = { texts: Map<string, MeasureTextMetrics>; deep: number };
 
 // By baseline, as the ascent and descent count from it, and then by font.
 const measures = { alphabetic: new Map<string, FontMeasures>(), top: new Map<string, FontMeasures>() };
@@ -67,8 +67,7 @@ export function getMeasureText(
     renderCtx.textBaseline = baseline;
     let font = measures[baseline].get(fontset);
     if (!font) {
-        const descent = (letters: string) => renderCtx.measureText(letters).actualBoundingBoxDescent;
-        font = { texts: new Map(), shallow: descent('abcdABCD'), deep: descent('gjpqy') };
+        font = { texts: new Map(), deep: renderCtx.measureText('gjpqy').actualBoundingBoxDescent };
         measures[baseline].set(fontset, font);
     }
     const measured = renderCtx.measureText(text);
@@ -78,8 +77,8 @@ export function getMeasureText(
     const metrics = {
         width: measured.width,
         actualBoundingBoxAscent: measured.actualBoundingBoxAscent,
-        // Text without a descender gets the descent of letters like g and y, so every line of one font sits alike.
-        actualBoundingBoxDescent: baseline === 'alphabetic' && descent <= font.shallow ? font.deep : descent,
+        // Every text gets at least the descent of letters like g and y, so every line of one font sits alike.
+        actualBoundingBoxDescent: baseline === 'alphabetic' ? Math.max(descent, font.deep) : descent,
         actualBoundingBoxLeft: measured.actualBoundingBoxLeft,
         actualBoundingBoxRight: measured.actualBoundingBoxRight,
     };

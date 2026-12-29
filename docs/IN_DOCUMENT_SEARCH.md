@@ -34,7 +34,9 @@ A surface republishes its controller when its document changes, and the provider
 
 ## Every surface paints with the same classes
 
-The highlight classes live in `packages/ui/src/styles/globals.css`, so a match looks the same everywhere. Text runs get `.eigen-search-match`; objects (stickies cards, canvas elements, slide thumbnails) get `.eigen-search-ring`; each has an `-active` variant, and `.eigen-search-flash` is the one-shot reveal pulse. A message that Chat jumps to wears `.eigen-search-match` too, as the current match's color is too strong on a surface that large, with `.eigen-search-fade`, which takes the mark away again.
+The highlight classes live in `packages/ui/src/styles/globals.css`, so a match looks the same everywhere. Text runs get `.eigen-search-match`, or `-active` in its place for the current match; objects (stickies cards, canvas elements, slide thumbnails) get `.eigen-search-ring`, which has an `-active` variant too, and `.eigen-search-flash` is the one-shot reveal pulse. A message that Chat jumps to wears `.eigen-search-match` too, as the current match's color is too strong on a surface that large, with `.eigen-search-fade`, which takes the mark away again.
+
+In Docs a match can lie in commented text, and ProseMirror draws the two as one span. So a comment's color is a class too, its card's color in `--comment-fill`, and the order of the rules in `globals.css` decides: a match beats a comment's color, and beats the open comment's mark, which it would vanish in. An inline `background-color` would beat them all.
 
 ## Each surface searches its own model
 

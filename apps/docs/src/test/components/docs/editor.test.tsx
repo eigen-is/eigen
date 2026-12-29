@@ -1303,7 +1303,7 @@ test('a right-click on an image offers Add comment where comments are on, which 
     expect(menuRows().slice(-4)).toEqual(['—', 'Add comment', '—', 'Delete']);
 
     await pick('Add comment');
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('New comment');
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Add comment');
 });
 
 // A viewer with nothing to download or comment on keeps the browser's own menu.
@@ -1523,7 +1523,7 @@ test('the table menu offers Add comment on a cell’s text, where a comment anch
         'Delete table',
     ]);
     await pick('Add comment');
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('New comment');
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Add comment');
 });
 
 test("a viewer's right-click in a table cell opens no menu and leaves the browser's", async () => {
@@ -1798,7 +1798,7 @@ const LINK_GONE = 'This link or its text is gone or changed. Copy your link, the
 const changesAddress = (body: Body) => lineIn(body, 1).format(4, 8, { link: { href: 'https://eigen.is/theirs' } });
 
 test.each([
-    ['Add comment', 'deletes its words', deletesWords, 'Add comment', 'New comment', 'Title', 'Mine', COMMENT_GONE],
+    ['Add comment', 'deletes its words', deletesWords, 'Add comment', 'Add comment', 'Title', 'Mine', COMMENT_GONE],
     ['Insert link', 'deletes its words', deletesWords, 'Apply', 'Insert link', 'Link address', HELP, LINK_GONE],
     ['Edit link from a caret', 'deletes it', deletesWords, 'Apply', 'Edit link', 'Link address', HELP, LINK_GONE],
     ['Edit link from a caret', 'edits it', changesAddress, 'Apply', 'Edit link', 'Link address', HELP, LINK_GONE],
@@ -1991,7 +1991,7 @@ test('a right-click on a text box offers Add comment, which opens the new commen
     if (!box) throw new Error('no text box');
     await act(async () => box.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })));
     await pick('Add comment');
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('New comment');
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Add comment');
 });
 
 test('a right-click on a text box offers a writer Cut, Copy and Delete, and Delete takes the box out', async () => {

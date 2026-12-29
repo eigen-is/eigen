@@ -4,10 +4,12 @@ import { Editor, getSchema } from '@tiptap/core';
 import type { Node } from '@tiptap/pm/model';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
 import { prosemirrorJSONToYDoc, yXmlFragmentToProsemirrorJSON } from '@tiptap/y-tiptap';
+import { softHighlight } from '@workspace/lib/constants/colors';
 import { commentCardIdsIn, getDocExtensions } from '@workspace/lib/docs/eigendoc';
 import { readLatex, writeMathml } from '@workspace/math';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { createLowlight } from 'lowlight';
+import { setSearchState } from 'prosemirror-search';
 import { AtomMarks } from '../../../../components/docs/extensions/atom-marks';
 import {
     addCommentAnchor,
@@ -20,6 +22,7 @@ import {
     shownCardIdAt,
     updateCommentDecorations,
 } from '../../../../components/docs/extensions/comment-mark';
+import { buildDocSearchQuery, SearchHighlight } from '../../../../components/docs/prosemirror-search-highlight';
 
 // An equation reads its stored MathML with DOMParser.
 installHappyDom();
@@ -125,6 +128,24 @@ test("the open comment's text wears the open mark in place of its color, resolve
     expect(marked()).toEqual(['a:comment-open', 'b:comment-highlight comment-colored']);
     updateCommentDecorations(editor, { resolvedIds: new Set(['card-1']), colorMap, openId: null });
     expect(marked()).toEqual(['b:comment-highlight comment-colored']);
+    editor.destroy();
+});
+
+// ProseMirror draws a comment and a match of Find in it as one span, where an inline background would hide the match.
+test("a comment's color leaves the background to the stylesheet, so a match in it shows", () => {
+    const editor = new Editor({
+        element: document.body.appendChild(document.createElement('div')),
+        extensions: [...getDocExtensions({ exclude: ['comment'] }), CommentMark, SearchHighlight],
+        content: docOf(text('some words', { type: 'comment', attrs: { cardId: 'card-1' } })),
+    });
+    const colorMap = new Map([['card-1', '#123456']]);
+    updateCommentDecorations(editor, { resolvedIds: new Set(), colorMap, openId: null });
+    const query = buildDocSearchQuery('words', { matchCase: false, wholeWord: false, regex: false });
+    editor.view.dispatch(setSearchState(editor.state.tr, query));
+    const match = editor.view.dom.querySelector<HTMLElement>('.ProseMirror-search-match');
+    expect(match?.classList.contains('comment-colored')).toBe(true);
+    expect(match?.style.getPropertyValue('--comment-fill')).toBe(softHighlight('#123456'));
+    expect(match?.style.backgroundColor).toBe('');
     editor.destroy();
 });
 
