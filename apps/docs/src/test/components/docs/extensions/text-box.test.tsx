@@ -193,7 +193,7 @@ test('a box with less padding than the edge band keeps the band off its text', a
 
 // A box with no padding and no outline has no edge band, so a drag from inside a selected one moves it, as in Google
 // Docs; a click there still opens it.
-test('a drag inside a selected box moves it, and a click inside it opens it', async () => {
+test('a drag inside a selected box moves it, a click opens it, and a press the window loses does neither', async () => {
     const bare = {
         ...box('front'),
         attrs: { id: 'box-1', layout: 'front', offsetX: 10, offsetY: 10, paddingX: 0, paddingY: 0 },
@@ -210,6 +210,11 @@ test('a drag inside a selected box moves it, and a click inside it opens it', as
     await pointer('pointerup', document, 180, 170);
     expect(session.current?.anchor).toBeNull();
     expect(a.state.doc.nodeAt(1)?.attrs).toMatchObject({ offsetX: 40, offsetY: 30 });
+
+    await pointer('pointerdown', chrome, 150, 150);
+    await act(async () => window.dispatchEvent(new Event('blur')));
+    await pointer('pointerup', document, 150, 150);
+    expect(session.current?.anchor).toBeNull();
 
     await pointer('pointerdown', chrome, 150, 150);
     expect(session.current?.anchor).toBeNull();

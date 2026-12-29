@@ -106,6 +106,13 @@ test('an Escape already held at the press and let go during the drag cancels not
     expect(heard).toEqual(['move 20', 'land']);
 });
 
+test('a window that loses the focus before the pointer travelled is no click', async () => {
+    const heard = await press();
+    await act(async () => window.dispatchEvent(new Event('blur')));
+    await release();
+    expect(heard).toEqual(['drop']);
+});
+
 test('a window that loses the focus ends the drag, and the release after it ends nothing', async () => {
     const heard = await press();
     await moveTo(20);

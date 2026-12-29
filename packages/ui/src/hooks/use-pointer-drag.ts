@@ -1,6 +1,6 @@
 // The pointer-drag lifecycle for placing and resizing on a surface, such as a canvas handle's dot: one gesture at a time
-// under pointer capture. A release and a window that loses the focus land it; Escape, a cancelled pointer and an unmount
-// drop it, so each gesture ends once. Alt or Shift, pressed or let go while the pointer rests, moves again at the same
+// under pointer capture. A release lands it, as does a window that loses the focus once it moved; Escape, a cancelled
+// pointer and an unmount drop it. Alt or Shift, pressed or let go while the pointer rests, moves again at the same
 // place, since they reshape a resize. The press is prevented and goes on up the page, so an open menu closes on it, and
 // a surface around the target leaves a prevented press alone.
 
@@ -76,8 +76,8 @@ export function usePointerDrag(draggingRef?: MutableRefObject<boolean>): StartPo
         document.addEventListener('pointercancel', onCancel, { signal });
         document.addEventListener('keydown', onKey, { signal, capture: true });
         document.addEventListener('keyup', onKey, { signal, capture: true });
-        // Browsers can drop the pointerup of a window that loses the focus, such as on Alt+Tab.
-        window.addEventListener('blur', () => finish(true), { signal });
+        // Browsers can drop the pointerup of a window that loses the focus, such as on Alt+Tab. A click needs that release.
+        window.addEventListener('blur', () => finish(last !== null), { signal });
         return true;
     };
 }
