@@ -37,7 +37,7 @@ export function CustomSort() {
     if (!selection) return null;
     // A whole-row selection spans every column of the sheet. Only the ones up to the last that holds data are worth
     // sorting by, and the rest would be thousands of empty choices.
-    const [range] = clipToUsedExtent({ book, currentSheetId }, [selection]);
+    const range = clipToUsedExtent({ book, currentSheetId }, selection);
     const {
         row: [rowStart, rowEnd],
         column: [columnStart, columnEnd],
