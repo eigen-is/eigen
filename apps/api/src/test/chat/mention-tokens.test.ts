@@ -307,7 +307,7 @@ describe('The sentences the server writes', () => {
 });
 
 describe('Text cut from a message', () => {
-    test('the notification body and the history preview never cut through a token', async () => {
+    test('the notification body and the history preview end in … and never cut through a token', async () => {
         const bob = ctx.bob.user;
         const { doc, thread } = await threadWith(bob.email);
         const content = `${'x'.repeat(78)}${mention(bob.id)} and more text after it`;
@@ -317,13 +317,13 @@ describe('Text cut from a message', () => {
             async () => (await noticesOf(bob)).find((n) => n.type === 'mention-comment' && n.body?.startsWith('xxx')),
             'the comment mention',
         );
-        expect(notice.body).toBe(`${'x'.repeat(78)}${mention(bob.id)} and more te...`);
+        expect(notice.body).toBe(`${'x'.repeat(78)}${mention(bob.id)} and more te…`);
 
         const history = await assertJson<FileEvent[]>(
             await call(alice(), 'GET', `/drive/${alice().id}/${mountId}/path/${doc.id}/history`),
         );
         const commented = findOrFail(history, (e) => e.eventType === 'commented');
-        expect(commented.details).toMatchObject({ preview: 'x'.repeat(78) });
+        expect(commented.details).toMatchObject({ preview: `${'x'.repeat(78)}…` });
     });
 });
 
