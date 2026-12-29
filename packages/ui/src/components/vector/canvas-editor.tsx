@@ -9,6 +9,7 @@ import type { ChartPresetName } from '@workspace/lib/types/chart';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
+import { newMediaName } from '@workspace/lib/validation';
 import type {
     Box,
     CanvasViewport,
@@ -786,11 +787,11 @@ export function CanvasEditor({
             // The whole batch is one undo step.
             const ids = sealed(undoManager, () =>
                 addElements(
-                    measured.map(({ file }, i) => ({
-                        type: 'image' as const,
-                        ...boxes[i],
-                        mediaName: startUpload(file, deleteImagesUntracked),
-                    })),
+                    measured.map(({ file }, i) => {
+                        const mediaName = newMediaName(file.name);
+                        startUpload(file, mediaName, deleteImagesUntracked);
+                        return { type: 'image' as const, ...boxes[i], mediaName };
+                    }),
                 ),
             );
             setSelectedIds(ids);
