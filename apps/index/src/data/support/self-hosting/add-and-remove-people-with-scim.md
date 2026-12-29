@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, sso, scim, authentik, members, deactivate]
 related: [admin/single-sign-on, admin/manage-members]
 order: 117
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 Your organization's login system can keep Eigen's members in step with it over SCIM 2.0. A person it lets into Eigen gets an account before their first sign-in. A person you disable or remove there is locked out of Eigen without an admin clicking **Deactivate**. This works for people whose address is on a domain you [set up for single sign-on](/support/admin/single-sign-on), so do that first.
@@ -35,7 +35,7 @@ Your login system now reaches Eigen at `https://<your domain>/eigen/scim/v2`, wi
 
 ## Connect your login system
 
-In your login system, add one SCIM connection for the application you made for Eigen, even if your people are on two domains:
+In your login system, add one SCIM connection for the application you made for Eigen, even if your people are on two domains. If you made an application for each domain, connect one of them and bind it to the people of both.
 
 1. Enter the address above as its URL and the key as its bearer token.
 2. Send people only, not groups or service accounts. Eigen refuses every group.
