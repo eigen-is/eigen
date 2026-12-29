@@ -107,15 +107,11 @@ export function exceptionEdit(parent: CalendarEvent, input: CreateEventArgs, ctx
 // "Does not repeat" leaves the date the user opened as the one event in the series' place, as it shows with what the
 // save typed, and every other date goes.
 function dateAlone(series: Series, yields: Yields, at: string, typed: EventPatch, ctx: WriteContext): Edits {
-    const { master } = series;
-    const edited: Partial<CalendarEvent> =
-        series.dates.find((date) => date.recurrenceDate === at && date.status !== 'cancelled') ?? {};
-    const { title, description, location, startTime, endTime, allDay, timezone, status, data } = edited;
-    const { visibility, availability } = edited;
-    const own = { title, description, location, startTime, endTime, allDay, timezone, status };
-    const shown = { ...own, visibility, availability, ...typed, data: data ? { ...data, ...typed.data } : typed.data };
+    const { master, dates } = series;
+    const own = dates.find((date) => date.recurrenceDate === at && date.status !== 'cancelled');
+    const shown = { ...own, ...typed, data: own?.data ? { ...own.data, ...typed.data } : typed.data };
     const one = { master: { ...master, ...computeOccurrenceTimes(master, at), rrule: null }, dates: [] };
-    const gone = new Map(series.dates.flatMap((date) => date.recurrenceDate ?? []).map((date) => [date, null]));
+    const gone = new Map(dates.flatMap((date) => date.recurrenceDate ?? []).map((date) => [date, null]));
     return seriesEdits(master, one, yields, at, shown, ctx, gone);
 }
 
