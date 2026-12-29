@@ -670,14 +670,36 @@ test('a click from an open comment to another reveals neither anchor', async () 
     expect(reveal).not.toHaveBeenCalled();
 });
 
-test("a row menu's Edit comment leaves the focus to the edit form over the thread", async () => {
-    await openCanvas(['/?panel=comments']);
+// The list stays mounted under an open thread, and an anchor's own menu has the same Edit.
+const editFromRowMenu = async () => {
     await act(async () => listRow()?.dispatchEvent(contextMenuEvent('right-click')));
     await settle();
     await clickRow('Edit comment');
     await settle();
+};
+
+test("a row menu's Edit comment leaves the focus to the edit form over the thread", async () => {
+    await openCanvas(['/?panel=comments']);
+    await editFromRowMenu();
     expect(document.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe('The title');
     expect(thread).toEqual({ chatName: 'thread-1.eigenchat', autoFocus: false });
+});
+
+test("a menu's Edit on the thread that is already open shows its form and leaves the URL alone", async () => {
+    await openCanvas(['/', '/?panel=comments&chat=thread-1.eigenchat']);
+    const before = history.location.href;
+    await editFromRowMenu();
+    expect(editDialog()?.querySelector('input')?.value).toBe('The title');
+    expect([history.location.href, historyIndex()]).toEqual([before, 1]);
+});
+
+test('a click on the anchor of a thread a link opened gives its reply box the focus', async () => {
+    await openCanvas(['/', '/?chat=thread-1.eigenchat']);
+    expect(thread.autoFocus).toBe(false);
+    await act(async () => openCard('card-1'));
+    await settle();
+    expect(thread).toEqual({ chatName: 'thread-1.eigenchat', autoFocus: true });
+    expect(historyIndex()).toBe(1);
 });
 
 test('an edit ends as its comment is deleted, so the form stays away when the comment comes back', async () => {
@@ -846,6 +868,27 @@ describe('following someone', () => {
         expect(historyIndex()).toBe(1);
         // Follow moves the view itself.
         expect(reveal).not.toHaveBeenCalled();
+    });
+
+    test('the thread you edit keeps its form as they open it too', async () => {
+        await followAnna({}, [`/?chat=${THREAD.chat}`]);
+        await click(button('Edit'));
+        await type('Title', 'A new title');
+        await annaShows(THREAD);
+        expect(opened()).toEqual([null, THREAD.chat]);
+        expect(editDialog()?.querySelector('input')?.value).toBe('A new title');
+    });
+
+    // The open is asked for before the URL has it, and the question may refuse it.
+    test('another thread they open while you edit asks first, and Keep editing keeps the URL, the form and its text', async () => {
+        addCard('card-2', 'thread-2.eigenchat');
+        await editOpenThread();
+        await act(async () => setFollow({ follows: true, watchedId: 7 }));
+        await annaShows({ chat: 'thread-2.eigenchat' });
+        expect(question()).toBeDefined();
+        await answer('Keep editing');
+        expect(opened()).toEqual(['comments', THREAD.chat]);
+        expect(editDialog()?.querySelector('input')?.value).toBe('A new title');
     });
 
     test('a thread stays open as Follow ends, without a jump to its anchor', async () => {
