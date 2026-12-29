@@ -68,6 +68,6 @@ async function prepareMedia(mount: Mount, name: string, file: DrivePath): Promis
     if (!source) return null;
     const webp = mime === 'image/webp' ? await mount.readBytes(file.id, WEBP_SCAN_BYTES) : null;
     return encodeExportImage(name, mime, webp && Buffer.from(webp), (options) =>
-        generateImagePreview(source, mime, file.name, '', file.id, options),
+        generateImagePreview(source, mime, file.name, file.id, options),
     );
 }

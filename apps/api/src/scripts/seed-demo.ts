@@ -383,7 +383,7 @@ async function main(): Promise<void> {
 
     // --- Team avatar: the festival logo, through the same pipeline as the avatar route. ---
     const logoBytes = readFileSync(join(FIXTURES_DIR, 'branding', 'logo.webp'));
-    const logo = await generateImagePreview(logoBytes, 'image/webp', 'logo.webp', '', 'avatar', {
+    const logo = await generateImagePreview(logoBytes, 'image/webp', 'logo.webp', 'avatar', {
         maxSize: 512,
         quality: 80,
         fit: 'cover',

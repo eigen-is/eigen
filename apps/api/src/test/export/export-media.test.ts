@@ -242,7 +242,7 @@ describe('collectExportMedia', () => {
         const spy = spyOn(thumbnails, 'generateImagePreview');
         try {
             const media = await collect(format);
-            const quality = new Map(spy.mock.calls.map(([, , fileName, , , options]) => [fileName, options?.quality]));
+            const quality = new Map(spy.mock.calls.map(([, , fileName, , options]) => [fileName, options?.quality]));
             return { media, quality };
         } finally {
             spy.mockRestore();

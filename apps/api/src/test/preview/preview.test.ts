@@ -620,7 +620,7 @@ describe('generateImagePreview', () => {
         const pngBytes = Buffer.from(TEST_PNG_BYTES);
         const filePath = await writeTempFile('test.png', pngBytes);
         const result = present(
-            await generateImagePreview(filePath, 'image/png', 'test.png', tmpDir, 'test-png'),
+            await generateImagePreview(filePath, 'image/png', 'test.png', 'test-png'),
             'the png preview',
         );
         expect({ width: result.width, height: result.height }).toEqual({ width: 4, height: 4 });
@@ -629,13 +629,13 @@ describe('generateImagePreview', () => {
 
     test('returns null for non-image mime', async () => {
         const filePath = await writeTempFile('file.txt', Buffer.from('not an image'));
-        const result = await generateImagePreview(filePath, 'text/plain', 'file.txt', tmpDir, 'test-txt');
+        const result = await generateImagePreview(filePath, 'text/plain', 'file.txt', 'test-txt');
         expect(result).toBeNull();
     });
 
     test('returns null for corrupt image data', async () => {
         const filePath = await writeTempFile('bad.png', Buffer.from('not valid png data'));
-        const result = await generateImagePreview(filePath, 'image/png', 'bad.png', tmpDir, 'test-bad');
+        const result = await generateImagePreview(filePath, 'image/png', 'bad.png', 'test-bad');
         expect(result).toBeNull();
     });
 
@@ -649,7 +649,7 @@ describe('generateImagePreview', () => {
 
         const filePath = await writeTempFile('large.png', largePng);
         const result = present(
-            await generateImagePreview(filePath, 'image/png', 'large.png', tmpDir, 'test-large', { maxSize: 32 }),
+            await generateImagePreview(filePath, 'image/png', 'large.png', 'test-large', { maxSize: 32 }),
             'the large png preview',
         );
         expect({ width: result.width, height: result.height }).toEqual({ width: 100, height: 100 });
