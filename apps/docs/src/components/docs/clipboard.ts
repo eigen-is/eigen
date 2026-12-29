@@ -234,7 +234,7 @@ function eigenTextItemContent({ text, typography }: EigenClipboardTextItem): JSO
 
 // Pastes the eigen items at the caret, each image under the name `pastedMediaName` gives it, asked once per image. A
 // docs copy pastes through its own HTML, which keeps the headings, lists and marks that text items flatten. A picture
-// that brought no item, such as one still uploading at the copy or one in a note, stays only within its document.
+// that brought no item, such as one in a note, is left out when an image item shows the copy is from elsewhere.
 export function insertEigenItems(
     editor: Editor,
     items: EigenClipboardItem[],
