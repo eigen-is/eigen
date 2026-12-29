@@ -44,7 +44,7 @@
   "dependencies": {
     "@elysiajs/server-timing": "^1.4.1",
     "@tanstack/react-query": "^5.109.0",
-    "@tanstack/react-router": "^1.170.33",
+    "@tanstack/react-router": "^1.172.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.575.0",
@@ -59,7 +59,7 @@
     "@biomejs/biome": "2.6.2",
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/vite": "^4.3.5",
-    "@tanstack/router-plugin": "^1.168.36",
+    "@tanstack/router-plugin": "^1.170.3",
     "@types/bun": "^1.4.5",
     "@types/node": "^20.19.43",
     "@types/react": "^19.3.4",

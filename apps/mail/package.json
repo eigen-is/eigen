@@ -10,7 +10,7 @@
     "test": "bun test --isolate"
   },
   "dependencies": {
-    "@tanstack/history": "1.162.2",
+    "@tanstack/history": "1.162.6",
     "@tanstack/react-hotkeys": "^1.1.0",
     "@tanstack/react-virtual": "^3.15.5",
     "@tiptap/core": "^3.31.3",

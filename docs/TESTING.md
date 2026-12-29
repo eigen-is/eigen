@@ -186,7 +186,7 @@ A push to `main` runs no gates and publishes `:main`. A newer push waits for a r
 
 ## Dependencies are bumped right after a release tag
 
-Bump them and read `bun audit` right after a `v*` tag, never in the days before one, so an upstream break surfaces with weeks to fix it. Run `bun update --recursive` (a plain run updates only the root's dependencies), then `bun dedupe`. While the editor stack and router row in [ROADMAP.md](ROADMAP.md#every-app) is open, raise the versions in the `package.json` files by hand and run `bun install`, then `bun dedupe`, since `bun update --recursive` moves TipTap, y-tiptap and the TanStack router too, even when you name other packages. The one exception before a tag is a security fix the owner asks for, bumped on its own.
+Bump them and read `bun audit` right after a `v*` tag, never in the days before one, so an upstream break surfaces with weeks to fix it. Run `bun update --recursive` (a plain run updates only the root's dependencies), then `bun dedupe`. While the editor stack row in [ROADMAP.md](ROADMAP.md#every-app) is open, raise the versions in the `package.json` files by hand and run `bun install`, then `bun dedupe`, since `bun update --recursive` moves TipTap and y-tiptap too, even when you name other packages. The one exception before a tag is a security fix the owner asks for, bumped on its own.
 
 A better-auth minor that adds a column lands with it, since better-auth refuses to boot without it ([DATABASE.md § Databases come in three kinds](DATABASE.md#databases-come-in-three-kinds)).
 

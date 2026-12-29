@@ -41,8 +41,9 @@ export function createLoginRouteOptions(fallback = '/', { adminsOnly = false } =
         }) => {
             if (!context.auth.isAuthenticated) return;
             const target = search.redirect || fallback;
-            // A full URL leaves by a page load; `to` would put this app's basepath in front of it.
-            throw URL.canParse(target) ? redirect({ href: target }) : redirect({ to: target });
+            // A full URL leaves by a page load, since it can be another app's page on this address, which this app's router
+            // would look for among its own. `to` would put this app's basepath in front of it.
+            throw URL.canParse(target) ? redirect({ href: target, reloadDocument: true }) : redirect({ to: target });
         },
     };
 }
