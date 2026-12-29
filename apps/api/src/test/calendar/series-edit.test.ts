@@ -6,7 +6,7 @@ import type { CreateEventRequest, EventPatchRequest } from '../../lib/calendar/t
 import { recurrenceKeyIn } from '../../lib/ical/wall-clock';
 import type { User } from '../../lib/user';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
-import { statusOf } from '../rejection-test-helpers';
+import { refusal, statusOf } from '../rejection-test-helpers';
 import { findOrFail } from '../wait-test-helpers';
 
 const TZ = 'Europe/Amsterdam';
@@ -1122,12 +1122,28 @@ describe('A rule picked on one date of a series', () => {
         expect(await shown(o)).toEqual(['03-30T08:00 Weekly']);
     });
 
-    test('a rule that ends before the edited date it is picked on drops that date', async () => {
+    test.each([
+        ['the same days, after a number of times', 'FREQ=WEEKLY;BYDAY=MO;COUNT=2'],
+        ['the same days, by a date', 'FREQ=WEEKLY;BYDAY=MO;UNTIL=20270117'],
+        ['other days, after a number of times', 'FREQ=WEEKLY;BYDAY=MO,TH;COUNT=4'],
+    ])('a rule that ends before the date it is picked on is refused and writes nothing: %s', async (_, rrule) => {
         const o = await organizer();
         const { id } = await series(o);
         await update(o, id, { scope: 'this', occurrence: '2027-01-18', title: 'Renamed' });
-        await update(o, id, { scope: 'all', occurrence: '2027-01-18', rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=2' });
-        expect(await shown(o)).toEqual(['01-04T09:00 Weekly', '01-11T09:00 Weekly']);
+        const { etag } = await master(o);
+        expect(await refusal(update(o, id, { scope: 'all', occurrence: '2027-01-18', rrule }))).toEqual({
+            status: 400,
+            message: 'This schedule ends before the date you opened. Choose a later end, or This and following events.',
+        });
+        expect((await master(o)).etag).toBe(etag);
+    });
+
+    // The calendar shows no repeats of a rule with this many dates, so it has no end to refuse.
+    test('a rule with more dates than a series may have is no refusal', async () => {
+        const o = await organizer();
+        const { id } = await series(o);
+        const saved = await update(o, id, { scope: 'all', occurrence: '2027-01-18', rrule: 'FREQ=DAILY;COUNT=5000' });
+        expect(saved.rrule).toBeNull();
     });
 
     // Daily since 1995 is more dates than an edit works out, so it may count only those near the edited ones.

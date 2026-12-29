@@ -9,7 +9,7 @@ import type ICAL from 'ical.js';
 import { ApiError } from '../core';
 import { copyResource } from '../ical';
 import type { EventPatch, VEventEdit, WriteContext } from '../ical/ical-component';
-import { MAX_RECURRENCE_START } from '../ical/recurrence-limits';
+import { isExpandableRrule, MAX_RECURRENCE_START } from '../ical/recurrence-limits';
 import {
     computeOccurrenceTimes,
     DAY_MS,
@@ -200,6 +200,20 @@ function seriesEdits(
     // An imported start its rule leaves out stays where it is until the user moves the series or picks a rule.
     const after = picked || goesAlong ? settleRule(placed, anchor) : placed;
     const shown = occurrenceDateToString(new Date(now));
+    const isDate = ruleYields(after.rrule, after.startTime, after.timezone, [shown])(shown);
+    const begin = seriesDay(after);
+    // A picked end may not take away the day the user is looking at.
+    if (
+        picked &&
+        !isDate &&
+        isExpandableRrule(picked, begin) &&
+        firstFrom(picked, new Date(shown), begin).getTime() === Date.parse(shown)
+    ) {
+        throw new ApiError(
+            400,
+            'This schedule ends before the date you opened. Choose a later end, or This and following events.',
+        );
+    }
     let moves = new Map<string, string | null>();
     if (picked) moves = pickedMoves(series, yields, after, opened, shown);
     else if (kept && isSeriesMove(master, after)) moves = seriesMoves(series, yields, after, opened, kept.along);
