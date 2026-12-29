@@ -9,6 +9,8 @@ import { messages, NEWEST_FIRST, olderThan, SEARCHABLE_MESSAGES } from '../chat/
 import { searchableMessageText, searchNames } from '../chat/search-text';
 import type { Mount } from '../mount';
 import { CONTAINER_DATA_DB } from '../mount/container-dbs';
+import type { CappedText } from '../search/limits';
+import { appendCapped } from '../search/limits';
 
 const CHAT_CONTENT_PAGE = 512;
 
@@ -21,11 +23,11 @@ export async function readChatContent(mount: Mount, drivePath: DrivePath, capByt
     const nameOf = searchNames();
 
     // It reads the newest messages a page at a time, on the same keyset as getMessagesForUser, and stops once
-    // `out` reaches capBytes. So a long chat never loads more than one page past the cap.
+    // `out` is full. So a long chat never loads more than one page past the cap.
     return mount.withDatabase(CHAT_ROOM_DB_CONFIG, dataDbPath.id, async (managedDb) => {
-        let out = '';
+        const out: CappedText = { parts: [], bytes: 0 };
         let before: { createdAt: Date; rowid: number } | undefined;
-        while (out.length < capBytes) {
+        while (true) {
             const page = managedDb.db
                 .select({
                     type: messages.type,
@@ -40,13 +42,11 @@ export async function readChatContent(mount: Mount, drivePath: DrivePath, capByt
                 .limit(CHAT_CONTENT_PAGE)
                 .all();
             for (const row of page) {
-                const piece = `${await nameOf(row.author)}: ${await searchableMessageText(row, nameOf)}\n`;
-                if (out.length + piece.length > capBytes) return out;
-                out += piece;
+                const line = `${await nameOf(row.author)}: ${await searchableMessageText(row, nameOf)}`;
+                if (!appendCapped(out, line, capBytes)) return out.parts.join('\n');
             }
-            if (page.length < CHAT_CONTENT_PAGE) break;
+            if (page.length < CHAT_CONTENT_PAGE) return out.parts.join('\n');
             before = page[page.length - 1];
         }
-        return out;
     });
 }

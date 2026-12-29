@@ -63,7 +63,7 @@ A `bm25()` score is comparable only within one index, so two mounts can't be mer
 - Stickies and chat are light reads on the main thread: card and column text, and the newest chat messages. A card's description is indexed without its HTML tags; a board indexed before that keeps them in its body until its next edit. A chat indexes what a bystander reads: an emote as its sentence, a mention as the person's name, never a member's address, and no whispers ([CHAT.md](CHAT.md#emotes-are-stored-as-keys-and-phrased-per-viewer)).
 - A plain-text or code file qualifies through `isSearchableTextFile`. Its first 100 KB come through `mount.readBytes` with a limit, so a huge file is never read whole. An `.ics` indexes its raw text too.
 
-Each body is capped at `CONTENT_INDEX_MAX_BYTES` (`search/limits.ts`, about 100 KB), so one huge file can't dominate the index. The transform's collectors, a board and a .vcf cut to that UTF-8 byte budget at a code-point boundary (`appendCapped`). A plain text file's bytes are decoded without the character the cut splits. The preview renderers and the export pipeline are not reused: the first emits capped HTML, the second embeds media and can densify a sparse sheet.
+Each body is capped at `CONTENT_INDEX_MAX_BYTES` (`search/limits.ts`, about 100 KB), so one huge file can't dominate the index. The transform's collectors, a chat, a board and a .vcf cut to that UTF-8 byte budget at a code-point boundary (`appendCapped`). A plain text file's bytes are decoded without the character the cut splits. The preview renderers and the export pipeline are not reused: the first emits capped HTML, the second embeds media and can densify a sparse sheet.
 
 ## A .vcf indexes its cards, an .eml nothing
 

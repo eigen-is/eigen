@@ -1,6 +1,6 @@
 // The cap on the body text search indexes per file, and how a collector keeps to it. The transform process collects the
-// text of a doc or a sheet, and the main thread that of a board or a .vcf. Both import this module, which loads neither
-// one's readers.
+// text of a doc or a sheet, and the main thread that of a chat, a board or a .vcf. Both import this module, which
+// loads neither one's readers.
 
 import { truncateToBytes } from '@workspace/lib/validation';
 
