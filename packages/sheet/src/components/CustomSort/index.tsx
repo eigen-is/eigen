@@ -21,7 +21,8 @@ import type { Selection } from '../../state';
 import { clipToUsedExtent, rectOf, scalarText } from '../../state';
 import { sortRange } from '../../state/writers/data';
 
-// `selection` is the one range selected as the dialog opened, which the sort sorts.
+// `selection` is the one range selected as the dialog opened, which the sort sorts, a whole column with the rows that
+// came since.
 export function CustomSort({ selection }: { selection: Selection }) {
     const { setContext } = useContext(WorkbookContext);
     const book = useWorkbook((c) => c.book);
@@ -63,7 +64,7 @@ export function CustomSort({ selection }: { selection: Selection }) {
                             column: columnStart + key.column,
                             ascending: key.ascending,
                         }));
-                        sortRange(ctx, derive, rectOf(selection), byColumn, hasHeaderRow);
+                        sortRange(ctx, derive, rectOf(range), byColumn, hasHeaderRow);
                     })
                 }
             >

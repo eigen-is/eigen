@@ -116,6 +116,20 @@ test('Sort hands the worker the range and its keys, each its own way, and closes
     expect(dialog.dialogs()).toHaveLength(0);
 });
 
+test('rows a peer adds while it is open sort with the whole column it opened on', async () => {
+    const whole = { row: [0, 2], column: [0, 1], column_select: true };
+    const dialog = await renderSheetDialog((d) => d.showDialog(createElement(CustomSort, { selection: whole })), {
+        sheets: LETTERS,
+    });
+    await dialog.setContext((ctx) => {
+        const [sheet] = ctx.sheets;
+        ctx.sheets = [{ ...sheet, data: [...(sheet.data ?? []), [cell('d'), cell(4)]] }];
+    });
+    expect(dialog.dialogs()[0]?.textContent).toContain('Sort range from A1 to B4');
+    await dialog.click('Sort');
+    expect(dialog.derived()).toMatchObject([{ kind: 'sort', rect: [0, 0, 3, 1] }]);
+});
+
 test('a ticked header row stays in place and only the rows below it sort, and a removed key goes', async () => {
     const dialog = await openWithHeaders();
     await tickHeaderRow();
