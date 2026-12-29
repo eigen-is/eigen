@@ -31,10 +31,11 @@ import { CommentIndicator } from '@workspace/ui/components/comments';
 import type { CoupledSize } from '@workspace/ui/components/properties-panel';
 import type { ObjectTransformProps } from '@workspace/ui/components/transform/object-transform';
 import { ObjectTransform } from '@workspace/ui/components/transform/object-transform';
+import { usePointerDrag } from '@workspace/ui/hooks/use-pointer-drag';
 import { cn } from '@workspace/ui/lib/utils';
 import type React from 'react';
 import type { ReactNode } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { cornerMarkOf, SHOWN_CARD_ATTRIBUTE } from './comment-mark';
 import type { PaperRoom } from './positioned-figure';
 import { roomOnPaper } from './positioned-figure';
@@ -244,59 +245,34 @@ function useFigureMove({ editor, getPos, selected }: Pick<NodeViewProps, 'editor
     startMove: (e: React.PointerEvent, onClick?: (e: React.PointerEvent) => void) => void;
 } {
     const [travel, setTravel] = useState<FigureShift | null>(null);
-    // The gesture's document listeners end with it, or with the view.
-    const gesture = useRef<AbortController | null>(null);
-    useEffect(() => () => gesture.current?.abort(), []);
+    const startDrag = usePointerDrag();
 
     const startMove = (e: React.PointerEvent, onClick?: (e: React.PointerEvent) => void) => {
         const pos = getPos();
         if (e.button !== 0 || !editor.isEditable || pos === undefined) return;
         // A finger on an image that isn't selected scrolls the page.
         if (e.pointerType === 'touch' && !selected) return;
-        // ProseMirror then sees no mousedown, so it neither selects text nor starts the browser's drag.
-        e.preventDefault();
         if (!selected) {
             editor.view.focus();
             editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, pos)));
         }
         const scale = pageScale(editor.view.dom);
-        const { clientX, clientY, pointerId } = e;
         let moved: FigureShift | null = null;
-        gesture.current?.abort();
-        const controller = new AbortController();
-        gesture.current = controller;
-        const end = (commit: boolean) => {
-            controller.abort();
-            setTravel(null);
-            const at = getPos();
-            if (commit && moved && at !== undefined) editor.commands.moveFigure(at, moved);
-            else if (commit && onClick) onClick(e);
-        };
-        const { signal } = controller;
-        document.addEventListener(
-            'pointermove',
-            (me) => {
-                if (me.pointerId !== pointerId) return;
-                const still = Math.hypot(me.clientX - clientX, me.clientY - clientY) <= CLICK_SLOP;
-                if (onClick && !moved && still) return;
-                moved = { dx: (me.clientX - clientX) / scale, dy: (me.clientY - clientY) / scale };
+        // It prevents the press, so ProseMirror sees no mousedown and neither selects text nor starts the browser's drag.
+        startDrag(e, {
+            threshold: onClick ? CLICK_SLOP : 0,
+            move: (at) => {
+                moved = { dx: (at.clientX - e.clientX) / scale, dy: (at.clientY - e.clientY) / scale };
                 setTravel(moved);
             },
-            { signal },
-        );
-        document.addEventListener('pointerup', (pe) => pe.pointerId === pointerId && end(true), { signal });
-        document.addEventListener('pointercancel', (pe) => pe.pointerId === pointerId && end(false), { signal });
-        // Ahead of the editor's keymap, whose Escape would put the caret beside the figure mid-drag.
-        document.addEventListener(
-            'keydown',
-            (ke) => {
-                if (ke.key !== 'Escape') return;
-                ke.preventDefault();
-                ke.stopPropagation();
-                end(false);
+            end: () => {
+                setTravel(null);
+                const at = getPos();
+                if (moved && at !== undefined) editor.commands.moveFigure(at, moved);
+                else onClick?.(e);
             },
-            { signal, capture: true },
-        );
+            cancel: () => setTravel(null),
+        });
     };
 
     return { travel, startMove };

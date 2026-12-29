@@ -638,6 +638,18 @@ test('Escape drops a drag in progress', async () => {
     expect(editor.state.doc.nodeAt(4)?.attrs['offsetX']).toBe(30);
 });
 
+test('a window that loses the focus in a drag lands it once, and the bare mouse then moves nothing', async () => {
+    const { editor, box } = await mountPositioned();
+    await pointer(box, 'pointerdown', 200, 200);
+    await pointer(document, 'pointermove', 250, 200);
+    await act(async () => window.dispatchEvent(new Event('blur')));
+    expect(editor.state.doc.nodeAt(4)?.attrs['offsetX']).toBe(80);
+    await pointer(document, 'pointermove', 300, 300);
+    expect(placeOf(box).left).toBe('80px');
+    await pointer(document, 'pointerup', 300, 300);
+    expect(editor.state.doc.nodeAt(4)?.attrs).toMatchObject({ offsetX: 80, offsetY: 40 });
+});
+
 // The north-west grip keeps the bottom right corner where it is, so the offsets follow the size.
 test('a north-west grip that grows a positioned figure moves its offsets by the growth', async () => {
     const { editor, box } = await mountPositioned();
