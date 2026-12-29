@@ -16,7 +16,7 @@ import {
 } from '@workspace/lib/api';
 import { useAuth, useIsGuest, useMyReference } from '@workspace/lib/auth';
 import { useUnreadNotificationCount } from '@workspace/lib/notification';
-import { useBrand, useDemoMode, useEnabledApps } from '@workspace/lib/public';
+import { useBrandName, useDemoMode, useEnabledApps } from '@workspace/lib/public';
 import { useTheme } from '@workspace/lib/space';
 import { THEMES } from '@workspace/lib/types/settings';
 import { cn } from '@workspace/ui/lib/utils';
@@ -59,6 +59,7 @@ type TopbarProps = {
     rootRoute: {
         useNavigate: () => NavigateFunction;
     };
+    aboutEigen?: boolean;
 };
 
 const GUEST_APPS = new Set(['Drive', 'Docs', 'Stickies', 'Slides', 'Vector', 'Sheets', 'Chat']);
@@ -242,11 +243,12 @@ function LoginButton() {
     );
 }
 
-export function Topbar({ rootRoute }: TopbarProps) {
+export function Topbar({ rootRoute, aboutEigen = false }: TopbarProps) {
     const { appName, documentTitle, documentPeople, isMobile } = useLayout();
     const auth = useAuth();
     const isGuest = useIsGuest();
-    const { inWords: brand } = useBrand();
+    const serverName = useBrandName();
+    const brand = aboutEigen ? 'eigen' : serverName;
     const { data: unreadCount = 0 } = useUnreadNotificationCount(auth.user?.id ?? '');
 
     useEffect(() => {
@@ -270,7 +272,11 @@ export function Topbar({ rootRoute }: TopbarProps) {
                             <EigenLogo className="h-5 w-5" />
                         </div>
                     )}
-                    <AppLogo appName={appName.toLowerCase()} besidePeople={!!documentPeople?.people.length} />
+                    <AppLogo
+                        appName={appName.toLowerCase()}
+                        aboutEigen={aboutEigen}
+                        besidePeople={!!documentPeople?.people.length}
+                    />
                 </div>
 
                 <div className="flex justify-center min-w-0">

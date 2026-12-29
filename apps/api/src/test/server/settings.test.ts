@@ -178,7 +178,7 @@ describe('appearance', () => {
     });
 
     // The server settings are the whole worker's.
-    afterAll(async () => {
+    afterEach(async () => {
         await updateServerSettings({ appearance: DEFAULT_APPEARANCE });
     });
 
@@ -188,22 +188,57 @@ describe('appearance', () => {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ appearance }),
         });
-    const publicAppearance = async () =>
-        (await assertJson<PublicConfig>(await ctx.app.handle(new Request('http://localhost/p/config')))).appearance;
+    const visit = (path: string, headers: Record<string, string> = {}) =>
+        ctx.app.handle(new Request(`http://localhost${path}`, { headers }));
+    const look = async (query = '') => (await visit(`/p/look.css${query}`)).text();
 
     test('a visitor without a login gets the look the owner saved, and null puts a size back', async () => {
-        const logo = `data:image/png;base64,${Buffer.from(TEST_PNG_BYTES).toString('base64')}`;
-        const look = { name: 'acme', logo, accentColor: '#7f22fe', css: '.app-topbar { color: red; }' };
-        expect((await putAppearance({ ...look, radius: 12, phone: { gutterX: 10 } })).status).toBe(200);
-        expect(await publicAppearance()).toEqual({
-            ...DEFAULT_APPEARANCE,
-            ...look,
-            radius: 12,
-            phone: { ...DEFAULT_APPEARANCE.phone, gutterX: 10 },
-        });
+        expect(await look()).toBe('');
+        const css = '.app-topbar { color: red; }';
+        expect((await putAppearance({ name: 'acme', css, radius: 12, phone: { gutterX: 10 } })).status).toBe(200);
+
+        const answer = await visit('/p/look.css');
+        expect(answer.headers.get('Content-Type')).toStartWith('text/css');
+        const saved = await answer.text();
+        for (const rule of ['--radius: 12px', '--app-gutter-x: 10px', 'content: "acme"', css]) {
+            expect(saved).toContain(rule);
+        }
+        const config = await assertJson<PublicConfig>(await visit('/p/config'));
+        expect(config.brandName).toBe('acme');
 
         expect((await putAppearance({ radius: null, phone: { gutterX: null } })).status).toBe(200);
-        expect(await publicAppearance()).toEqual({ ...DEFAULT_APPEARANCE, ...look });
+        expect(await look()).not.toMatch(/--radius|--app-gutter-x/);
+    });
+
+    test("Admin's look leaves out the owner's CSS, which could hide the page that undoes it", async () => {
+        const css = 'body { display: none; }';
+        expect((await putAppearance({ css, radius: 12 })).status).toBe(200);
+        expect(await look()).toContain(css);
+        const admin = await look('?custom=off');
+        expect(admin).toContain('--radius: 12px');
+        expect(admin).not.toContain(css);
+    });
+
+    test('a browser that has the look gets a 304 until the owner changes it', async () => {
+        const etag = (await visit('/p/look.css')).headers.get('ETag') ?? '';
+        expect((await visit('/p/look.css', { 'If-None-Match': etag })).status).toBe(304);
+        expect((await putAppearance({ radius: 3 })).status).toBe(200);
+        expect((await visit('/p/look.css', { 'If-None-Match': etag })).status).toBe(200);
+    });
+
+    test('the logo is served as the file it was, and the script in an SVG never runs', async () => {
+        const saveLogo = (type: string, bytes: Uint8Array) =>
+            putAppearance({ logo: `data:${type};base64,${Buffer.from(bytes).toString('base64')}` });
+        expect((await visit('/p/logo')).status).toBe(404);
+
+        expect((await saveLogo('image/png', TEST_PNG_BYTES)).status).toBe(200);
+        const png = await visit('/p/logo');
+        expect(png.headers.get('Content-Type')).toBe('image/png');
+        expect(new Uint8Array(await png.arrayBuffer())).toEqual(TEST_PNG_BYTES);
+
+        const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>');
+        expect((await saveLogo('image/svg+xml', svg)).status).toBe(200);
+        expect((await visit('/p/logo')).headers.get('Content-Security-Policy')).toContain('sandbox');
     });
 
     test.each([
@@ -213,14 +248,14 @@ describe('appearance', () => {
         ['a gutter wider than a phone', { phone: { gutterX: 500 } }],
         ['a name longer than the top bar', { name: 'a'.repeat(BRAND_NAME_MAX_LENGTH + 1) }],
     ])('refuses %s', async (_what, appearance) => {
-        const before = await publicAppearance();
+        const before = getServerSettings().appearance;
         expect((await putAppearance(appearance)).status).toBe(422);
-        expect(await publicAppearance()).toEqual(before);
+        expect(getServerSettings().appearance).toEqual(before);
     });
 
     test('a member cannot change the look', async () => {
         expect((await putAppearance({ name: 'bob' }, ctx.bob.user.sessionToken)).status).toBe(403);
-        expect((await publicAppearance()).name).not.toBe('bob');
+        expect(getServerSettings().appearance.name).not.toBe('bob');
     });
 });
 

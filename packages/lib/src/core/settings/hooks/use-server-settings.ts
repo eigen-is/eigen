@@ -29,10 +29,26 @@ export function useUpdateServerSettings() {
             if (res.error) throw new AppError(res);
             return res.data;
         },
-        onSuccess: () => {
+        onSuccess: (_, body) => {
             invalidateServerSettings(queryClient);
+            if (body?.appearance) reloadLook();
             toast.success('Server settings saved');
         },
         onError: onMutationError,
     });
+}
+
+// The server's look is a stylesheet of the page itself, so a saved one shows without a reload. The old one stays until
+// the new one is there, or the page would show Eigen's own look between them.
+function reloadLook(): void {
+    const current = document.querySelector<HTMLLinkElement>('link#eigen-look');
+    if (!current) return;
+    const next = document.createElement('link');
+    next.rel = 'stylesheet';
+    next.id = current.id;
+    const url = new URL(current.href);
+    url.searchParams.set('saved', String(Date.now()));
+    next.href = url.href;
+    next.onload = () => current.remove();
+    current.after(next);
 }

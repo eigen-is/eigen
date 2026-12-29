@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2991 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2992 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -674,7 +674,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useMarkNotificationRead` | `@workspace/lib/notification` | packages/lib/src/core/notification/hooks/use-notifications.ts |
 | `useNotifications` | `@workspace/lib/notification` | packages/lib/src/core/notification/hooks/use-notifications.ts |
 | `useUnreadNotificationCount` | `@workspace/lib/notification` | packages/lib/src/core/notification/hooks/use-notifications.ts |
-| `useBrand` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
+| `useBrandName` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useDemoMode` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useEnabledApps` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useHasMailAccount` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
@@ -1378,7 +1378,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1649)
+## Utilities & constants (1650)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1970,6 +1970,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `VCARD_MAX_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/contact.ts |
 | `WAITLIST_NOTES_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/public.ts |
 | `XLSX_MIME` | `@workspace/lib/constants` | packages/lib/src/constants/mime.ts |
+| `APP_COLOR_VARIABLES` | `@workspace/lib/constants/appearance` | packages/lib/src/constants/appearance.ts |
 | `APPEARANCE_SIZE_KEYS` | `@workspace/lib/constants/appearance` | packages/lib/src/constants/appearance.ts |
 | `APPEARANCE_SIZES` | `@workspace/lib/constants/appearance` | packages/lib/src/constants/appearance.ts |
 | `BRAND_NAME_MAX_LENGTH` | `@workspace/lib/constants/appearance` | packages/lib/src/constants/appearance.ts |

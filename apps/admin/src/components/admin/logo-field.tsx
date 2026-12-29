@@ -1,6 +1,6 @@
 // The logo row of Admin's Appearance page: the logo the form holds, a button that picks another file and one that
 // removes it. The file stays in the form as a data URL until the page saves. One of a kind the server doesn't take, or
-// too big to go along with every page, is refused under the buttons.
+// too big, is refused under the buttons.
 
 import { LOGO_MAX_KB, LOGO_TYPES } from '@workspace/lib/constants/appearance';
 import { Button } from '@workspace/ui/components/button';

@@ -10,7 +10,7 @@ export const Route = createFileRoute('/support')({
 
 function SupportLayout() {
     return (
-        <AppShell appName="support" rootRoute={Route}>
+        <AppShell appName="support" aboutEigen rootRoute={Route}>
             <Outlet />
         </AppShell>
     );

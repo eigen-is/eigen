@@ -1,14 +1,13 @@
 // What the owner may change about how this server looks, on Admin's Appearance page: the limits its form and the
-// settings route share, the sizes it offers with Eigen's own value for each screen, and the look of a server nobody
-// changed.
+// settings route share, the sizes it offers with Eigen's own value for each screen, the variables an accent color for
+// every app sets, and the look of a server nobody changed.
 
 import type { ServerAppearance } from '../types/settings';
 
 export const BRAND_NAME_MAX_LENGTH = 24;
 export const CUSTOM_CSS_MAX_LENGTH = 20_000;
 
-// The logo travels inside the public config, which every page asks for, so it has to stay small.
-export const LOGO_MAX_KB = 64;
+export const LOGO_MAX_KB = 256;
 export const LOGO_TYPES = ['image/svg+xml', 'image/png', 'image/webp'] as const;
 
 export const RADIUS_MAX = 24;
@@ -23,6 +22,22 @@ export const APPEARANCE_SIZES = {
     topbar: { label: 'Top bar height', variable: '--app-topbar-h', min: 40, max: 96, computer: 48, phone: 48 },
     toolbar: { label: 'Toolbar height', variable: '--app-toolbar-h', min: 40, max: 96, computer: 48, phone: 48 },
 } as const;
+
+// The color of every app in the registry, which the API can't read, as it holds React icons.
+export const APP_COLOR_VARIABLES = [
+    'admin',
+    'calendar',
+    'chat',
+    'contacts',
+    'docs',
+    'drive',
+    'mail',
+    'sheets',
+    'slides',
+    'space',
+    'stickies',
+    'vector',
+].map((app) => `--app-${app}-color`);
 
 const OWN_SIZES = { gutterX: null, gutterY: null, topbar: null, toolbar: null };
 

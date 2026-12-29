@@ -41,6 +41,7 @@ describe('buildContentSecurityPolicy', () => {
         const dev = buildContentSecurityPolicy({ dev: true, apiHost: DEV_API });
         expect(dev).toContain(`connect-src 'self' ${DEV_API} ws://localhost:8000`);
         expect(dev).toContain(`frame-src 'self' blob: ${DEV_API}`);
+        expect(dev.split('; ')).toContain(`style-src 'self' 'unsafe-inline' ${DEV_API}`); // the server's own look
         expect(dev).toContain(`${DEV_API}`); // img-src + media-src also carry it
         expect(dev.split('; ')).toContain(`form-action 'self' ${DEV_API}`); // a zip download posts a form
         expect(dev).toContain("script-src 'self' 'unsafe-inline'"); // Vite dev preamble is inline

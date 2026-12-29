@@ -7,7 +7,6 @@
 
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { getDemoEnterUrl, getSpaceAppUrl } from '@workspace/lib/api';
-import { DEFAULT_APPEARANCE } from '@workspace/lib/constants/appearance';
 import { referenceOf } from '@workspace/lib/types/owner';
 import type { ReactNode } from 'react';
 import { installHappyDom } from '../../../happy-dom';
@@ -25,6 +24,7 @@ type Session = {
 let session: Session = { isAuthenticated: false, isLoading: false, user: null };
 let guest = false;
 let demoMode = false;
+let serverName = 'eigen';
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({
@@ -36,6 +36,7 @@ mock.module('@workspace/lib/auth', () => ({
 const realPublic = { ...(await import('@workspace/lib/public')) };
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
+    useBrandName: () => serverName,
     useDemoMode: () => demoMode,
     useEnabledApps: () => [],
 }));
@@ -64,10 +65,10 @@ const { Topbar } = await import('../../../../components/layout/app/topbar');
 
 const layout = { ...LAYOUT, appName: 'blog', sidebarMode: 'none' as const };
 
-async function renderBar(appName = 'blog', documentTitle = ''): Promise<HTMLElement> {
+async function renderBar(appName = 'blog', documentTitle = '', aboutEigen = false): Promise<HTMLElement> {
     const { container } = await renderInDocument(
         <LayoutContext.Provider value={{ ...layout, appName, documentTitle }}>
-            <Topbar rootRoute={{ useNavigate: () => () => {} }} />
+            <Topbar rootRoute={{ useNavigate: () => () => {} }} aboutEigen={aboutEigen} />
         </LayoutContext.Provider>,
     );
     return container;
@@ -77,6 +78,7 @@ beforeEach(() => {
     session = { isAuthenticated: false, isLoading: false, user: null };
     guest = false;
     demoMode = false;
+    serverName = 'eigen';
 });
 
 // The bar's icon link, found by its accessible name.
@@ -190,7 +192,6 @@ test("a guest's account menu shows the session's name over their address", async
     const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
         Object.assign(
             async (input: URL | RequestInfo, init?: RequestInit) => {
-                if (String(input).endsWith('/p/config')) return Response.json({ appearance: DEFAULT_APPEARANCE });
                 if (!String(input).endsWith('/users/lookup')) return Response.json([]);
                 const { ids }: { ids: string[] } = JSON.parse(String(init?.body ?? '{"ids":[]}'));
                 return Response.json(
@@ -206,4 +207,16 @@ test("a guest's account menu shows the session's name over their address", async
     expect(label?.querySelector('p')?.textContent).toBe('Gina Guest');
     expect(label?.textContent).toContain('gina@outside.org');
     fetchSpy.mockRestore();
+});
+
+test("the wordmark and the tab take the server's own name, but say eigen on a page about Eigen", async () => {
+    serverName = 'acme';
+    const ownWord = (bar: HTMLElement) => bar.querySelector('.eigen-brand .eigen-brand-word');
+    expect(ownWord(await renderBar('mail'))).not.toBeNull();
+    expect(document.title).toBe('acme|mail⟩');
+
+    const bar = await renderBar('blog', '', true);
+    expect(ownWord(bar)).toBeNull();
+    expect(bar.textContent).toContain('eigen');
+    expect(document.title).toBe('eigen|blog⟩');
 });

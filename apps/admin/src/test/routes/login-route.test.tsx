@@ -1,7 +1,6 @@
 // The Admin app is for admins, and an admin always signs in with a password, so its login page offers no SSO even on a
 // server that has it. Every other app's does.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
-import { DEFAULT_APPEARANCE } from '@workspace/lib/constants/appearance';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -19,12 +18,7 @@ mock.module('@workspace/lib/admin', () => ({
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
     usePublicConfig: () => ({
-        data: {
-            mailDomain: 'tuimel.example',
-            demoMode: false,
-            ssoDomains: ['acme.example'],
-            appearance: DEFAULT_APPEARANCE,
-        },
+        data: { mailDomain: 'tuimel.example', demoMode: false, ssoDomains: ['acme.example'] },
         isPending: false,
     }),
 }));

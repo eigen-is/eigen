@@ -16,6 +16,14 @@ A page a public link opens sits outside `_auth`, because a visitor with no login
 
 The marketing routes in `apps/index` use `AppShell` without `EigenApp`, so `PaletteRunner` renders nothing when the palette provider is missing, and nothing for a signed-out visitor. The palette itself is [COMMAND-PALETTE.md](COMMAND-PALETTE.md).
 
+## A server's own look is one stylesheet
+
+The owner's look (`settings.appearance`) reaches a page as `GET /p/look.css`, which `lookCss` (`apps/api/src/lib/config/look.ts`) writes from the settings. `lookPlugin` in `vite.shared.config.ts` links it at the top of every page's `<body>`. A stylesheet there holds the first paint, so Eigen's own colors never show first, and it comes after Eigen's styles both in dev, where Vite adds those to the head at runtime, and in a build. Its rules sit in no cascade layer, so they win over our classes and Tailwind's utilities. The browser asks for it on every page load and gets a 304 while nothing changed.
+
+The name and the logo are in the stylesheet too: `BrandName` draws an empty logo and the word "eigen", and the rules fill the one and replace the other. That way the landing page, which is built ahead of time, shows the server's name from the first paint. A page about Eigen itself, such as About, Support or the blog, sets `aboutEigen` on `AppShell`, and its wordmark and tab say eigen on every server.
+
+Admin links it with `?custom=off`, which leaves out the owner's own CSS, so a rule that hides every page can still be undone. A size has one value for a computer and one for a phone, split where `useIsMobile` splits. The accent color moves darker on the light page and lighter on the dark one until text in it reads. `.eigen-paper` declares its own values, so a document looks the same on every server.
+
 ## Every page is a `ColumnLayout` of `Column`s with the toolbar as a prop
 
 The toolbar is the `toolbar` prop of a `Column`, never part of the page content. `Column` draws it in the `app-toolbar` bar, so every page has the same toolbar height and the phone's back has one home.

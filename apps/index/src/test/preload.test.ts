@@ -1,6 +1,7 @@
 // A built app page starts what every app needs first beside its scripts: the session, the server's config and the font
 // of its text. The browser hands a preload to the app's own request only when both name the same URL and send the
-// cookies alike. The website's pages are drawn before any script runs, so they start nothing.
+// cookies alike. The website's pages are drawn before any script runs, so they start nothing. Every page loads the
+// server's own look, after Eigen's styles.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +12,9 @@ import { createAppConfig } from '../../../../vite.shared.config';
 const root = mkdtempSync(path.join(tmpdir(), 'eigen-preload-'));
 
 beforeAll(() => {
-    writeFileSync(path.join(root, 'index.html'), '<script type="module" src="./main.ts"></script>');
+    const page =
+        '<html><head></head><body><div id="app"></div><script type="module" src="./main.ts"></script></body></html>';
+    writeFileSync(path.join(root, 'index.html'), page);
     const fontRules = path.resolve(import.meta.dirname, '../../../../packages/ui/src/styles/fonts.css');
     writeFileSync(path.join(root, 'main.ts'), `import ${JSON.stringify(fontRules)};`);
 });
@@ -52,5 +55,22 @@ describe('the preloads of a built page', () => {
 
     test('a page of the website starts nothing', async () => {
         expect(preloads(await builtPage('index'))).toEqual([]);
+    });
+});
+
+describe("the server's own look in a built page", () => {
+    const stylesheets = (html: string) =>
+        [...html.matchAll(/<link rel="stylesheet"[^>]*href="([^"]*)"/g)].map(([, href]) => href);
+
+    test('comes before the content, which waits for it, and after the styles of Eigen itself', async () => {
+        for (const appName of ['drive', 'index']) {
+            const page = await builtPage(appName);
+            expect(stylesheets(page)).toEqual([expect.stringContaining('/assets/'), '/eigen/p/look.css']);
+            expect(page.indexOf('look.css')).toBeLessThan(page.indexOf('<div id="app">'));
+        }
+    });
+
+    test("leaves the owner's own CSS out of Admin", async () => {
+        expect(stylesheets(await builtPage('admin'))).toContain('/eigen/p/look.css?custom=off');
     });
 });

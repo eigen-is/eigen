@@ -5,7 +5,6 @@
 // as typed, trimmed, and a work email in the form its account has. A config read that fails says so in the card, with a
 // way to read it again.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
-import { DEFAULT_APPEARANCE } from '@workspace/lib/constants/appearance';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ReactElement } from 'react';
 import { installHappyDom } from '../../../happy-dom';
@@ -43,9 +42,7 @@ mock.module('@workspace/lib/auth', () => ({
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
     usePublicConfig: () => ({
-        data: configFailed
-            ? undefined
-            : { mailDomain: 'tuimel.example', demoMode: false, ssoDomains, appearance: DEFAULT_APPEARANCE },
+        data: configFailed ? undefined : { mailDomain: 'tuimel.example', demoMode: false, ssoDomains },
         isError: configFailed,
         isFetching: false,
         refetch: refetchConfig,

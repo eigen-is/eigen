@@ -2,8 +2,7 @@
 // It owns the layout state that useLayout() hands to the app, such as the app name, the document
 // title, who else is in the document, whom you follow there and whether the sidebar is open. For a
 // signed-in user it also mounts the command palette and the create dialogs the palette opens. At its
-// foot sit the strips that speak to every app, such as the warning of a restart the server announced. It draws the
-// server's own look too, such as its accent color.
+// foot sit the strips that speak to every app, such as the warning of a restart the server announced.
 
 import { Outlet } from '@tanstack/react-router';
 import { openMailComposeWith } from '@workspace/lib/api';
@@ -25,7 +24,6 @@ import { DriveCreateFolder } from '../../drive/drive-create-folder';
 import { useOptionalPreview, usePreview } from '../../preview-provider/preview-provider';
 import type { SidebarProps } from '../sidebar/sidebar-container';
 import { SidebarContainer } from '../sidebar/sidebar-container';
-import { AppearanceStyle } from './appearance-style';
 import { CommandPalette } from './command-palette/command-palette';
 import { usePaletteShortcuts } from './command-palette/use-palette-shortcuts';
 import { DemoBanner } from './demo-banner';
@@ -40,6 +38,8 @@ type AppShellProps = {
     };
     sidebar?: ReactNode | ((props: SidebarProps) => ReactNode);
     sidebarMode?: 'collapsible' | 'none';
+    // A page about Eigen itself, such as the blog, whose wordmark says eigen on every server.
+    aboutEigen?: boolean;
     // The mail account on screen, whose mail the palette uses. Without one it uses the user's own.
     mailOwnerId?: string;
     children?: ReactNode;
@@ -50,6 +50,7 @@ export function AppShell({
     rootRoute,
     sidebar,
     sidebarMode = 'collapsible',
+    aboutEigen = false,
     mailOwnerId,
     children,
 }: AppShellProps) {
@@ -102,10 +103,8 @@ export function AppShell({
 
     return (
         <LayoutContext.Provider value={layoutValue}>
-            {/* Admin leaves the custom CSS out, so the owner can always undo a rule that hides the page. */}
-            <AppearanceStyle customCss={initialAppName !== 'admin'} />
             <div className="flex flex-col h-dvh">
-                <Topbar rootRoute={rootRoute} />
+                <Topbar rootRoute={rootRoute} aboutEigen={aboutEigen} />
                 <PaletteRunner mailOwnerId={mailOwnerId} />
                 <div className="flex flex-1 w-full overflow-hidden">
                     {sidebar && !sidebarHidden && <SidebarContainer sidebar={sidebar} />}

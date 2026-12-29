@@ -4,7 +4,6 @@
 // that instead. The waitlist, the teams and the sign-in providers say why they failed to load, and never that there are
 // none or that the one a link names is not found.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
-import { DEFAULT_APPEARANCE } from '@workspace/lib/constants/appearance';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -72,10 +71,7 @@ mock.module('@workspace/lib/admin', () => ({
 }));
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    usePublicConfig: () => ({
-        data: { orgId: 'o1', waitlistEnabled: true, appearance: DEFAULT_APPEARANCE },
-        isLoading: false,
-    }),
+    usePublicConfig: () => ({ data: { orgId: 'o1', waitlistEnabled: true }, isLoading: false }),
 }));
 mock.module('@workspace/lib/settings', () => ({
     ...realSettings,

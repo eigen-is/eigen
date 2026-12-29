@@ -9,7 +9,6 @@ import type { AnyRoute } from '@tanstack/react-router';
 import type * as Auth from '@workspace/lib/auth';
 import type * as Collab from '@workspace/lib/collab';
 import { collabStateVersion } from '@workspace/lib/collab/collab-state';
-import { DEFAULT_APPEARANCE } from '@workspace/lib/constants/appearance';
 import { CONTAINER_MEDIA_FOLDER } from '@workspace/lib/constants/container';
 import type { AuthContextType, AuthUser } from '@workspace/lib/types/auth';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -121,7 +120,6 @@ export function visitorServer(document: Pick<DrivePath, 'type' | 'mimeType' | 'n
                 headers: { ETag: `"${collabStateVersion('epoch', 0, 0, 'state-f1')}"` },
             });
         }
-        if (pathname === '/p/config') return Response.json({ appearance: DEFAULT_APPEARANCE });
         if (pathname.startsWith('/p/')) return Response.json({});
         if (pathname.endsWith('/unread-count')) return Response.json({ count: 0 });
         if (pathname.endsWith('/watch')) return Response.json({ direct: false, viaAncestor: null });

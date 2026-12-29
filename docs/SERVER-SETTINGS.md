@@ -67,6 +67,7 @@ The shape is `ServerSettings` in `packages/lib/src/types/settings.ts`, and the d
 | `sharing.publicLinks` | Whether an item may be opened by anyone with its link. On by default | [Public links are never on a demo server](#public-links-are-never-on-a-demo-server) |
 | `landing.links` | Extra buttons on the public landing page | `GET /p/config`, which is unauthenticated |
 | `landing.showInstall` | Whether the landing page shows the one-line install command. Off by default | `GET /p/config` as `showInstall`, read by `HomeComponent` in `apps/index`, which passes it to `LandingBlocks` |
+| `appearance` | The server's own name, logo, accent color, sizes and CSS, from Admin's Appearance page | `GET /p/look.css` and `GET /p/logo`, both unauthenticated ([LAYOUT.md](LAYOUT.md#a-servers-own-look-is-one-stylesheet)); `GET /p/config` carries only `brandName`, for the tab |
 | `notifications.email` | Which events also send an email | [The notification flags gate the email only](#the-notification-flags-gate-the-email-only) |
 | `mail` | The system sender, and whether the relay may send as users | [One rule decides who a mail is from](#one-rule-decides-who-a-mail-is-from) |
 | `security.logDays` | How many whole days the security log keeps, 30 to 365, 90 by default. The daily sweep applies a change, so a lowered number deletes the older days within a day | [SECURITY-LOG.md § The sweep keeps the owner's number of days](SECURITY-LOG.md#the-sweep-keeps-the-owners-number-of-days); Admin's Security log page shows it to every admin |

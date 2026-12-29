@@ -28,6 +28,8 @@ export function buildContentSecurityPolicy({ dev, apiHost }: SecurityPolicyOptio
     const media = ["'self'", 'blob:', 'data:'];
     // Preview iframes.
     const frame = ["'self'", 'blob:'];
+    // Vite in dev and some UI libraries in production add <style> tags at runtime.
+    const style = ["'self'", "'unsafe-inline'"];
     // xhr, SSE and the ws collab socket. All same-origin in prod ('self' covers ws to the same origin).
     const connect = ["'self'"];
     // The form a zip download submits.
@@ -38,6 +40,8 @@ export function buildContentSecurityPolicy({ dev, apiHost }: SecurityPolicyOptio
         connect.push(origin, origin.replace(/^http/, 'ws'));
         frame.push(origin);
         img.push(origin);
+        // The server's look.
+        style.push(origin);
         media.push(origin);
         form.push(origin);
     }
@@ -45,8 +49,7 @@ export function buildContentSecurityPolicy({ dev, apiHost }: SecurityPolicyOptio
     return [
         "default-src 'self'",
         `script-src ${script}`,
-        // Vite in dev and some UI libraries in production add <style> tags at runtime.
-        "style-src 'self' 'unsafe-inline'",
+        `style-src ${style.join(' ')}`,
         `img-src ${img.join(' ')}`,
         `media-src ${media.join(' ')}`,
         "font-src 'self' data:",

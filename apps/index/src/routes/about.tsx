@@ -10,7 +10,7 @@ export const Route = createFileRoute('/about')({
 
 function AboutLayout() {
     return (
-        <AppShell appName="about" rootRoute={Route}>
+        <AppShell appName="about" aboutEigen rootRoute={Route}>
             <Outlet />
         </AppShell>
     );

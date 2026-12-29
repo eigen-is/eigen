@@ -1,4 +1,4 @@
-// The /p/ routes, eigen's public API surface, such as avatars, user info, the server's config, invites
+// The /p/ routes, eigen's public API surface, such as avatars, user info, the server's config and look, invites
 // and the waitlist. Pre-auth pages and external callers use them, so every route here is meant to be
 // unauthenticated: do not add `auth: true` or `.use(betterAuth)`.
 
@@ -9,9 +9,11 @@ import { Elysia, t } from 'elysia';
 import { clientOf } from '../lib/auth/access';
 import { provenSsoDomains } from '../lib/auth/sso';
 import { isDemo, isMailAppEnabled } from '../lib/config/env';
+import { brandName, lookCss } from '../lib/config/look';
 import { getPublicConfig, isSetupRequired } from '../lib/config/server-config';
 import { arePublicLinksEnabled, getServerSettings } from '../lib/config/server-settings';
-import { setCacheHeaders } from '../lib/core/http';
+import { ApiError } from '../lib/core/errors';
+import { answerRevalidated, servedFileHeaders, setCacheHeaders } from '../lib/core/http';
 import { generateFallbackSvg, getAvatarById } from '../lib/space/public';
 import { lookUpReferencesForVisitor } from '../lib/user/references';
 import {
@@ -102,11 +104,30 @@ export const publicRouter = new Elysia({ name: 'public' })
             waitlistEnabled: settings.onboarding.waitlist.enabled,
             landingLinks: settings.landing.links,
             showInstall: settings.landing.showInstall,
-            appearance: settings.appearance,
+            brandName: brandName(settings.appearance, config.orgName),
             demoMode: isDemo(),
             mailEnabled: isMailAppEnabled(),
             publicLinks: arePublicLinksEnabled(),
             // The providers' table is made with the first account, at setup.
             ssoDomains: isSetupRequired() ? [] : provenSsoDomains(),
         };
+    })
+    // Every page waits for this stylesheet before it draws, and asks each time whether it changed.
+    .get(
+        '/p/look.css',
+        async ({ query, request, set }) => {
+            const css = lookCss(getServerSettings().appearance, getPublicConfig().orgName, query.custom !== 'off');
+            set.headers['Content-Type'] = 'text/css; charset=utf-8';
+            return answerRevalidated(request, set, `"${Bun.hash(css).toString(36)}"`, async () => css);
+        },
+        // Admin leaves the owner's own CSS out, so a rule that hides the page can still be undone.
+        { query: t.Object({ custom: t.Optional(t.Literal('off')) }) },
+    )
+    // The stylesheet names the logo with its version, so a browser can keep it and a new one shows at once.
+    .get('/p/logo', ({ set }) => {
+        const [, type, base64] = getServerSettings().appearance.logo.match(/^data:([^;]+);base64,(.+)$/) ?? [];
+        if (!type || !base64) throw new ApiError(404, 'This server has no logo');
+        setCacheHeaders(set, 86400, 'public');
+        Object.assign(set.headers, servedFileHeaders(type, 'inline'), { 'Content-Type': type });
+        return Buffer.from(base64, 'base64');
     });

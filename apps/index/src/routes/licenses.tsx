@@ -35,7 +35,7 @@ export const Route = createFileRoute('/licenses')({
 
 function LicensesPage() {
     return (
-        <AppShell appName="licenses" rootRoute={Route}>
+        <AppShell appName="licenses" aboutEigen rootRoute={Route}>
             <SitePage>
                 <div className="site-wide py-12">
                     <h1 className="eigen-page-title">Open-source licenses</h1>

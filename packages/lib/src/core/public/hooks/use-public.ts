@@ -78,14 +78,10 @@ export function useHomeDataLabel(): string {
     return useMailEnabled() ? 'Mail, Contacts & Calendar' : 'Contacts & Calendar';
 }
 
-// What this server calls itself: the name and logo its wordmark shows, and the name in words, such as for the tab. A
-// server with only a logo is in words its organization.
-export function useBrand(): { name: string; logo: string; inWords: string } {
+// What this server calls itself in words, such as in the tab. The wordmark gets it from the server's stylesheet.
+export function useBrandName(): string {
     const { data } = usePublicConfig();
-    if (!data) return { name: 'eigen', logo: '', inWords: 'eigen' };
-    const { name, logo } = data.appearance;
-    if (!logo) return { name: name || 'eigen', logo, inWords: name || 'eigen' };
-    return { name, logo, inWords: name || data.orgName };
+    return data?.brandName ?? 'eigen';
 }
 
 export function useJoinWaitlist() {

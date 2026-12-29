@@ -345,9 +345,10 @@
         @apply text-2xs font-medium uppercase tracking-[0.08em] text-muted-foreground;
     }
 
-    /* The server's own logo in the wordmark, as high as a line of the text it stands in. */
+    /* The server's own logo in the wordmark, as high as a line of the text it stands in. The server's stylesheet
+       fills and shows it. */
     .eigen-brand-logo {
-        display: inline-block;
+        display: none;
         height: 1.25em;
         width: auto;
         max-width: 8em;

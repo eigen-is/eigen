@@ -37,7 +37,7 @@ export const Route = createFileRoute('/changelog')({
 
 function ChangelogPage() {
     return (
-        <AppShell appName="changelog" rootRoute={Route}>
+        <AppShell appName="changelog" aboutEigen rootRoute={Route}>
             <SitePage>
                 <ReadingLayout aside={<ArticleToc toc={versions} label="Versions" />}>
                     <h1 className="eigen-page-title">Changelog</h1>

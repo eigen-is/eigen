@@ -1,7 +1,7 @@
 // The Vite config of every web app: each app's own config calls createAppConfig with its name, which sets the app's base
 // path, dev port and build folder and adds the plugins all apps share, such as the security headers in each app's HTML,
-// what a built page loads beside its scripts, and the React Compiler. Scripts that start a dev stack of their own read
-// the ports from APP_PORTS.
+// the server's own look, what a built page loads beside its scripts, and the React Compiler. Scripts that start a dev
+// stack of their own read the ports from APP_PORTS.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -46,6 +46,7 @@ export function createAppConfig(appName: string) {
             appUrlsPlugin(),
             webAppMetadataPlugin(),
             securityAndThemePlugin(),
+            lookPlugin(appName),
             appName !== 'index' && preloadPlugin(),
             tanstackRouter({
                 target: 'react',
@@ -139,6 +140,23 @@ function webAppMetadataPlugin(): Plugin {
     <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
 </head>`,
             );
+        },
+    };
+}
+
+// The server's own look, such as its colors and name. A stylesheet holds the first paint until it is there, and at the
+// top of the body it comes after Eigen's own in dev and in a build. Admin leaves out the owner's own CSS, which could
+// hide the page that undoes it.
+function lookPlugin(appName: string): Plugin {
+    let apiHost = '';
+    return {
+        name: 'eigen-look',
+        configResolved(config) {
+            apiHost = config.env.VITE_API_HOST ?? '';
+        },
+        transformIndexHtml() {
+            const href = `${apiHost}/p/look.css${appName === 'admin' ? '?custom=off' : ''}`;
+            return [{ tag: 'link', attrs: { rel: 'stylesheet', href, id: 'eigen-look' }, injectTo: 'body-prepend' }];
         },
     };
 }
