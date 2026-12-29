@@ -1,7 +1,7 @@
 // Builds every editor of a doc: the body's, each header and footer band's and each story's, a note's and a text box's.
 // One factory gives them the schema, the node views, the collaboration and its caret, and the copy, paste and drop
-// paths, so a band and a story edit as the body does. useDocEditor and useBandEditors add what a mounted editor runs,
-// such as the sweep of images a closed tab left mid-upload.
+// paths, so a band and a story edit as the body does. useDocEditor and useBandEditors mount them, with the user's own
+// caret and with write access that can change while the doc is open.
 
 import type { Extensions } from '@tiptap/core';
 import { Extension, Node } from '@tiptap/core';
@@ -29,9 +29,7 @@ import {
     STORY_NODES,
     STYLE_ROOT,
 } from '@workspace/lib/docs/eigendoc';
-import { isPendingMediaName, useZombieMediaSweep } from '@workspace/lib/drive';
 import { useIsCoarsePointer } from '@workspace/lib/media';
-import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import { presenceSelection, renderPresenceCaret } from '@workspace/ui/components/collab';
 import { common, createLowlight } from 'lowlight';
 import { useLayoutEffect, useRef } from 'react';
@@ -40,7 +38,6 @@ import type * as Y from 'yjs';
 import { caretPresence } from './caret-presence';
 import { insertEigenItems, writeDocsClipboard } from './clipboard';
 import type { DocMedia } from './doc-media';
-import { swapFigureMediaName } from './doc-media';
 import { AtomMarks } from './extensions/atom-marks';
 import type { ChartOptions } from './extensions/chart';
 import { Chart } from './extensions/chart';
@@ -174,7 +171,6 @@ export function docEditorOptions({
         const style = readNormalStyle(yDoc.getMap(STYLE_ROOT).toJSON());
         return story === 'footnote' ? { ...style, size: FOOTNOTE_FONT_SIZE } : style;
     };
-    const settle = note ? target.body : editor;
     const leave = (onLeave: () => void) =>
         Extension.create({
             name: 'leave',
@@ -300,9 +296,7 @@ export function docEditorOptions({
                         const tr = view.state.tr.setSelection(Selection.near(view.state.doc.resolve(dropPos.pos)));
                         view.dispatch(tr);
                     }
-                    media()
-                        .uploadImage(editor, imageFile, settle)
-                        .catch(() => {});
+                    media().uploadImage(editor, imageFile);
                     return true;
                 }
                 return false;
@@ -315,7 +309,7 @@ export function docEditorOptions({
 
                 if (paste.svg && mediaFolderId) {
                     event.preventDefault();
-                    uploadSvg(editor, paste.svg, settle).catch(() => {});
+                    uploadSvg(editor, paste.svg).catch(() => {});
                     return true;
                 }
 
@@ -328,8 +322,7 @@ export function docEditorOptions({
                     const hasText = items.some((i) => i.type === 'text' && clipboardTextItemHasContent(i));
                     if (hasAtom || (hasText && !hasRichHtmlBeyondMarker(event.clipboardData))) {
                         event.preventDefault();
-                        const nameOf = (item: EigenClipboardImageItem) => pastedMediaName(item, settle);
-                        insertEigenItems(target, items, paste.html, nameOf, textColumnWidth());
+                        insertEigenItems(target, items, paste.html, pastedMediaName, textColumnWidth());
                         return true;
                     }
                 }
@@ -337,7 +330,7 @@ export function docEditorOptions({
                 const imageFile = paste.imageFiles[0];
                 if (imageFile && mediaFolderId) {
                     event.preventDefault();
-                    uploadImage(editor, imageFile, settle).catch(() => {});
+                    uploadImage(editor, imageFile);
                     return true;
                 }
                 return false;
@@ -392,30 +385,6 @@ export function useDocEditor({ media, provider, editing = true, ...options }: Us
             editor.view.dispatch(editor.state.tr.setSelection(Selection.near(selection.$from)));
         }
     }, [editor, editable]);
-    // A story's images are the body's, which sweeps them.
-    const sweeps = options.editable && !('story' in options.target);
-
-    // Only editors sweep: a viewer's deletion would be dropped by the server.
-    useZombieMediaSweep({
-        ready: sweeps,
-        scan: () => {
-            const names: string[] = [];
-            editor.state.doc.descendants((node) => {
-                if (
-                    node.type.name === 'figure' &&
-                    typeof node.attrs.mediaName === 'string' &&
-                    isPendingMediaName(node.attrs.mediaName)
-                ) {
-                    names.push(node.attrs.mediaName);
-                }
-            });
-            return names;
-        },
-        remove: (names) => {
-            for (const name of names) swapFigureMediaName(editor, name, null);
-        },
-    });
-
     return editor;
 }
 

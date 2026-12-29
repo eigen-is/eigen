@@ -32,8 +32,9 @@ import type {
     EigenClipboardTextItem,
 } from '../../../types/clipboard';
 import type { DrivePath } from '../../../types/drive';
+import { newMediaName } from '../../../validation';
 import { serializeFill } from '../../../vector/fill';
-import { eigenMediaHref } from '../../../vector/media-refs';
+import { eigenMediaHref, listEigenMediaRefs } from '../../../vector/media-refs';
 import { installHappyDom } from '../../happy-dom';
 
 // Mirrors the parser's nesting limit.
@@ -183,7 +184,7 @@ describe('reUploadImage', () => {
     const inlined = '<svg xmlns="http://www.w3.org/2000/svg"><image href="data:image/png;base64,AAAA"/></svg>';
     const svgResponse = (svg: string) => new Response(svg, { headers: { 'Content-Type': 'image/svg+xml' } });
 
-    // Copies the stored file p1 on. Its download answers `stored` and its preview answers `preview`.
+    // Copies a stored file on. Its download answers `stored` and its preview answers `preview`.
     async function copyOn(stored: string, preview: Response) {
         const asked: string[] = [];
         stubFetch((url) => {
@@ -193,15 +194,12 @@ describe('reUploadImage', () => {
         });
         const uploads: File[] = [];
         const result = await reUploadImage(
-            'p1',
-            'o-source',
-            'mt-source',
+            imageItem({ mediaName: 'drawing.svg' }),
             'media-target',
             async ({ file }) => {
                 uploads.push(file);
                 return makeDrivePath({ id: 'new1', name: file.name });
             },
-            'drawing.svg',
         );
         return { asked, result, uploaded: await Promise.all(uploads.map((file) => file.text())), uploads };
     }
@@ -210,7 +208,7 @@ describe('reUploadImage', () => {
         const { result, uploaded, uploads } = await copyOn(drawing, svgResponse(inlined));
         expect(uploaded).toEqual([inlined]);
         expect(uploads.map(({ name, type }) => [name, type])).toEqual([['drawing.svg', 'image/svg+xml']]);
-        expect(result).toEqual({ mediaName: 'drawing.svg', pathId: 'new1', parentId: 'media-target' });
+        expect(result).toMatchObject({ name: 'drawing.svg', id: 'new1' });
     });
 
     test('an SVG that names no pictures is copied as stored, and its preview is not asked for', async () => {
@@ -334,6 +332,22 @@ describe('materializeClipboardSvg', () => {
 
         expect(out).toContain(eigenMediaHref('a (1).png'));
         expect(out).not.toContain(eigenMediaHref('b.png'));
+    });
+
+    // The server numbers a taken name after its mark, and a download then keeps the mark.
+    test("a marked picture is uploaded under the person's own name, also when a picture of that name failed", async () => {
+        const marked = newMediaName('a.png');
+        const items = [imageItem({ mediaName: marked }), imageItem({ mediaName: 'a.png', sourcePathId: 'gone' })];
+        stubFetch((url) => new Response(new Blob(['x']), { status: url.includes('gone') ? 404 : 200 }));
+        const logged = spyOn(console, 'error').mockImplementation(() => {});
+        const upload = mock(async ({ file }: { file: File }) => makeDrivePath({ id: 'na', name: file.name }));
+
+        const file = await materializeClipboardSvg(svgWith(marked, 'a.png'), items, 'media-target', upload);
+        logged.mockRestore();
+
+        expect(upload.mock.calls.map(([{ file }]) => file.name)).toEqual(['a.png']);
+        expect(listEigenMediaRefs(await file.text())).toEqual(['a.png']);
+        expect((await file.text()).split(eigenMediaHref('a.png'))).toHaveLength(2);
     });
 });
 

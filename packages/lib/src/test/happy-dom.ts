@@ -39,6 +39,10 @@ export function installHappyDom(): Window {
     borrow('ClipboardEvent', window.ClipboardEvent);
     // A menu's Paste fills one of these, which Bun lacks.
     borrow('DataTransfer', window.DataTransfer);
+    // An upload goes by XHR and answers with a ProgressEvent, and the media resolver loads the stored picture in an Image.
+    borrow('XMLHttpRequest', window.XMLHttpRequest);
+    borrow('ProgressEvent', window.ProgressEvent);
+    borrow('Image', window.Image);
     borrow('IS_REACT_ACT_ENVIRONMENT', true);
     // A query the hook fires fails here instead of reaching whatever listens on the origin, such as a
     // dev server answering with its SPA page. A test may stub fetch over this; afterAll restores it.

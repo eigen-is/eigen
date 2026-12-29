@@ -8,10 +8,12 @@
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
+import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { DocCommentSearch } from '@workspace/lib/types/doc-search';
+import { newMediaName } from '@workspace/lib/validation';
 import type { RuleKind } from '@workspace/sheet';
 import type { Book } from '@workspace/sheet/engine';
 import { drivePath } from '@workspace/ui/test/drive-path';
@@ -50,6 +52,7 @@ type GridProps = {
         onOpenRules?: (kind: RuleKind) => void;
     };
 };
+type UploadOptions = { onProgress?: (percent: number) => void; signal?: AbortSignal };
 type RulesPanelProps = { kind: RuleKind; onKindChange: (kind: RuleKind | null) => void; hidden: boolean };
 type HoverCardProps = { onOpenCard: (cardId: string) => void } & Record<string, unknown>;
 type SearchProps = { commentSearch?: DocCommentSearch; rightSlot?: 'panel' | 'detail'; children?: ReactNode };
@@ -89,6 +92,7 @@ const workbook = {
 // The upload a test settles, with the file the drive stored or null for a failed one, and the signal it was sent with.
 let settleUpload: (stored: { name: string } | null) => void = () => {};
 let uploadSignal: AbortSignal | undefined;
+let uploadedAs: string | undefined;
 // Whether the grid takes an insert, and what each upload's chip in the corner was told, in order, with its cancel.
 let landing: boolean | 'throws' = true;
 const chips: { name: string; told: unknown[]; cancel?: () => void }[] = [];
@@ -139,8 +143,9 @@ mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
     useCopyToMediaFolder: () => ({ mutateAsync: () => {} }),
     useUploadFile: () => ({
-        mutateAsync: ({ onProgress, signal }: { onProgress?: (percent: number) => void; signal?: AbortSignal }) =>
+        mutateAsync: ({ file, onProgress, signal }: { file: File } & UploadOptions) =>
             new Promise((resolve, reject) => {
+                uploadedAs = file.name;
                 onProgress?.(50);
                 uploadSignal = signal;
                 signal?.addEventListener('abort', () => reject(signal.reason));
@@ -310,6 +315,7 @@ beforeEach(() => {
     calls.length = 0;
     chips.length = 0;
     uploadSignal = undefined;
+    uploadedAs = undefined;
     landing = true;
     mounts = 0;
     panelMounts = 0;
@@ -852,6 +858,21 @@ test("the pasted images of this sheet's own media go in as one insert, and the o
     calls.length = 0;
     await run(() => grid.hooks.onPasteEigenImages?.([item('c.png', 'media-1')]));
     expect(calls).toEqual([['insert images', ['c.png']]]);
+});
+
+// The server numbers a taken name after its mark, and a download then keeps the mark.
+test("a picture pasted from another document is stored under the person's own name", async () => {
+    fetchSpy.mockImplementation(
+        Object.assign(async () => new Response(new Blob(['png'])), { preconnect: fetch.preconnect }),
+    );
+    const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
+    const source = { sourcePathId: 'p1', sourceParentId: 'media-2', sourceOwnerId: 'owner-1', sourceMountId: 'm1' };
+    const mediaName = newMediaName('photo.png');
+    await run(() => grid.hooks.onPasteEigenImages?.([{ type: 'image', mediaName, ...source, width: 40, height: 30 }]));
+    await waitUntil(() => uploadedAs !== undefined, 'the upload');
+    expect(uploadedAs).toBe('photo.png');
+    await act(async () => settleUpload({ name: 'photo (1).png' }));
+    expect(calls).toContainEqual(['insert images', ['photo (1).png']]);
 });
 
 test('a pasted image takes its crop and its flips into the sheet', async () => {

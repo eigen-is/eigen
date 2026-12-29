@@ -246,9 +246,11 @@ The fold runs on the turn after the update that triggers it (`setImmediate`), an
 
 Accepted: the encode still runs on the event loop, about 35 ms for a 28 MB document, once per fold. Reopen if folds of large documents show up in loop lag; the encode could move to a child process.
 
-## Modified moves for an update, never for an open or a close
+## Modified moves for an update or an uploaded file, never for an open or a close
 
 The `update` handler stamps the container's Modified time at most once a minute (`TOUCH_THROTTLE_MS`), since typing fires many updates a second. An update the throttle skips is stamped when the document closes, with its own time. So a document that was only read keeps its Modified time, and the last edit is not dated a linger after the last viewer left. For the same reason a workbook's compaction, which changes what is stored and not what the document shows, moves no Modified time: it runs under an origin of its own ([SHEETS.md](SHEETS.md#the-server-folds-the-log-into-the-snapshot-when-the-workbook-closes)). `apps/api/src/test/collab/collab-modified-touch.test.ts` pins it.
+
+A file uploaded into the document's own `media/` moves Modified too, at once (`Drive.uploadFiles`). A new picture can be named in the document before its file is there, and a preview rendered in between lacks it. Previews are cached by Modified, so the move is what replaces that one ([PREVIEWS.md](PREVIEWS.md)). Accepted: the close can then stamp an edit that came before the file, which puts Modified back by up to a minute, and an old preview returns when it was made in the very second of that edit. The next edit replaces it. Reopen if people see a preview without its picture.
 
 ## A version restore rewrites an open document in one transaction
 

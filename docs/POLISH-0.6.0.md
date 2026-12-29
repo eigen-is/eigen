@@ -11,13 +11,6 @@ No new features until 0.6.0 ships: we make what is there solid, consistent and s
 - [ ] **A monthly series loses dates when all of it moves** (M, run): Every third month on the 28th, moved from 28 April to 1 May for all events, has 1 April and 1 July and no 1 May. Monthly on the 1st until 15 September, moved one day back, loses one date. The code counts in days while months differ in length, and three searches repair the result, the reason for six fixes so far. Count in months for monthly and yearly rules: one function gives the rule, the start and the new place of each changed date. Two designers came to it apart from each other, and a prototype made 0 mistakes in 70,975 random moves where today's code made 1,828. About -35 lines. Still to prove: time zones, all-day events and the route. 3,500 lines of tests pin today's behavior. The "last Monday" row in [KNOWN-ISSUES.md](KNOWN-ISSUES.md) is in the same function, `shiftRRuleDays`, so the plan says whether this closes it.
 - [ ] **No test splits an all-day series at a date** (XS): `calendar/series-edit.test.ts` stays green when the split loses the last date and gives it a time. One all-day split with a count, 12 lines.
 
-## Round 3: Pictures that upload
-
-The document first stores a temporary name, so a second write must follow. Each of the five fixes since 0.5.2 is about that second write, and two take an earlier one back.
-
-- [ ] **Store the final file name at once and drop the sweep** (M, read, decided by the owner in [ROADMAP.md](ROADMAP.md#nothing-typed-or-uploaded-gets-lost)): The sweep removes a colleague's upload that takes over a minute, for everyone. About -115 lines in Docs, Slides and Vector. Three things to solve in the plan: a download must keep the original file name, a colleague sees "missing" during the upload and may delete the picture, and a failed upload must still be removed. The way out if that gets big: insert the picture after its upload, as Sheets does, where it appears later and is lost when its footnote closes first.
-- [ ] **If that has to wait, delete only the sweep** (S, read): `use-zombie-media-sweep.ts`, its two callers and its test, about -180 lines. A tab closed during an upload then leaves a loader or an empty box until someone deletes it, which is better than losing a colleague's picture.
-
 
 ## Round 6: What people see
 

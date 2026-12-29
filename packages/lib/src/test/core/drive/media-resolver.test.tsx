@@ -1,19 +1,20 @@
-// What a renderer reads to swap its loader for the missing look: a name that cannot resolve reads missing,
-// one still uploading in this tab never does. A comment thread reads missing the same way. And which URL a small
-// copy of a picture draws.
-import { describe, expect, test } from 'bun:test';
+// What a renderer reads to swap its loader for the missing look: a name that cannot resolve reads missing, one that may
+// still be uploading doesn't. A comment thread reads missing the same way. And which URL a small copy of a picture, such
+// as a tile in the Slides rail, draws, also while this tab uploads it.
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { driveKeys } from '../../../core/drive/hooks/keys';
 import type { DrivePath } from '../../../types/drive';
+import { answerUploads } from '../../answered-upload';
 import { installHappyDom } from '../../happy-dom';
 import { renderHook } from '../../render-hook';
+import { waitUntil } from '../../wait-until';
 
 // react-dom needs a DOM to render the provider into.
 installHappyDom();
 
-const { MediaResolverProvider, pendingMediaName, useMediaResolver } = await import(
-    '../../../core/drive/media-resolver'
-);
+const { act } = await import('react');
+const { MediaResolverProvider, useMediaResolver } = await import('../../../core/drive/media-resolver');
 
 // A document without a media folder: nothing it names can resolve, and nothing is fetched.
 async function resolverWithoutMediaFolder() {
@@ -24,20 +25,10 @@ async function resolverWithoutMediaFolder() {
     ));
 }
 
-test('two images that wait on an upload at once have names of their own', () => {
-    expect(pendingMediaName()).not.toBe(pendingMediaName());
-});
-
 describe('isMediaMissing', () => {
-    test('a document with no media folder reads every stored name missing', async () => {
+    test('a document with no media folder reads every picture missing', async () => {
         const { latest, unmount } = await resolverWithoutMediaFolder();
         expect(latest.isMediaMissing('photo.png')).toBe(true);
-        await unmount();
-    });
-
-    test('an upload still pending in this tab never reads missing', async () => {
-        const { latest, unmount } = await resolverWithoutMediaFolder();
-        expect(latest.isMediaMissing(pendingMediaName())).toBe(false);
         await unmount();
     });
 });
@@ -111,6 +102,56 @@ describe('resolveMediaThumbnailUrl', () => {
         const { latest, unmount } = await resolverOver([mediaFile({ id: 'gif-1', name: 'party.gif' })]);
         expect(latest.resolveMediaThumbnailUrl('party.gif')).toBe(latest.resolveMediaUrl('party.gif'));
         expect(latest.resolveMediaThumbnailUrl('party.gif')).toContain('/file/gif-1/preview');
+        await unmount();
+    });
+});
+
+describe('a picture this tab uploads', () => {
+    const uploads = answerUploads(mediaFile({ id: 'photo', name: 'photo.png' }));
+    const loaded = Promise.withResolvers<void>();
+    const spies = [uploads.answerFetch(), spyOn(Image.prototype, 'decode').mockImplementation(() => loaded.promise)];
+    afterEach(() => {
+        for (const spy of spies) spy.mockRestore();
+    });
+
+    test('draws its own file until the stored one has loaded, and then what the listing has', async () => {
+        const queryClient = new QueryClient();
+        const shown: { media?: ReturnType<typeof useMediaResolver>; tile?: string | null } = {};
+        let name = '';
+        const { unmount } = await renderHook(
+            () => {
+                const media = useMediaResolver();
+                Object.assign(shown, { media, tile: media.resolveMediaThumbnailUrl(name) });
+            },
+            queryClient,
+            (children) => (
+                <MediaResolverProvider ownerId="owner-1" mountId="m1" mediaFolderId="media" chatFolderId={null}>
+                    {children}
+                </MediaResolverProvider>
+            ),
+        );
+        name = shown.media?.startUpload(new File(['png'], 'photo.png', { type: 'image/png' }), () => {}) ?? '';
+        // Lists these files, and waits until this tab has that listing, which it knows by a file of its own.
+        const relist = async (files: DrivePath[]) => {
+            const marker = mediaFile({ id: 'marker', name: crypto.randomUUID() });
+            uploads.stored.splice(0, uploads.stored.length, ...files, marker);
+            await act(async () => queryClient.invalidateQueries());
+            await waitUntil(() => shown.media?.resolveMediaPath(marker.name) !== undefined, 'the listing');
+        };
+
+        await waitUntil(() => {
+            uploads.land();
+            return spies[1].mock.calls.length > 0;
+        }, 'the stored picture to load');
+        const stored = uploads.stored.filter((file) => file.name === name);
+        expect(stored).toHaveLength(1);
+        await relist(stored);
+        expect(shown.tile).toStartWith('blob:');
+        await relist([]);
+        await act(async () => loaded.resolve());
+        expect(shown.tile).toContain(`/file/${encodeURIComponent(stored[0].id)}/preview`);
+        await relist(stored.map((file) => ({ ...file, thumbnail: 'photo.webp' })));
+        expect(shown.tile).toContain('/thumb/photo.webp');
         await unmount();
     });
 });

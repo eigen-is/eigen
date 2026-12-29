@@ -118,7 +118,7 @@ async function renderClipboard(overrides: Partial<CanvasClipboardParams> = {}) {
         updateElements: noop,
         updateElementsUntracked: noop,
         deleteElements: noop,
-        deleteElementsUntracked: noop,
+        deleteImagesUntracked: noop,
         undoManager: null,
         viewportCenterScene: () => ({ x: 960, y: 540 }),
         insertImageFiles: async () => {},
@@ -126,6 +126,7 @@ async function renderClipboard(overrides: Partial<CanvasClipboardParams> = {}) {
         resolveMediaPath: () => undefined,
         resolveMediaUrl: () => null,
         uploadFile: async () => null,
+        removeUnlessStored: async () => undefined,
         ...overrides,
     };
     function Host() {

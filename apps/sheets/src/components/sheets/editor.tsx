@@ -7,7 +7,7 @@
 import { useAuth } from '@workspace/lib/auth';
 import { materializeClipboardSvg, needsReUpload, reUploadImage } from '@workspace/lib/clipboard';
 import { useCommentFilter, useCommentHover } from '@workspace/lib/comments';
-import { useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
+import { resolveMediaUrlByPath, useCopyToMediaFolder, useUploadFile } from '@workspace/lib/drive';
 import { useDocCommentSearchHalf } from '@workspace/lib/search';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { columnIndexToLabel, isMediaName } from '@workspace/lib/sheets';
@@ -109,7 +109,6 @@ export function SheetEditor({
     const publishSelection = usePresence(provider, workbookRef, auth.user, synced, follow.follows);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, path.mountId);
     const uploadFile = useUploadFile(ownerId, path.mountId);
-    const { resolveMediaUrlByPath } = useMediaResolver();
     const uploads = useUpload();
     const { isMobile } = useLayout();
     const [addOpen, setAddOpen] = useState(false);
@@ -212,21 +211,13 @@ export function SheetEditor({
             if (!mediaFolderId) return;
             const near: EigenClipboardImageItem[] = [];
             for (const item of items) {
-                const { sourcePathId, sourceOwnerId, sourceMountId, mediaName } = item;
-                if (!isMediaName(mediaName)) continue;
+                if (!isMediaName(item.mediaName)) continue;
                 if (!needsReUpload(item.sourceParentId, mediaFolderId)) {
                     near.push(item);
                     continue;
                 }
-                void reUploadImage(
-                    sourcePathId,
-                    sourceOwnerId,
-                    sourceMountId,
-                    mediaFolderId,
-                    uploadFile.mutateAsync,
-                    mediaName,
-                ).then((copy) => {
-                    if (copy) workbookRef.current?.insertImages([{ ...item, mediaName: copy.mediaName }]);
+                void reUploadImage(item, mediaFolderId, uploadFile.mutateAsync).then((copy) => {
+                    if (copy) workbookRef.current?.insertImages([{ ...item, mediaName: copy.name }]);
                 });
             }
             workbookRef.current?.insertImages(near);
@@ -271,7 +262,7 @@ export function SheetEditor({
             const { width, height } = fitToPane(intrinsic);
             workbookRef.current?.insertImages([{ mediaName: copied.name, width, height }]);
         },
-        [mediaFolderId, copyToMediaFolder, resolveMediaUrlByPath, fitToPane],
+        [mediaFolderId, copyToMediaFolder, fitToPane],
     );
 
     const handleSaveNew = useCallback(
