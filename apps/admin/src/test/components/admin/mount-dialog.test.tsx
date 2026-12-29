@@ -4,10 +4,12 @@
 // refuses keeps the dialog open with what was typed. Enter in a field submits, and never clicks a button inside the S3
 // card first. A saved bucket's secret is never shown: Edit mount sends it blank, and tests or hardens the bucket
 // through the mount, while Add mount asks for it, even on the default storage.
+
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { S3Config, S3ConfigView } from '@workspace/lib/types/mount';
 import type { S3CheckResult } from '@workspace/lib/types/settings';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { click, nextTask } from '@workspace/ui/test/pointer-press';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -161,14 +163,7 @@ const type = (input: HTMLInputElement, value: string) =>
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
         input.dispatchEvent(new Event('input', { bubbles: true }));
     });
-const click = (target: Element | null | undefined) =>
-    act(async () => {
-        if (!(target instanceof HTMLElement)) throw new Error('nothing to click');
-        target.click();
-    });
 const enter = (input: HTMLInputElement) => act(async () => pressEnter(input));
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-
 async function openAdd() {
     await renderSection();
     await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Add'));
@@ -195,7 +190,7 @@ test('Enter in the name field adds a local mount with the trimmed name, and the 
     await openAdd();
     await type(nameField(), '  Shared  ');
     await enter(nameField());
-    await settle();
+    await nextTask();
     expect(addMount.mutateAsync.mock.calls).toEqual([
         [{ name: 'Shared', storageType: 'local', maxSizeMB: 500, s3Config: undefined }],
     ]);
@@ -213,7 +208,7 @@ test('Add mount on an S3 default hands the bucket on with the size', async () =>
     expect(secretField().placeholder).toBe('');
     await type(secretField(), bucket.secretAccessKey);
     await click(button('Create'));
-    await settle();
+    await nextTask();
     expect(addMount.mutateAsync.mock.calls).toEqual([
         [{ name: 'Media', storageType: 's3', maxSizeMB: 2500, s3Config: { ...bucket, bucket: 'media-bucket' } }],
     ]);
@@ -226,7 +221,7 @@ test('a missing name, a size under 10 MB and an empty S3 field each say so under
     await type(sizeField(), '9');
     await type(s3Field('my-bucket'), '');
     await enter(nameField());
-    await settle();
+    await nextTask();
     expect(addMount.mutateAsync).not.toHaveBeenCalled();
     expect(title()).toBe('Add mount');
     const messages = [...(dialog()?.querySelectorAll('[data-slot="field-error"]') ?? [])].map((m) => m.textContent);
@@ -247,10 +242,10 @@ test('Enter in an S3 field submits the mount, and never clicks Copy or another b
     await type(nameField(), 'Media');
     await type(secretField(), bucket.secretAccessKey);
     await click(button('Test connection'));
-    await settle();
+    await nextTask();
     expect(dialog()?.querySelector('button[aria-label="Copy"]')).not.toBeNull();
     await enter(s3Field('my-bucket'));
-    await settle();
+    await nextTask();
     expect(writeText).not.toHaveBeenCalled();
     expect(checkS3.mutateAsync).toHaveBeenCalledTimes(1);
     expect(addMount.mutateAsync.mock.calls).toEqual([
@@ -270,7 +265,7 @@ test('Enter in the bucket safety dialog hardens the bucket and leaves the mount 
     await type(nameField(), 'Media');
     await type(secretField(), bucket.secretAccessKey);
     await click(button('Test connection'));
-    await settle();
+    await nextTask();
     await click(button('Enable safe defaults'));
     const safety = [...document.querySelectorAll('[role="dialog"]')].find(
         (d) => d.querySelector('h2')?.textContent === 'Make this bucket safe for Eigen',
@@ -278,7 +273,7 @@ test('Enter in the bucket safety dialog hardens the bucket and leaves the mount 
     const days = safety?.querySelector('input[type="number"]');
     if (!(days instanceof HTMLInputElement)) throw new Error('the safety dialog has no days field');
     await enter(days);
-    await settle();
+    await nextTask();
     expect(hardenS3.mutateAsync.mock.calls).toEqual([[{ ...bucket, noncurrentDays: 30 }]]);
     expect(addMount.mutateAsync).not.toHaveBeenCalled();
     expect(title()).toBe('Add mount');
@@ -293,7 +288,7 @@ test('a save the server refuses keeps the dialog open with what was typed, and n
     await type(nameField(), 'Shared');
     await type(sizeField(), '800');
     await click(button('Create'));
-    await settle();
+    await nextTask();
     expect(addMount.mutateAsync).toHaveBeenCalledTimes(1);
     expect(title()).toBe('Add mount');
     expect(nameField().value).toBe('Shared');
@@ -310,7 +305,7 @@ test('Edit mount shows the saved name and size, locks the storage type, and save
     expect(dialog()?.querySelector<HTMLButtonElement>('[data-slot="select-trigger"]')?.disabled).toBe(true);
     await type(sizeField(), '750');
     await enter(nameField());
-    await settle();
+    await nextTask();
     expect(updateMount.mutateAsync.mock.calls).toEqual([
         [{ mountId: 'files', maxSizeMB: 750, name: 'Shared', s3Config: undefined }],
     ]);
@@ -326,7 +321,7 @@ test('Edit mount on a bucket shows its S3 fields, the warning and the secret as 
     expect(secretField().placeholder).toBe('Saved. Leave empty to keep it');
     await type(s3Field('eu-west-1'), 'eu');
     await click(button('Save'));
-    await settle();
+    await nextTask();
     expect(updateMount.mutateAsync.mock.calls).toEqual([
         [{ mountId: 'archive', maxSizeMB: 2000, name: 'Archive', s3Config: { ...blank, region: 'eu' } }],
     ]);
@@ -337,7 +332,7 @@ test('Edit mount moved to another prefix asks for the secret again', async () =>
     await openEdit('Archive');
     await type(s3Field('optional/path'), 'old');
     await click(button('Save'));
-    await settle();
+    await nextTask();
     expect(updateMount.mutateAsync).not.toHaveBeenCalled();
     expect(secretField().getAttribute('aria-invalid')).toBe('true');
 });
@@ -345,7 +340,7 @@ test('Edit mount moved to another prefix asks for the secret again', async () =>
 test('Edit mount tests and hardens the bucket through the mount, which holds the secret', async () => {
     await openEdit('Archive');
     await click(button('Test connection'));
-    await settle();
+    await nextTask();
     expect(checkMountS3.mutateAsync.mock.calls).toEqual([[{ ...blank, mountId: 'archive' }]]);
     await click(button('Enable safe defaults'));
     const safety = [...document.querySelectorAll('[role="dialog"]')].find(
@@ -354,7 +349,7 @@ test('Edit mount tests and hardens the bucket through the mount, which holds the
     const days = safety?.querySelector('input[type="number"]');
     if (!(days instanceof HTMLInputElement)) throw new Error('the safety dialog has no days field');
     await enter(days);
-    await settle();
+    await nextTask();
     expect(hardenMountS3.mutateAsync.mock.calls).toEqual([[{ ...blank, mountId: 'archive', noncurrentDays: 30 }]]);
     expect(checkS3.mutateAsync).not.toHaveBeenCalled();
     expect(hardenS3.mutateAsync).not.toHaveBeenCalled();
@@ -367,7 +362,7 @@ test('an edit the server refuses keeps the dialog open with the edited values', 
     await openEdit('Shared');
     await type(nameField(), 'Team files');
     await click(button('Save'));
-    await settle();
+    await nextTask();
     expect(updateMount.mutateAsync).toHaveBeenCalledTimes(1);
     expect(title()).toBe('Edit mount');
     expect(nameField().value).toBe('Team files');

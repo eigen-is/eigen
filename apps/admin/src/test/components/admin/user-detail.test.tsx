@@ -10,11 +10,13 @@
 // the one role write at once. Remove 2FA, Allow SSO, Sign out everywhere, Deactivate and Reactivate each ask first,
 // with words that say what the person signs in with afterwards; a question keeps its words while its save runs, and the
 // Remove 2FA one stays in sight when 2FA goes off behind it but never comes back by itself.
+
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { NavigateOptions } from '@tanstack/react-router';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pointerClick } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ReactNode } from 'react';
 
@@ -171,19 +173,12 @@ test('Save sends one role write once and spins while it saves', async () => {
     const { promise: saved, resolve: save } = Promise.withResolvers<void>();
     setRole.mockImplementation(() => saved);
     const detail = await renderForm(account(USER, 'member'));
-    const click = (element: Element | null | undefined) =>
-        act(async () => {
-            if (!element) throw new Error('nothing to click');
-            element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-            element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-            element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        });
-    await click(detail.querySelector('[role="combobox"]'));
-    await click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
+    await pointerClick(detail.querySelector('[role="combobox"]'));
+    await pointerClick([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
     expect(setRole).not.toHaveBeenCalled();
     const saveButton = () => [...detail.querySelectorAll('button')].find((b) => b.textContent?.endsWith('Save'));
-    await click(saveButton());
-    await click(saveButton());
+    await pointerClick(saveButton());
+    await pointerClick(saveButton());
     expect(setRole.mock.calls).toEqual([[{ userId: USER, role: 'admin' }]]);
     expect(saveButton()?.getAttribute('aria-busy')).toBe('true');
     await act(async () => save());
@@ -279,18 +274,11 @@ test('Allow SSO asks first, naming the member, then allows this one member', asy
     expect(allowSso.mock.calls).toEqual([[[USER]]]);
 });
 
-const pick = (element: Element | null | undefined) =>
-    act(async () => {
-        if (!element) throw new Error('nothing to click');
-        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
 async function saveAsAdmin(detail: HTMLElement) {
     await openForm(detail);
-    await pick(detail.querySelector('[role="combobox"]'));
-    await pick([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
-    await pick([...detail.querySelectorAll('button')].find((b) => b.textContent?.endsWith('Save')));
+    await pointerClick(detail.querySelector('[role="combobox"]'));
+    await pointerClick([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
+    await pointerClick([...detail.querySelectorAll('button')].find((b) => b.textContent?.endsWith('Save')));
 }
 
 const prompt = () => document.querySelector('[role="dialog"]');
@@ -306,7 +294,7 @@ test('Save of admin asks for a password when the row says a promotion needs one,
         await saveAsAdmin(detail);
         expect(prompt()?.textContent).toContain('From now on they sign in with this password.');
         expect(setRole).not.toHaveBeenCalled();
-        await pick(promptButton('Make admin'));
+        await pointerClick(promptButton('Make admin'));
         expect(setRole.mock.calls).toEqual([
             [{ userId: USER, role: 'admin', password: expect.stringMatching(/^[a-zA-Z2-9]{12}$/) }],
         ]);
@@ -320,7 +308,7 @@ test('Cancel on the password question changes nothing', async () => {
     setRole.mockClear();
     const detail = await renderDetail({ ...account(USER, 'member'), promotionNeedsPassword: true });
     await saveAsAdmin(detail);
-    await pick(promptButton('Cancel'));
+    await pointerClick(promptButton('Cancel'));
     expect(prompt()).toBeNull();
     expect(setRole).not.toHaveBeenCalled();
     expect(rowState(detail, 'Role')).toBe('Member');
@@ -357,8 +345,10 @@ test('the role keeps the page contract', async () => {
         onSubmit: setRole,
         // Radix hands the focus back to the select a task after it closes, as a person's next click comes later.
         makeChanged: async () => {
-            await pick(document.querySelector('[role="combobox"]'));
-            await pick([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
+            await pointerClick(document.querySelector('[role="combobox"]'));
+            await pointerClick(
+                [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'),
+            );
             await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
         },
     });
@@ -368,9 +358,9 @@ test('Cancel closes the form and saves nothing, and Edit opens it again on the s
     me = { id: 'admin-1' };
     setRole.mockClear();
     const detail = await renderForm(account(USER, 'member'));
-    await pick(detail.querySelector('[role="combobox"]'));
-    await pick([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
-    await pick([...detail.querySelectorAll('button')].find((b) => b.textContent === 'Cancel'));
+    await pointerClick(detail.querySelector('[role="combobox"]'));
+    await pointerClick([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Admin'));
+    await pointerClick([...detail.querySelectorAll('button')].find((b) => b.textContent === 'Cancel'));
     expect(detail.querySelector('[role="combobox"]')).toBeNull();
     expect([...detail.querySelectorAll('button')].some((b) => b.textContent?.endsWith('Save'))).toBe(false);
     expect(rowState(detail, 'Role')).toBe('Member');
@@ -501,7 +491,7 @@ test("another admin's role change arriving while the form is open leaves the for
     await openForm(detail);
     await act(async () => setUserRole('admin'));
     expect([...detail.querySelectorAll('button')].some((b) => b.textContent?.endsWith('Save'))).toBe(true);
-    await pick([...detail.querySelectorAll('button')].find((b) => b.textContent?.endsWith('Save')));
+    await pointerClick([...detail.querySelectorAll('button')].find((b) => b.textContent?.endsWith('Save')));
     expect(setRole).not.toHaveBeenCalled();
 });
 

@@ -54,6 +54,24 @@ export async function pickOption(
     await nextTask();
 }
 
+// Clicks a control the way code does, without the press before it.
+export async function click(target: Element | null | undefined): Promise<void> {
+    if (!(target instanceof HTMLElement)) throw new Error('nothing to click');
+    const { act } = await import('react');
+    await act(async () => target.click());
+}
+
+// A whole left click with the mouse: the press, the release and the click, for a control that acts on any of them.
+export async function pointerClick(target: Element | null | undefined): Promise<void> {
+    if (!target) throw new Error('nothing to click');
+    const { act } = await import('react');
+    await act(async () => {
+        target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+        target.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+        target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+}
+
 // A key pressed wherever the focus is.
 export async function pressKeyAtFocus(key: string, init: KeyboardEventInit = {}): Promise<void> {
     const { act } = await import('react');

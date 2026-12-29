@@ -2,12 +2,14 @@
 // so the extension can change. An Eigen document's extension stays hidden and comes back on save, once, even when the
 // user typed it. A folder keeps the name as typed. The save closes the dialog and reports the rename, and a failed save
 // stays open with the typed name. The Location under the field is the folder the item is in, read once Rename opens.
+
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC, DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
 import { drivePath } from '../../drive-path';
 import { expectFormContract, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
+import { nextTask } from '../../pointer-press';
 import { pressEnter } from '../../press-enter';
 import { renderInDocument } from '../../render-in-document';
 
@@ -103,8 +105,6 @@ const nameField = () => {
     return input;
 };
 const fieldLabel = () => document.querySelector(`label[for="${nameField().id}"]`)?.textContent;
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-
 test('Rename keeps the dialog contract', async () => {
     await expectFormContract({
         kind: 'dialog',
@@ -153,7 +153,7 @@ test('Rename puts the extension back once, closes, and reports the rename', asyn
     await open(notes);
     await type(nameField(), 'Minutes.eigendoc');
     await act(async () => pressEnter(nameField()));
-    await settle();
+    await nextTask();
     expect(renamePath.mock.calls).toEqual([[{ path: notes, newName: 'Minutes.eigendoc' }]]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
     expect(onAfterAction.mock.calls).toEqual([['rename', { name: 'Minutes.eigendoc' }]]);
@@ -163,7 +163,7 @@ test("a document's typed name gets its extension back", async () => {
     await open(notes);
     await type(nameField(), 'Renamed');
     await act(async () => button('Rename')?.click());
-    await settle();
+    await nextTask();
     expect(renamePath.mock.calls).toEqual([[{ path: notes, newName: 'Renamed.eigendoc' }]]);
 });
 
@@ -172,7 +172,7 @@ test('a plain file is renamed to the name as typed, so its extension can change 
         await open(text);
         await type(nameField(), newName);
         await act(async () => button('Rename')?.click());
-        await settle();
+        await nextTask();
         await unmount();
     }
     expect(renamePath.mock.calls).toEqual([[{ path: text, newName: 'notes.md' }], [{ path: text, newName: 'notes' }]]);
@@ -182,7 +182,7 @@ test('a folder is renamed to the name as typed', async () => {
     await open(folder);
     await type(nameField(), 'c.d');
     await act(async () => button('Rename')?.click());
-    await settle();
+    await nextTask();
     expect(renamePath.mock.calls).toEqual([[{ path: folder, newName: 'c.d' }]]);
 });
 
@@ -193,7 +193,7 @@ test('a rename that fails stays open with the typed name', async () => {
     await open(notes);
     await type(nameField(), 'Minutes');
     await act(async () => button('Rename')?.click());
-    await settle();
+    await nextTask();
     expect(renamePath).toHaveBeenCalledTimes(1);
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(onAfterAction).not.toHaveBeenCalled();
@@ -213,7 +213,7 @@ test('the dialog opens with the name before the extension selected, or a name wi
         folder,
     ]) {
         await open(path);
-        await settle();
+        await nextTask();
         const field = nameField();
         selections.push([document.activeElement === field, field.value, field.selectionStart, field.selectionEnd]);
         await unmount();

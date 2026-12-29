@@ -6,6 +6,7 @@
 // because the draft lost a file leaves the composer open without that chip, and the next one goes. A linked document's
 // share question names a recipient on this server with no account, unless they can read it already. A team mailbox
 // with aliases picks the address it writes from, and keeps showing one removed while the draft is open.
+
 import { afterEach, describe, expect, jest, mock, test } from 'bun:test';
 import type { Editor } from '@tiptap/react';
 import type { MailAccount } from '@workspace/lib/mail';
@@ -16,6 +17,7 @@ import type { EmailDraft as EmailDraftType, NewDraft, SendDraftOptions } from '@
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pointerClick } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ComponentProps, ReactElement, ReactNode } from 'react';
 
@@ -629,18 +631,11 @@ describe('the From of a team mailbox', () => {
         return sendDraft;
     }
 
-    const press = (element: Element | null | undefined) =>
-        act(async () => {
-            if (!element) throw new Error('nothing to press');
-            element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-            element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-            element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        });
     const fromField = () => document.getElementById('from');
     const options = () => [...document.querySelectorAll('[role="option"]')];
     async function choose(label: string) {
-        await press(fromField());
-        await press(options().find((o) => o.textContent === label));
+        await pointerClick(fromField());
+        await pointerClick(options().find((o) => o.textContent === label));
         // A closed select gives its focus back on the next timer, which would take it from what the test does next.
         await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
     }
@@ -656,7 +651,7 @@ describe('the From of a team mailbox', () => {
     test('with aliases starts on the main address and lists it first, then each alias', async () => {
         await openTeamMail(desk);
         expect(fromField()?.textContent).toBe('Desk <support@test.eigen.is>');
-        await press(fromField());
+        await pointerClick(fromField());
         expect(options().map((o) => o.textContent)).toEqual([
             'Desk <support@test.eigen.is>',
             'Desk <press@test.eigen.is>',
@@ -673,12 +668,12 @@ describe('the From of a team mailbox', () => {
 
     test('Cmd+Enter in the open list of addresses picks nothing and sends nothing', async () => {
         const sendDraft = await openTeamMail(desk);
-        await press(fromField());
+        await pointerClick(fromField());
         const alias = options().find((o) => o.textContent === 'Desk <press@test.eigen.is>');
         await pressModEnter(alias);
         expect(sendDraft).not.toHaveBeenCalled();
         expect(fromField()?.textContent).toBe('Desk <support@test.eigen.is>');
-        await press(alias);
+        await pointerClick(alias);
         await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
         await pressModEnter();
         expect(sentFrom(sendDraft)).toEqual(['press@test.eigen.is']);
@@ -690,10 +685,10 @@ describe('the From of a team mailbox', () => {
         await act(async () => changeAccount({ ...desk, aliases: ['privacy@test.eigen.is'] }));
 
         expect(fromField()?.textContent).toBe('Desk <press@test.eigen.is>');
-        await press(fromField());
+        await pointerClick(fromField());
         const gone = options().find((o) => o.textContent === 'Desk <press@test.eigen.is>');
         expect(gone?.getAttribute('aria-disabled')).toBe('true');
-        await press(gone);
+        await pointerClick(gone);
         await act(() => new Promise<void>((resolve) => setTimeout(resolve)));
         await send();
         expect(sentFrom(sendDraft)).toEqual(['press@test.eigen.is']);

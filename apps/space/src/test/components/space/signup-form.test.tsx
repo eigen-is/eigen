@@ -7,7 +7,7 @@ import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { getSpaceAppUrl } from '@workspace/lib/api';
 import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { waitUntil } from '@workspace/lib/test/wait-until';
-import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
+import { expectFormContract, field, messageUnder, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -155,10 +155,4 @@ test('each problem reads under its own field, and nothing is sent', async () => 
 function fill(input: HTMLElement, value: string, event: string) {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, value);
     input.dispatchEvent(new Event(event, { bubbles: true }));
-}
-
-function messageUnder(label: string): string | undefined {
-    const id = field(label).getAttribute('aria-describedby')?.split(' ').at(-1);
-    const message = id ? document.getElementById(id) : null;
-    return message?.dataset.slot === 'field-error' ? (message.textContent ?? undefined) : undefined;
 }

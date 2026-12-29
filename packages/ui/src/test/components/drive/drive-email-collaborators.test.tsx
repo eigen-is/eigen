@@ -3,6 +3,7 @@
 // and the signature is there once they arrive. A message that says no more than the signature says "Add a message"
 // once Send is pressed, and one past the limit says so at once. Send, Cmd+Enter or Ctrl+Enter sends, the message as
 // typed: Enter in the subject does nothing, and Enter in the message starts a new paragraph.
+
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { Editor } from '@tiptap/react';
 import { SHARE_SUBJECT_MAX_LENGTH } from '@workspace/lib/constants/mail';
@@ -10,6 +11,7 @@ import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
 import { drivePath } from '../../drive-path';
 import { expectFormContract, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
+import { nextTask } from '../../pointer-press';
 import { pressEnter } from '../../press-enter';
 import { renderInDocument } from '../../render-in-document';
 
@@ -74,7 +76,7 @@ function Harness() {
 
 async function open() {
     ({ unmount } = await renderInDocument(createElement(Harness)));
-    await settle();
+    await nextTask();
 }
 
 const dialog = () => document.querySelector('[role="dialog"]');
@@ -102,8 +104,6 @@ const counter = () =>
     [...(dialog()?.querySelectorAll('span') ?? [])]
         .map((d) => d.textContent)
         .find((text) => /^[\d,]+\/10,000$/.test(text ?? ''));
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-
 const fieldError = () => dialog()?.querySelector('[data-slot="field-error"]')?.textContent;
 
 test('Email collaborators keeps the dialog contract', async () => {
@@ -140,7 +140,7 @@ test('Send hands the subject, the message and the copy on, and closes once it is
     await type('Subject', 'Notes for Monday');
     await typeMessage('Please read this. ');
     await act(async () => button('Send')?.click());
-    await settle();
+    await nextTask();
     expect(sendEmail.mock.calls).toEqual([
         [
             {
@@ -159,7 +159,7 @@ test('an emptied subject sends as the file name', async () => {
     await type('Subject', '  ');
     await typeMessage('Hi. ');
     await act(async () => button('Send')?.click());
-    await settle();
+    await nextTask();
     expect(sendEmail.mock.calls[0]?.[0].subject).toBe('Notes');
 });
 
@@ -170,7 +170,7 @@ test("a file's name longer than a subject sends cut to the length the server tak
     expect(subjectField().value).toBe('N'.repeat(SHARE_SUBJECT_MAX_LENGTH - 1));
     await typeMessage('Hi. ');
     await act(async () => button('Send')?.click());
-    await settle();
+    await nextTask();
     expect(sendEmail.mock.calls[0]?.[0].subject).toBe('N'.repeat(SHARE_SUBJECT_MAX_LENGTH - 1));
 });
 
@@ -182,11 +182,11 @@ test('a first open before the settings arrive shows the loader and Close alone, 
         [...(dialog()?.querySelectorAll('[data-slot="dialog-footer"] button') ?? [])].map((b) => b.textContent),
     ).toEqual(['Close']);
     await act(async () => settingsArrive());
-    await settle();
+    await nextTask();
     expect(messageEditor().getText()).toBe('Reinder');
     await typeMessage('Hi. ');
     await act(async () => button('Send')?.click());
-    await settle();
+    await nextTask();
     expect(sendEmail.mock.calls[0]?.[0].message).toBe('<p>Hi. Reinder</p>');
 });
 
@@ -194,7 +194,7 @@ test('Enter in the subject sends nothing, and the dialog stays open', async () =
     await open();
     await typeMessage('Hi. ');
     await act(async () => pressEnter(subjectField()));
-    await settle();
+    await nextTask();
     expect(sendEmail).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
 });
@@ -207,7 +207,7 @@ test('Enter in the message starts a new paragraph and sends nothing', async () =
             new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
         );
     });
-    await settle();
+    await nextTask();
     expect(messageEditor().getHTML()).toBe('<p>Hi.</p><p>Reinder</p>');
     expect(sendEmail).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
@@ -217,7 +217,7 @@ test('a message with nothing but the signature says Add a message once Send is p
     await open();
     expect(fieldError()).toBeUndefined();
     await act(async () => button('Send')?.click());
-    await settle();
+    await nextTask();
     expect(sendEmail).not.toHaveBeenCalled();
     expect(fieldError()).toBe('Add a message');
     await typeMessage('Hi. ');
@@ -231,7 +231,7 @@ test('a message past the limit says so under it at once, and Send sends nothing'
     expect(fieldError()).toBe('Shorten the message to 10,000 characters');
     expect(messageEditor().view.dom.getAttribute('aria-invalid')).toBe('true');
     await act(async () => button('Send')?.click());
-    await settle();
+    await nextTask();
     expect(sendEmail).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(messageEditor().view.dom);
 });

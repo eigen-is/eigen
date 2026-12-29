@@ -5,7 +5,7 @@
 // step says that the other browsers are signed out.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
-import { expectFormContract } from '@workspace/ui/test/form-contract';
+import { expectFormContract, messageUnder } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -272,12 +272,6 @@ function field(label: string): HTMLInputElement {
     const input = tag?.htmlFor ? document.getElementById(tag.htmlFor) : null;
     if (!(input instanceof HTMLInputElement)) throw new Error(`no field labelled ${label}`);
     return input;
-}
-
-function messageUnder(label: string): string | undefined {
-    const id = field(label).getAttribute('aria-describedby')?.split(' ').at(-1);
-    const message = id ? document.getElementById(id) : null;
-    return message?.dataset.slot === 'field-error' ? (message.textContent ?? undefined) : undefined;
 }
 
 // React reads the value off its own tracker, so the native setter is what a keystroke looks like.
