@@ -168,6 +168,7 @@ function seriesEdits(
     const to = { ...date, endTime: new Date(start.getTime() + lengthOf(date)), ...typed };
     validateEventInput(to);
     const changed = moved({ ...typed, endTime: to.endTime }, date);
+    const editedKey = date.parentEventId && date.status !== 'cancelled' ? key : null;
     // The series takes only what the user changed, so a date with a time or zone of its own gives it neither.
     const length = lengthOf(to) === lengthOf(date) ? lengthOf(master) : lengthOf(to);
     const allDay = changed.allDay ?? master.allDay;
@@ -216,6 +217,10 @@ function seriesEdits(
         moves = pickedMoves(series, yields, after, opened, day ?? opened);
     } else if (kept) {
         day = occurrenceDateToString(kept.along(move.from));
+        // Only a date with an edit of its own can leave the days its rule keeps.
+        if (typedDays && !editedKey && day !== occurrenceDateToString(move.to)) {
+            throw new ApiError(400, 'This event repeats on fixed days. To move them, change the days under Repeat.');
+        }
         const goesAlong = day !== opened;
         const rrule = picked || (goesAlong || isRetimed ? kept.rrule : master.rrule);
         const placed = startingOn(kept.start.getTime(), rrule);
@@ -240,8 +245,8 @@ function seriesEdits(
     const staying = new Set(series.dates);
     for (const row of stored.dates) if (row.recurrenceDate && !staying.has(row)) moves.set(row.recurrenceDate, null);
     const edits: Edits = new Map([[null, { kind: 'patch', patch, ctx, moves }]]);
-    if (key && date.parentEventId && date.status !== 'cancelled') {
-        edits.set(key, { kind: 'patch', patch: { ...changed, rrule: undefined }, ctx });
+    if (editedKey) {
+        edits.set(editedKey, { kind: 'patch', patch: { ...changed, rrule: undefined }, ctx });
     }
     for (const row of series.dates) {
         const at = row.recurrenceDate;
