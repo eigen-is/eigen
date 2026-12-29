@@ -4,7 +4,7 @@
 // nothing imported here may open a file on load. The swap, with Eigen stopped, then drops the staged uploads that
 // already reached their bucket.
 
-import { Database } from 'bun:sqlite';
+import type { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -13,7 +13,7 @@ import { BACKUP_OWNER_ID, buildBackupStamp, isSafeFileName } from '@workspace/li
 import { HOMES_DIRS, homeDirUnder, ORG_HOMES_DIR, PATHS, SERVER_DIR, SERVER_RUNTIME_FILES } from '../config/paths';
 import { ApiError } from '../core/errors';
 import { isGone } from '../core/local-filesystem';
-import { openToCheck } from '../core/managed-database';
+import { openDatabaseFile } from '../core/managed-database';
 import { errnoOf } from '../storage/deadline';
 import type { HashedArchiveMember } from './archive';
 import {
@@ -189,7 +189,7 @@ function stagePendingUploads(mountDir: string, fromFiles: boolean): number {
     const dataDir = path.join(mountDir, PATHS.DRIVE.DATA_DIR);
     const stagingDir = path.join(mountDir, PATHS.DRIVE.STAGING_DIR);
     let missing = 0;
-    const db = new Database(path.join(mountDir, PATHS.DRIVE.METADATA_DB), { readwrite: true, create: false });
+    const db = openDatabaseFile(path.join(mountDir, PATHS.DRIVE.METADATA_DB));
     try {
         const rows = fromFiles ? readMountPathRows(db) : [];
         const archivePath = archivePaths(rows);
@@ -269,7 +269,7 @@ function readCopy<T>(file: string, read: (db: Database) => T): T {
             if (!found?.isFile()) throw new Error(`${file}${suffix} is not a plain file`);
             fs.copyFileSync(`${file}${suffix}`, `${copy}${suffix}`);
         }
-        const db = openToCheck(copy);
+        const db = openDatabaseFile(copy);
         try {
             return read(db);
         } finally {

@@ -4,6 +4,7 @@
 import { useLabels } from '@workspace/lib/contacts';
 import type { Contact } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
+import { LoadErrorLine } from '@workspace/ui/components/layout/app';
 import { ContactDetailCard } from '@workspace/ui/components/user';
 import { PersonDetailToolbar } from './person-detail-toolbar';
 
@@ -46,7 +47,7 @@ export function ContactDetail({ contact }: ContactDetailProps) {
 
     return (
         <div data-document="contact-detail">
-            {labelsError && <p className="text-sm text-destructive">Could not load labels.</p>}
+            {labelsError && <LoadErrorLine what="labels" />}
             <ContactDetailCard contact={contact} labels={contactLabels} />
         </div>
     );

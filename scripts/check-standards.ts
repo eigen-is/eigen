@@ -257,7 +257,7 @@ const ONE_JOB: readonly { id: string; label: string; pattern: RegExp; homes: rea
         label: 'A `user` awareness field set by hand',
         pattern: /setLocalStateField\(\s*'user'/g,
         homes: ['packages/ui/src/components/collab/use-awareness-identity.ts'],
-        fix: 'Use useAwarenessIdentity from @workspace/ui/components/collab, with a null provider for as long as it must wait.',
+        fix: 'Use useAwarenessIdentity from @workspace/ui/components/collab.',
     },
     {
         id: 'one-job-image-size',

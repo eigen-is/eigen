@@ -202,7 +202,9 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
                 case 'reply': {
                     const whisper = messages.findLast((msg) => msg.type === 'whisper' && msg.whisperTo === viewer);
                     if (!whisper) {
-                        addLocalMessage('No one has whispered to you yet.');
+                        addLocalMessage(
+                            messagesQuery.data ? 'No one has whispered to you yet.' : "The messages aren't loaded yet.",
+                        );
                         return 'refused';
                     }
                     message = { content: local.content, type: 'whisper', whisperTo: whisper.author };
@@ -243,6 +245,7 @@ export function useChatRoom(ownerId: string, mountId: string, chatId: string, co
             inviteToChat.mutateAsync,
             addLocalMessage,
             messages,
+            messagesQuery.data,
             viewer,
         ],
     );

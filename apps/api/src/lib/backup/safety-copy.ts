@@ -9,7 +9,7 @@ import * as path from 'node:path';
 import type { MountConfig } from '@workspace/lib/types';
 import type { BackupSafetyCopy } from '@workspace/lib/types/backup';
 import { PATHS } from '../config/paths';
-import { ApiError, isGone, openToCheck } from '../core';
+import { ApiError, isGone, openDatabaseFile } from '../core';
 import { createMountConfig, createMountStorage } from '../mount/helpers';
 import type { StorageBackend } from '../storage';
 import { readHomeMounts } from './enumerate-homes';
@@ -182,7 +182,7 @@ function remoteMountsOf(folder: string): RemoteMount[] {
 }
 
 function storageKeysIn(metadataPath: string): Set<string> {
-    const db = openToCheck(metadataPath);
+    const db = openDatabaseFile(metadataPath);
     try {
         const keys = new Set<string>();
         const rows = db.query<{ file: string }, []>("SELECT file FROM paths WHERE type = 'file'");

@@ -34,7 +34,7 @@ const byFirstName = (contact: Contact) => contact.firstName;
 const byLastName = (contact: Contact) => contact.lastName;
 const searchFieldsOf = (contact: Contact) => [contact.firstName, contact.lastName, ...contact.email.map(cleanAddress)];
 
-type ContactSort = 'firstName' | 'lastName';
+export type ContactSort = 'firstName' | 'lastName';
 
 const SORT_OPTIONS = [
     { value: 'firstName', label: 'First name' },

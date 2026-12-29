@@ -22,7 +22,7 @@ import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import { FormShell } from '@workspace/ui/components/form-shell';
-import { SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
+import { LoadErrorLine, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@workspace/ui/components/table';
 import { TextField } from '@workspace/ui/components/text-field';
@@ -114,7 +114,7 @@ export function AppPasswords({ email }: { email: string }) {
                 </Alert>
             )}
 
-            {!passwords && loadError && <p className="text-sm text-destructive">Could not load your app passwords.</p>}
+            {!passwords && loadError && <LoadErrorLine what="your app passwords" />}
             {passwords && passwords.length > 0 && (
                 <Table>
                     <TableHeader>

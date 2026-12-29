@@ -1,7 +1,8 @@
 // The centered message a page or panel shows in place of what it can't show, such as the error boundary's fallback,
 // with an optional detail line and action under it. LoadErrorState is the one for a failed load, such as a list of
-// emails: the default sentence, and under it what failed and why. LoadStatus is all a page shows until its first data
-// is there: the loader, then the data or that error.
+// emails: the default sentence, and under it what failed and why. LoadErrorLine says it in one line, for a small spot
+// such as a settings section. LoadStatus is all a page shows until its first data is there: the loader, then the data
+// or that error.
 
 import type { ReactNode } from 'react';
 import { Button } from '../../button';
@@ -42,6 +43,10 @@ export function LoadErrorState({ what, error, onRetry }: LoadErrorStateProps) {
             action={onRetry && <Button onClick={onRetry}>Try again</Button>}
         />
     );
+}
+
+export function LoadErrorLine({ what }: Pick<LoadErrorStateProps, 'what'>) {
+    return <p className="text-sm text-destructive">{`Could not load ${what}.`}</p>;
 }
 
 export type LoadStatusProps = Omit<LoadErrorStateProps, 'error'> & { error: Error | null };

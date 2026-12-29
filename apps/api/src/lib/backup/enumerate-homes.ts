@@ -12,7 +12,7 @@ import { asc } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { team, user } from '../../../auth-schema';
 import { getDataRoot, getTeamHomePath, getUserHomePath, PATHS, TEAM_HOMES_DIR, USER_HOMES_DIR } from '../config/paths';
-import { isGone, openToCheck } from '../core';
+import { isGone, openDatabaseFile } from '../core';
 import { isGuest } from '../user/guest';
 import { isRestoreStagingName, parseSafetyCopyName } from './paths';
 
@@ -21,7 +21,7 @@ export type ServerHome = Pick<ServerArchiveManifest['homes'][number], 'ownerId' 
 // A server backup passes the users3.db it captured, so the homes and the accounts in the archive are one moment. A row
 // whose folder is missing is skipped, as opening that home would create it empty.
 export function enumerateHomes(usersDbPath: string): { homes: ServerHome[]; orphans: string[] } {
-    const sqlite = openToCheck(usersDbPath);
+    const sqlite = openDatabaseFile(usersDbPath);
     try {
         const db = drizzle(sqlite);
         const users = db

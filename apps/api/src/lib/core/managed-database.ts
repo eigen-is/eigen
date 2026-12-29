@@ -64,7 +64,7 @@ export function tuneConnection(db: Database, synchronous: DatabaseConfig<SchemaT
 
 // Opens a database file outside ManagedDatabase. Read-write because a closed WAL database has no -shm and a
 // read-only open fails. It waits out a writer as long as the API does, so a busy database is not read as damaged.
-export function openToCheck(filePath: string): Database {
+export function openDatabaseFile(filePath: string): Database {
     const db = new Database(filePath, { readwrite: true, create: false });
     db.run('PRAGMA busy_timeout = 5000;');
     return db;
@@ -73,7 +73,7 @@ export function openToCheck(filePath: string): Database {
 // The bytes `sum` counts in a home's database without opening its Home, 0 for one nobody wrote.
 export function sizeUnopenedDatabase(filePath: string, sum: (db: Database) => number): number {
     if (!fs.existsSync(filePath)) return 0;
-    const db = openToCheck(filePath);
+    const db = openDatabaseFile(filePath);
     try {
         return sum(db);
     } finally {

@@ -11,7 +11,7 @@ import { useMyTeams } from '@workspace/lib/home';
 import { useMailAccounts } from '@workspace/lib/mail';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { CopyInput } from '@workspace/ui/components/copy-input';
-import { SettingsPage, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
+import { LoadErrorLine, SettingsPage, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
 import { AppPasswords } from '../components/space/app-passwords';
 
 export const Route = createFileRoute('/_auth/services')({
@@ -36,7 +36,7 @@ function ServicesComponent() {
                     : 'Use your calendars, contacts and files in other apps, such as Thunderbird or Finder.'}{' '}
                 Every app signs in with your username and an app password.
             </p>
-            {!teams && teamsError && <p className="text-sm text-destructive">Could not load your teams.</p>}
+            {!teams && teamsError && <LoadErrorLine what="your teams" />}
 
             <AppPasswords email={user.email} />
 
@@ -55,9 +55,7 @@ function ServicesComponent() {
                         />
                     ))}
                 </SettingsRows>
-                {!calendars && calendarsError && (
-                    <p className="text-sm text-destructive">Could not load your calendars.</p>
-                )}
+                {!calendars && calendarsError && <LoadErrorLine what="your calendars" />}
             </SettingsSection>
 
             <SettingsSection title="Contacts (CardDAV)">
@@ -108,9 +106,7 @@ function ServicesComponent() {
                         )),
                     )}
                 </SettingsRows>
-                {!personalMounts && mountsError && (
-                    <p className="text-sm text-destructive">Could not load your drives.</p>
-                )}
+                {!personalMounts && mountsError && <LoadErrorLine what="your drives" />}
             </SettingsSection>
         </SettingsPage>
     );

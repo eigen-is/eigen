@@ -55,10 +55,10 @@ function ChatView() {
     if (!permissions.canRead) {
         return <RequestAccessView key={chatId} ownerId={ownerId} mountId={mountId} pathId={chatId} />;
     }
-    return <ChatRoomView key={chatId} canWrite={permissions.canWrite} />;
+    return <ChatRoomView key={chatId} />;
 }
 
-function ChatRoomView({ canWrite }: { canWrite: boolean }) {
+function ChatRoomView() {
     const { ownerId, mountId, chatId } = Route.useParams();
     const { view } = Route.useSearch();
     const navigate = Route.useNavigate();
@@ -112,7 +112,7 @@ function ChatRoomView({ canWrite }: { canWrite: boolean }) {
                         onClick={() => (view ? attachments.close() : attachments.open('attachments'))}
                     />
                     <DocumentShareCluster
-                        canWrite={canWrite}
+                        canWrite={!chat.readOnly}
                         onAccessDialogOpen={() => setAccessDialogOpen(true)}
                         onRename={canRename ? () => setRenameDialogOpen(true) : undefined}
                         watchTarget={{ ownerId, mountId, pathId: chatId }}

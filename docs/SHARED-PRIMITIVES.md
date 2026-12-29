@@ -11,7 +11,7 @@ Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's que
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (362)
+## Components (363)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -221,6 +221,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `LeaveGuard` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/leave-guard.tsx |
 | `ListDetailLayout` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/list-detail-layout.tsx |
 | `ListPageStatus` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/list-page-status.tsx |
+| `LoadErrorLine` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/error-state.tsx |
 | `LoadErrorState` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/error-state.tsx |
 | `LoadingState` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/loading-state.tsx |
 | `LoadStatus` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/error-state.tsx |
