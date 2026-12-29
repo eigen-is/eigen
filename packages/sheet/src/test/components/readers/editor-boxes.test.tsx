@@ -186,3 +186,21 @@ test('the screen reader names rows selected across a merge in their first cell b
     await render({ merges: ['A3:B4'] }, rows, createElement(SheetOverlay));
     expect(heard()).toBe('3:4 ');
 });
+
+test.each([
+    ['grew', 1],
+    ['shrank', 5],
+])('the dashed frame of a copied column ends with the grid that %s since', async (_, rowAtCopy) => {
+    await renderSheetDialog(
+        () => {},
+        {
+            ...bookParams(workbookOf({})),
+            visibledatarow: [20, 40, 60],
+            visibledatacolumn: [70, 140],
+            formulaRangeSelections: [{ row: [0, rowAtCopy], column: [1, 1], column_select: true }],
+        },
+        () => createElement(SheetOverlay),
+    );
+    const frame = document.querySelector<HTMLElement>('.sheet-selection-copy');
+    expect([frame?.style.top, frame?.style.height]).toEqual(['0px', '59px']);
+});
