@@ -1159,6 +1159,41 @@ describe('A rule picked on one date of a series', () => {
         expect((await shown(o)).at(-1)).toBe('03-01T09:00 Weekly');
     });
 
+    // Mondays from 4 January, with 18 January renamed and 25 January deleted. The picked end is the one that counts.
+    test.each([
+        ['no end', '', ';COUNT=4'],
+        ['a number of times', ';COUNT=8', ';COUNT=4'],
+        ['a last day', ';UNTIL=20270222T225959Z', ';UNTIL=20270127'],
+    ])('Tuesdays picked for a date moved to Tuesday take a series with %s along', async (_, stored, end) => {
+        const o = await organizer();
+        const { id } = await series(o, { rrule: `FREQ=WEEKLY;BYDAY=MO${stored}` });
+        await update(o, id, { scope: 'this', occurrence: '2027-01-18', title: 'Renamed' });
+        await remove(o, id, 'this', '2027-01-25');
+        const typed = { startTime: new Date('2027-01-12T09:00:00Z'), endTime: new Date('2027-01-12T10:00:00Z') };
+        await update(o, id, { scope: 'all', occurrence: '2027-01-11', ...typed, rrule: `FREQ=WEEKLY;BYDAY=TU${end}` });
+        expect(await shown(o)).toEqual(['01-05T09:00 Weekly', '01-12T09:00 Weekly', '01-19T09:00 Renamed']);
+    });
+
+    // 18 January was moved to 25 January, in a week the rule skips. The picked rule states its parts in another order.
+    test('another end alone moves nothing, from a date moved by hand too', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO' });
+        const later = { startTime: new Date('2027-01-25T09:00:00Z'), endTime: new Date('2027-01-25T10:00:00Z') };
+        await update(o, id, { scope: 'this', occurrence: '2027-01-18', title: 'Moved', ...later });
+        const rrule = 'FREQ=WEEKLY;BYDAY=MO;COUNT=3;INTERVAL=2';
+        await update(o, id, { scope: 'all', occurrence: '2027-01-18', rrule });
+        expect(await shown(o)).toEqual(['01-04T09:00 Weekly', '01-25T09:00 Moved', '02-01T09:00 Weekly']);
+    });
+
+    // The file starts the series on Monday 4 January, in the week of its first skipped Sunday.
+    test('another end alone keeps the weeks of a series imported with a start before its first date', async () => {
+        const o = await organizer();
+        const { id } = await importedSeries(o, 'FREQ=WEEKLY;INTERVAL=2;BYDAY=SU;WKST=SU', []);
+        const rrule = 'FREQ=WEEKLY;INTERVAL=2;BYDAY=SU;WKST=SU;COUNT=3';
+        await update(o, id, { scope: 'all', occurrence: '2027-01-17', rrule });
+        expect(await days(o)).toEqual(['2027-01-17', '2027-01-31', '2027-02-14']);
+    });
+
     test('a new day of the month picked with its date keeps the months the rule skips', async () => {
         const o = await organizer();
         const { id } = await series(o, {
@@ -1173,7 +1208,7 @@ describe('A rule picked on one date of a series', () => {
             endTime: new Date('2027-02-26T10:00:00Z'),
             rrule: 'FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=26',
         });
-        expect((await days(o)).slice(0, 2)).toEqual(['2027-02-26']);
+        expect((await days(o)).slice(0, 2)).toEqual(['2026-12-26', '2027-02-26']);
     });
 
     // 21 December is a third Monday, and 18 January the deleted one.
@@ -1551,7 +1586,7 @@ describe('Splitting a series at a date', () => {
             '01-11T09:00 Weekly',
             '01-20T10:00 Renamed',
             '01-27T10:00 Weekly',
-            '02-03T10:00 Weekly',
+            '02-03T14:00 Moved',
         ]);
     });
 

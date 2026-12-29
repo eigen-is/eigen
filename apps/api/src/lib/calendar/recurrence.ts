@@ -126,6 +126,12 @@ export function truncateRRule(rrule: string, cutDate: string, series: Pick<Sched
     return endBefore(options, new Date(cutDate), series);
 }
 
+// A rule less its COUNT and UNTIL, its parts sorted so that two rules compare whatever order each states them in.
+export function withoutEnd(rrule: string): string {
+    const parts = rrule.split(';').filter((part) => !/^(COUNT|UNTIL)=/i.test(part));
+    return parts.toSorted().join(';');
+}
+
 // The start moves to the first day the rule names, since Eigen would hide a start other clients show, and an UNTIL
 // takes the form its event needs. An interval counts from `counted`, a date the rule keeps, never before that start.
 export function settleRule<T extends Schedule>(event: T, counted?: Date): T {
