@@ -198,7 +198,7 @@ export function movedRule(
     // An UNTIL earlier in the day than the series starts leaves that day out.
     const wall = before.timezone ? wallClockDate(before.startTime, before.timezone) : before.startTime;
     const clock = wall.getTime() - start.getTime();
-    const last = until && new Date(Math.min(until.getTime() - clock, MAX_RECURRENCE_START));
+    const last = until && new Date(until.getTime() - clock);
     const opened = occurrenceDateToString(from);
     const isDate = ruleYields(rrule, before.startTime, before.timezone, [opened])(opened);
 
