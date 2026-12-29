@@ -73,13 +73,15 @@ type TriggerFocus = { trigger: HTMLElement | null; byPointer: boolean; keepsFocu
 const NO_TRIGGER_FOCUS: TriggerFocus = { trigger: null, byPointer: false, keepsFocusOutside: false };
 const TriggerFocusContext = createContext<{ state: RefObject<TriggerFocus>; modal: boolean } | null>(null);
 
+// An icon with a text color of its own keeps it. The underscore is a space, which tells such a class from lucide's own
+// names, such as lucide-text-select.
 const subTriggerClassName =
-    "focus:bg-accent focus:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground [&_svg:not([class*='text-'])]:text-muted-foreground flex cursor-default items-center gap-4 rounded-sm px-2 py-1.5 text-sm whitespace-nowrap outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+    "focus:bg-accent focus:text-accent-foreground data-[state=open]:bg-accent data-[state=open]:text-accent-foreground [&_svg:not([class*='_text-'])]:text-muted-foreground flex cursor-default items-center gap-4 rounded-sm px-2 py-1.5 text-sm whitespace-nowrap outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 
 // The label starts where every other row's does. The right padding keeps the mark's place free, checked or not, so
 // nothing in the row moves and a shortcut or a count at its right edge stands beside the mark.
 const checkRowClassName =
-    "focus:bg-accent focus:text-accent-foreground [&_svg:not([class*='text-'])]:text-muted-foreground relative flex cursor-default items-center gap-4 rounded-sm py-1.5 pr-10 pl-2 text-sm whitespace-nowrap outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
+    "focus:bg-accent focus:text-accent-foreground [&_svg:not([class*='_text-'])]:text-muted-foreground relative flex cursor-default items-center gap-4 rounded-sm py-1.5 pr-10 pl-2 text-sm whitespace-nowrap outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4";
 
 // A row is hidden unless the active page matches the page it sits on.
 function useRowHidden(): boolean {
@@ -282,7 +284,7 @@ function DropdownMenuItem({
                 if (event.currentTarget.closest('[role="menu"][data-state="closed"]')) event.preventDefault();
             }}
             className={cn(
-                "focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:!text-destructive [&_svg:not([class*='text-'])]:text-muted-foreground relative flex cursor-default items-center gap-4 rounded-sm px-2 py-1.5 text-sm whitespace-nowrap outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+                "focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus:text-destructive data-[variant=destructive]:*:[svg]:!text-destructive [&_svg:not([class*='_text-'])]:text-muted-foreground relative flex cursor-default items-center gap-4 rounded-sm px-2 py-1.5 text-sm whitespace-nowrap outline-hidden select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
                 props.onClick || props.asChild ? 'cursor-pointer' : 'cursor-default',
                 className,
                 hidden && 'hidden',
