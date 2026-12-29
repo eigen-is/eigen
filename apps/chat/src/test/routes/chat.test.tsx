@@ -117,6 +117,7 @@ const media: { data: DrivePath[] | undefined; isPending: boolean; error: Error |
 };
 const zipped: string[][] = [];
 const roomReads = mock(() => {});
+const messageReads = mock((_ownerId: string, _mountId: string, _chatId: string) => {});
 
 // The setter of the room on screen. A send that ends after its room was left calls the setter of that room.
 const roomAttachments: { set: (attachments: string[]) => void } = { set: () => {} };
@@ -131,6 +132,7 @@ mock.module('@workspace/lib/chat', () => ({
     useChatSections: () => sections,
     useAllChats: () => allChats,
     useUnreadChatIds: () => unread,
+    useMessages: messageReads,
     useChatRoom: () => {
         roomReads();
         const [driveAttachments, setDriveAttachments] = useState<string[]>([]);
@@ -192,6 +194,7 @@ beforeEach(() => {
     folder.canWrite = true;
     sent.length = 0;
     roomReads.mockClear();
+    messageReads.mockClear();
     media.data = files;
     media.isPending = false;
     zipped.length = 0;
@@ -320,7 +323,14 @@ test('a chat whose access could not be read says so, and asks for no access', as
     expect(page.text()).not.toContain('You need access');
 });
 
-test('a room is read only once its access is known, so Try again reads all of it', async () => {
+test('the messages load beside the access and do not wait for it', async () => {
+    permissions.data = undefined;
+    await open('/me@test.eigen.is/default/c1');
+    expect(messageReads).toHaveBeenCalledWith('me@test.eigen.is', 'default', 'c1');
+    expect(roomReads).not.toHaveBeenCalled();
+});
+
+test('a room opens only once its access is known, so Try again reads all of it', async () => {
     Object.assign(permissions, { data: undefined, error: broken });
     permissions.refetch = () => Object.assign(permissions, { data: { canRead: true, canWrite: true }, error: null });
     const page = await open('/me@test.eigen.is/default/c1');

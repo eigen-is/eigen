@@ -4,7 +4,7 @@
 // Each room gets its own mount, so nothing waiting to be sent follows the user to the next one.
 
 import { createFileRoute } from '@tanstack/react-router';
-import { useChatEditing, useChatRoom } from '@workspace/lib/chat';
+import { useChatEditing, useChatRoom, useMessages } from '@workspace/lib/chat';
 import { useCanWriteFolder, useCheckPermissions } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_ROOT_ALIAS } from '@workspace/lib/types/drive';
@@ -48,6 +48,8 @@ export const Route = createFileRoute('/_auth/$ownerId/$mountId/$chatId')({
 function ChatView() {
     const { ownerId, mountId, chatId } = Route.useParams();
     const { data: permissions, error, refetch } = useCheckPermissions(ownerId, mountId, chatId);
+    // The room reads them from the cache once it opens. Asked here, they don't wait for the permissions.
+    useMessages(ownerId, mountId, chatId);
 
     if (!permissions) return <ListPageStatus what="this chat" error={error} onRetry={refetch} />;
     if (!permissions.canRead) {
