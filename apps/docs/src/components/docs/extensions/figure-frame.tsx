@@ -245,11 +245,11 @@ export function useFigureResize<T extends FigureSize>({
     return { preview, onTransform, onCommit, onGestureEnd };
 }
 
-// The furthest, in screen px, a press travels and is still a click.
-const CLICK_SLOP = 3;
+// Screen px a press on a box's text travels before it drags the box, so a hand's jitter of 3 px is still a click.
+const TEXT_DRAG_THRESHOLD_PX = 4;
 
 // A drag of a figure in front of or behind the text previews its travel in page px and writes once, at the release.
-// With `onClick`, a press that travels no further than a click's slop moves nothing and is a click.
+// With `onClick`, a press that stays under the threshold moves nothing and is a click.
 function useFigureMove({ editor, getPos, selected }: Pick<NodeViewProps, 'editor' | 'getPos' | 'selected'>): {
     travel: FigureShift | null;
     startMove: (e: React.PointerEvent, onClick?: (e: React.PointerEvent) => void) => void;
@@ -270,21 +270,18 @@ function useFigureMove({ editor, getPos, selected }: Pick<NodeViewProps, 'editor
         let moved: FigureShift | null = null;
         // It prevents the press, so ProseMirror sees no mousedown and neither selects text nor starts the browser's drag.
         startDrag(e, {
-            threshold: 0,
+            threshold: onClick ? TEXT_DRAG_THRESHOLD_PX : 0,
             move: (at) => {
-                const dx = at.clientX - e.clientX;
-                const dy = at.clientY - e.clientY;
-                if (onClick && !moved && Math.hypot(dx, dy) <= CLICK_SLOP) return;
-                moved = { dx: dx / scale, dy: dy / scale };
+                moved = { dx: (at.clientX - e.clientX) / scale, dy: (at.clientY - e.clientY) / scale };
                 setTravel(moved);
             },
-            end: () => {
+            end: (landed) => {
                 setTravel(null);
+                if (!landed) return;
                 const at = getPos();
                 if (moved && at !== undefined) editor.commands.moveFigure(at, moved);
                 else onClick?.(e);
             },
-            cancel: () => setTravel(null),
         });
     };
 

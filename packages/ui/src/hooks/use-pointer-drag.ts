@@ -1,6 +1,6 @@
 // The pointer-drag lifecycle for placing and resizing on a surface, such as a canvas handle's dot: one gesture at a time
-// under pointer capture. A release and a window that loses the focus end it; Escape, a cancelled pointer and an unmount
-// cancel it, so each gesture ends once. Alt or Shift, pressed or let go while the pointer rests, moves again at the same
+// under pointer capture. A release and a window that loses the focus land it; Escape, a cancelled pointer and an unmount
+// drop it, so each gesture ends once. Alt or Shift, pressed or let go while the pointer rests, moves again at the same
 // place, since they reshape a resize. The press is prevented and goes on up the page, so an open menu closes on it, and
 // a surface around the target leaves a prevented press alone.
 
@@ -15,9 +15,9 @@ type PointerDragOptions = {
     // Client px the pointer travels before the drag goes live; below it the press is a click.
     threshold?: number;
     move: (at: DragPoint) => void;
-    // A press that never travelled is a click, which must not write; the caller's own draft says whether it moved.
-    end: () => void;
-    cancel: () => void;
+    // Once per gesture. One that landed without travelling is a click, which must not write; the caller's own draft says
+    // whether it moved.
+    end: (landed: boolean) => void;
 };
 
 // Whether the press started a drag, which another button or a second finger doesn't.
@@ -28,7 +28,7 @@ export function usePointerDrag(draggingRef?: MutableRefObject<boolean>): StartPo
     const cancelRef = useRef<(() => void) | null>(null);
     useEffect(() => () => cancelRef.current?.(), []);
 
-    return (e, { threshold = DRAG_THRESHOLD_PX, move, end, cancel }) => {
+    return (e, { threshold = DRAG_THRESHOLD_PX, move, end }) => {
         if (e.button !== 0) return false;
         e.preventDefault();
         if (cancelRef.current) return false;
@@ -40,14 +40,13 @@ export function usePointerDrag(draggingRef?: MutableRefObject<boolean>): StartPo
         // Null until the pointer has travelled.
         let last: DragPoint | null = null;
 
-        const finish = (tell: () => void) => {
+        const finish = (landed: boolean) => {
             controller.abort();
             cancelRef.current = null;
             if (draggingRef) draggingRef.current = false;
-            tell();
+            end(landed);
         };
-        const abandon = () => finish(cancel);
-        cancelRef.current = abandon;
+        cancelRef.current = () => finish(false);
         const onMove = (me: PointerEvent) => {
             if (me.pointerId !== pointerId) return;
             if (!last && Math.hypot(me.clientX - clientX, me.clientY - clientY) < threshold) return;
@@ -55,10 +54,10 @@ export function usePointerDrag(draggingRef?: MutableRefObject<boolean>): StartPo
             move(me);
         };
         const onUp = (pe: PointerEvent) => {
-            if (pe.pointerId === pointerId) finish(end);
+            if (pe.pointerId === pointerId) finish(true);
         };
         const onCancel = (pe: PointerEvent) => {
-            if (pe.pointerId === pointerId) abandon();
+            if (pe.pointerId === pointerId) finish(false);
         };
         const onKey = (ke: KeyboardEvent) => {
             if (ke.key === 'Escape') {
@@ -66,7 +65,7 @@ export function usePointerDrag(draggingRef?: MutableRefObject<boolean>): StartPo
                 if (ke.type === 'keyup') return;
                 ke.preventDefault();
                 ke.stopPropagation();
-                abandon();
+                finish(false);
             } else if (last && (ke.key === 'Alt' || ke.key === 'Shift')) {
                 const { altKey, shiftKey, ctrlKey, metaKey } = ke;
                 move({ clientX: last.clientX, clientY: last.clientY, altKey, shiftKey, ctrlKey, metaKey });
@@ -78,7 +77,7 @@ export function usePointerDrag(draggingRef?: MutableRefObject<boolean>): StartPo
         document.addEventListener('keydown', onKey, { signal, capture: true });
         document.addEventListener('keyup', onKey, { signal, capture: true });
         // Browsers can drop the pointerup of a window that loses the focus, such as on Alt+Tab.
-        window.addEventListener('blur', () => finish(end), { signal });
+        window.addEventListener('blur', () => finish(true), { signal });
         return true;
     };
 }

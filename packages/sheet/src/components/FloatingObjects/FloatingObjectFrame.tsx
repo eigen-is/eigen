@@ -103,11 +103,10 @@ export function FloatingObjectFrame({
                 };
                 setPreview(latest);
             },
-            end: () => {
+            end: (landed) => {
                 setPreview(null);
-                commitBox(latest, stored);
+                if (landed) commitBox(latest, stored);
             },
-            cancel: () => setPreview(null),
         });
     };
 
