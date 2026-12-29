@@ -7,6 +7,7 @@ import { DEFAULT_NORMAL_STYLE, DEFAULT_PAGE_SETUP, isStoryNode } from '@workspac
 import type { ChartStacking } from '@workspace/lib/types/chart';
 import { solidFill } from '@workspace/lib/vector';
 import { readOmml, writeMathml } from '@workspace/math';
+import { DrawnCases } from '../../../../../../../packages/sheet/src/test/seeds';
 import { xmlChild, xmlChildren, xmlElements } from '../../../../lib/core/xml';
 import { openZip } from '../../../../lib/core/zip';
 import { docSchema } from '../../../../lib/document/doc-schema';
@@ -951,18 +952,41 @@ describe('random documents', () => {
         i * SEEDS + 1,
         (i + 1) * SEEDS,
     ]);
+    // The least documents a block of seeds checks, and the least of them that hold each node, about half of the fewest
+    // any block drew.
+    const DRAWN = {
+        doc: 75,
+        heading: 20,
+        blockquote: 10,
+        bulletList: 15,
+        orderedList: 15,
+        taskList: 15,
+        codeBlock: 15,
+        horizontalRule: 20,
+        table: 10,
+        tableHeader: 6,
+        pageBreak: 15,
+        footnote: 8,
+        equation: 7,
+        pageNumber: 4,
+    };
 
     test.each(runSlow ? SEED_BLOCKS : SEED_BLOCKS.slice(0, 1))(
         'seeds %i to %i come back as written',
         async (first, last) => {
+            const drawn = new DrawnCases();
             for (let seed = first; seed <= last; seed++) {
                 const content = randomDocument(seed);
-                if (!writable(content) || (await comesBack(content))) continue;
+                if (!writable(content)) continue;
+                const doc = { type: 'doc', content };
+                for (const type of Object.keys(DRAWN)) if (nodesOfType(doc, type).length > 0) drawn.count(type);
+                if (await comesBack(content)) continue;
                 const smallest = await shrink(content);
                 console.error(`seed ${seed}: ${JSON.stringify(smallest)}`);
                 const { source, json } = await roundTrip(smallest);
                 expect(stored(json)).toEqual(stored(expected(source, json)));
             }
+            expect(drawn.short(DRAWN)).toEqual([]);
         },
     );
 });

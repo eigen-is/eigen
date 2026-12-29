@@ -193,10 +193,13 @@ describe('inbound iMIP REQUEST', () => {
         await receiveMailed(calendar, parsedOf(request()), ORG);
 
         // A co-attendee re-sending the same series must not take the invitation over.
-        await receiveMailed(calendar, parsedOf(request(['SEQUENCE:9'], OTHER)), OTHER);
+        // Newer than the copy, so only its organizer refuses it.
+        const takeover = request([], OTHER).replace('SEQUENCE:2', 'SEQUENCE:9').replace('Quarterly review', 'Mine now');
+        await receiveMailed(calendar, parsedOf(takeover), OTHER);
 
         const rows = await calendar.getEventsByUid(UID);
         expect(rows).toHaveLength(1);
+        expect(rows[0].title).toBe('Quarterly review');
         expect(rows[0].data?.organizer?.email).toBe(ORG);
         expect(rows[0].sequence).toBe(2);
     });

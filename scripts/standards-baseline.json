@@ -53,8 +53,6 @@
     "apps/api/src/test/ical/ical-parse.test.ts": 2,
     "apps/api/src/test/mail/mail-draft-file.test.ts": 2,
     "apps/api/src/test/preview/ics-preview.test.ts": 2,
-    "apps/api/src/test/scripts/docx-audit.test.ts": 2,
-    "apps/api/src/test/scripts/xlsx-audit.test.ts": 2,
     "apps/api/src/test/transform-benchmark.ts": 10,
     "apps/api/src/test/wait-test-helpers.ts": 3,
     "apps/docs/src/test/fixtures/browser-frames.ts": 1,

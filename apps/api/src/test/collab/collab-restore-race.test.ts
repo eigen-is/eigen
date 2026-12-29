@@ -60,10 +60,8 @@ describe('chat restore racing message posts', () => {
                     if (j % 2 === 0) await eventLoopTurn();
                 }
             })();
-            const [restoreRes] = await Promise.allSettled([
-                drive.restoreContainer(mountId, chat.id, saved.name, alice),
-                posts,
-            ]);
+            // The restore waits for the posts it meets, so it always succeeds.
+            await Promise.all([drive.restoreContainer(mountId, chat.id, saved.name, alice), posts]);
 
             // A post that meets the restore waits for it or is refused for a retry, never with a 500.
             expect(statuses.filter((status) => status !== 200 && status !== 503)).toEqual([]);
@@ -76,13 +74,8 @@ describe('chat restore racing message posts', () => {
             // Invariant 2: messages must be readable and coherent.
             const messages = await chatGet<{ content: string }[]>(token, ownerId, mountId, `${chat.id}/messages`);
             const bodies = messages.map((m) => m.content);
-            if (restoreRes.status === 'fulfilled') {
-                expect(bodies).toContain('v1'); // restored base present
-                expect(bodies).not.toContain('v2'); // post-snapshot message rolled back
-            } else {
-                console.log(`  [iter ${i}] restore rejected:`, String(restoreRes.reason));
-                expect(bodies).toContain('v2'); // failed restore must leave pre-race state intact
-            }
+            expect(bodies).toContain('v1'); // restored base present
+            expect(bodies).not.toContain('v2'); // post-snapshot message rolled back
         }
     });
 });

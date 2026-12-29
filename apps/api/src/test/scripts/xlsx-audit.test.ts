@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { chartSeriesStyle, defaultChartSpec, newChartSpecParts } from '@workspace/lib/charts';
 import type { CellLink, DataValidationRule } from '@workspace/lib/sheets';
 import type { Rect, SheetContent, ValidationRecord } from '@workspace/lib/sheets/ops';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { sheetsOf } from '@workspace/lib/test/sheet-runs';
 import type { ChartSpec } from '@workspace/lib/types/chart';
@@ -547,30 +548,30 @@ describe('round trip', () => {
         ]);
     });
 
-    // A rule over the whole sheet under many scattered cells. A cut of the whole grid at every range's edges makes
-    // millions of blocks, which took most of a minute and gigabytes.
-    test('a sheet-wide rule under many scattered cells compares in a moment', () => {
+    // A rule over the whole sheet under many scattered cells. A cut of the whole grid at every range's edges makes a
+    // block for each pair of edges, 16 times as many for the cells of one sheet as for the same cells over 16.
+    test('a sheet-wide rule under many scattered cells costs what the cells do', async () => {
         const list = (text: string): DataValidationRule => ({ type: 'list', options: [{ text }] });
-        const scattered = Array.from({ length: 2000 }, (_, i): Rect => [3 * i, 3 * i, 3 * i, 3 * i]);
-        const sheet = (value1: string) => [
-            sheetOf({
-                records: {
-                    validation: numbered([
-                        { ranges: [[0, 0, 1048575, 16383]], rule: list(value1) },
-                        { ranges: scattered, rule: list('b') },
-                    ]),
-                },
-            }),
-        ];
-        const started = performance.now();
-        const groups = classifyDifferences({
-            warnings: new Map(),
-            a: importedOf(sheet('a')),
-            b: importedOf(sheet('c')),
-            media: { a: new Map(), b: new Map() },
-        });
-        expect(performance.now() - started).toBeLessThan(3000);
-        expect(groups.map(({ kind, listed, count }) => [kind, listed, count])).toEqual([['validation', false, 1]]);
+        const sheet = (value1: string, cells: number) => {
+            const scattered = Array.from({ length: cells }, (_, i): Rect => [3 * i, 3 * i, 3 * i, 3 * i]);
+            const validation = numbered([
+                { ranges: [[0, 0, 1048575, 16383]], rule: list(value1) },
+                { ranges: scattered, rule: list('b') },
+            ]);
+            return importedOf([sheetOf({ records: { validation } })]);
+        };
+        const media = { a: new Map(), b: new Map() };
+        const compare = (cells: number) => {
+            const [a, b] = [sheet('a', cells), sheet('c', cells)];
+            return () => classifyDifferences({ warnings: new Map(), a, b, media });
+        };
+        const [many, few] = [compare(800), compare(50)];
+        expect(many().map(({ kind, listed, count }) => [kind, listed, count])).toEqual([['validation', false, 1]]);
+        const over16 = () => {
+            for (let i = 0; i < 16; i++) few();
+        };
+        const ratio = await costRatio({ run: many }, { run: over16 });
+        expect(ratio).toBeLessThan(5);
     });
 
     test('a prompt cut to the length Excel holds is listed when the cut is counted', () => {

@@ -1,15 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import {
-    chmodSync,
-    chownSync,
-    existsSync,
-    mkdirSync,
-    mkdtempSync,
-    readFileSync,
-    rmSync,
-    statSync,
-    writeFileSync,
-} from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConfigureAnswers, DockerNetwork } from '../../cli/configure';
@@ -429,22 +419,34 @@ describe('configure command', () => {
         expect(readFileSync(join(dir, '.env.production'), 'utf8')).toBe(original);
     });
 
-    // Root in the container rewrites the operator's file; only root can change an owner, so this runs as root alone.
-    test.skipIf(process.getuid?.() !== 0)('run as root, it gives the env file the install folder owner', async () => {
+    // Root in the container rewrites the operator's file. Only root may give a file to someone, so this run believes it
+    // is root, and what it gives away is written down instead.
+    test('run as root, it gives the env file to the install folder owner, or to the one the launcher saw', async () => {
         const dir = tempDir();
-        chownSync(dir, 1234, 1235);
-        const env = join(dir, '.env.production');
-        writeFileSync(env, 'DOMAIN=eigen.example.org\nMAIL_DOMAIN=example.org\n', { mode: 0o600 });
-        expect((await runConfigure(dir, ['--backfill'], undefined, { EIGEN_DOCKER_NETWORKS: undefined })).code).toBe(0);
-        expect(readFileSync(env, 'utf8')).toContain('\nMAIL_ENABLED=1\n');
-        expect([statSync(env).uid, statSync(env).gid]).toEqual([1234, 1235]);
+        const [asRoot, given] = [join(dir, 'as-root.ts'), join(dir, 'given.txt')];
+        writeFileSync(
+            asRoot,
+            [
+                `import { spyOn } from 'bun:test';`,
+                `import * as fs from 'node:fs';`,
+                `process.getuid = () => 0;`,
+                `spyOn(fs, 'chownSync').mockImplementation((path, uid, gid) => fs.appendFileSync(${JSON.stringify(given)}, [path, uid, gid].join(' ') + '\\n'));`,
+            ].join('\n'),
+        );
+        const env = { BUN_OPTIONS: `--preload=${asRoot}`, EIGEN_DOCKER_NETWORKS: undefined, EIGEN_OWNER: undefined };
+        const file = join(dir, '.env.production');
+        writeFileSync(file, 'DOMAIN=eigen.example.org\nMAIL_DOMAIN=example.org\n', { mode: 0o600 });
+        expect((await runConfigure(dir, ['--backfill'], undefined, env)).code).toBe(0);
+        expect(readFileSync(file, 'utf8')).toContain('\nMAIL_ENABLED=1\n');
+        const { uid, gid } = statSync(dir);
+        expect(readFileSync(given, 'utf8')).toBe(`.env.production ${uid} ${gid}\n`);
 
-        const fresh = tempDir();
-        chownSync(fresh, 1236, 1237);
+        rmSync(given);
+        rmSync(file);
         const flags = ['--yes', '--domain', 'eigen.example.org', '--no-proxy', '--contact-email', 'admin@example.org'];
-        expect((await runConfigure(fresh, flags)).code).toBe(0);
-        const created = statSync(join(fresh, '.env.production'));
-        expect([created.uid, created.gid]).toEqual([1236, 1237]);
+        const launched = { ...env, EIGEN_OWNER: '1236:1237' };
+        expect((await runConfigure(dir, flags, undefined, launched)).code).toBe(0);
+        expect(readFileSync(given, 'utf8')).toBe('.env.production 1236 1237\n');
     });
 
     const INSTALLED = [

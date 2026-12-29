@@ -17,7 +17,7 @@ import { MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_TRASH } from '@workspace/lib/con
 import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
 import { MaildirStore, readMailTotalSize } from '../../lib/mail/maildir-store';
-import { boxDir, makeEml, seedMaildirFolder } from '../mail-test-helpers';
+import { boxDir, maildirOf, makeEml, seedMaildirFolder } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { ensureServer, freshUser } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
@@ -349,6 +349,36 @@ describe('Maildir write durability', () => {
         });
 
         expect(events).toEqual(['unlink', 'cur']);
+    });
+
+    test('a folder rename fsyncs the Maildir after its folder and subfolder moved', async () => {
+        const { userId, home } = await mailUser();
+        for (const folder of ['Projects', 'Projects.Eigen']) seedMaildirFolder(userId, folder);
+
+        const events = await record({ maildir: maildirOf(userId) }, async () => {
+            await home.mail.mailboxRename('Projects', 'Work');
+        });
+
+        // The unlink is the lock of Dovecot's subscriptions file.
+        expect(events).toEqual(['rename', 'rename', 'maildir', 'unlink']);
+    });
+
+    // Trash holds the message before the folder it left loses it, and the held folder is in its place before the
+    // Maildir loses it: a crash in between shows it twice and never loses it.
+    test('a folder delete fsyncs Trash, the folder it drained, and then both sides of the folder that goes', async () => {
+        const { userId, home, box } = await mailUser();
+        seedMaildirFolder(userId, 'Projects');
+        const id = await home.mail.mailboxDeliver(eml('In a folder'));
+        await home.mail.messagesMove([id], 'Projects');
+        const held = join(maildirOf(userId), '..', 'deleted-folders');
+        const dirs = { trash: join(box(MAILBOX_TRASH), 'cur'), maildir: maildirOf(userId), held };
+
+        const events = await record(dirs, async () => {
+            await home.mail.mailboxDelete('Projects');
+        });
+
+        // The other directory is the drained cur/, which is gone by now, and the unlink the lock of the subscriptions.
+        expect(events).toEqual(['rename', 'trash', 'other dir', 'rename', 'held', 'maildir', 'unlink']);
     });
 
     test('new/ to cur/ fsyncs cur/ once for the whole batch', async () => {

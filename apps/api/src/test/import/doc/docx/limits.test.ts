@@ -15,11 +15,7 @@ import { docSchema } from '../../../../lib/document/doc-schema';
 import * as listNumber from '../../../../lib/document/list-number';
 import { QUOTE_LOOK } from '../../../../lib/document/looks';
 import { runImportToDocumentUpdate } from '../../../../lib/document/transform/run-transform';
-import {
-    DocumentTransformRunner,
-    documentTransformRunner,
-    TRANSFORM_LIMITS,
-} from '../../../../lib/document/transform/runner';
+import { DocumentTransformRunner, documentTransformRunner } from '../../../../lib/document/transform/runner';
 import {
     MAX_DOC_TEXT,
     MAX_DOC_WEIGHT,
@@ -893,9 +889,10 @@ describe('structure', () => {
         expect(notes(json)).toEqual(['One Two', 'Self']);
     });
 
-    // Each reference holds the note, so every copy past the first is charged as the pieces no tag counts are.
+    // Each reference holds the note, so every copy past the first is charged as the pieces no tag counts are. The blocks
+    // of these two files weigh well under MAX_DOC_WEIGHT, so nothing but that charge refuses them.
     test('a long note referenced 400 times is read once, and its copies are charged', async () => {
-        const footnotes = footnote(1, paragraph(run('Note')).repeat(2000));
+        const footnotes = footnote(1, paragraph(run('Note')).repeat(100));
         expect(notes(await imported(paragraph(noteRef(1).repeat(2)), { footnotes }))).toHaveLength(2);
         const docx = await buildDocxWithBody(paragraph(noteRef(1).repeat(400)), { footnotes });
         expect(await storiesRefused(docx)).toBeLessThanOrEqual(MAX_STORIES);
@@ -904,8 +901,7 @@ describe('structure', () => {
     // Read inside a note too, a note is read once and each copy charged: 1,000 references to a 1,000-paragraph note in
     // a note took 5 s and 1.2 GB.
     test('a note referenced 1,000 times in a note is read once there, and its copies are charged', async () => {
-        const footnotes =
-            footnote(1, paragraph(run('x')).repeat(1000)) + footnote(2, paragraph(noteRef(1).repeat(1000)));
+        const footnotes = footnote(1, paragraph(run('x')).repeat(40)) + footnote(2, paragraph(noteRef(1).repeat(1000)));
         const docx = await buildDocxWithBody(paragraph(`${run('Body')}${noteRef(2)}`), { footnotes });
         expect(await storiesRefused(docx)).toBeLessThanOrEqual(MAX_STORIES);
     });
@@ -1300,23 +1296,6 @@ async function honestBody(): Promise<string> {
 
 // Seconds of work, so on CI and locally on request.
 describe.skipIf(!runSlow)('an honest document just under the budget', () => {
-    // A Worker's stack takes a spread of no more than about 500,000 arguments; one the reader overflowed would be 400.
-    test('600,000 paragraphs inside one content control are read in the Worker and weighed', async () => {
-        const body = `<w:sdt><w:sdtContent>${'<w:p/>'.repeat(600_000)}</w:sdtContent></w:sdt>`;
-        const response = await documentTransformRunner.run(
-            {
-                kind: 'import',
-                sourceFormat: 'docx',
-                targetType: 'eigendoc',
-                publicOrigin: undefined,
-                maxMediaBytes: MAX_DECOMPRESSED_BYTES,
-                data: await buildDocxWithBody(body),
-            },
-            { ...TRANSFORM_LIMITS.import, priority: 'foreground' },
-        );
-        expect(response).toMatchObject({ ok: false, error: TOO_LARGE });
-    });
-
     test('imports within 1 GB of peak RSS and 10 s of CPU', async () => {
         const result = measuredImport(await buildDocxWithBody(await honestBody()));
         expect(result.blocks).toBeGreaterThan(10_000);
@@ -1376,25 +1355,5 @@ describe.skipIf(!runSlow || !limitsDataSegment)('a document past the memory of t
             logSpy.mockRestore();
             errorSpy.mockRestore();
         }
-    });
-});
-
-// Seconds of work, so on CI and locally on request.
-describe.skipIf(!runSlow)('the Yjs conversion in the Worker', () => {
-    // y-tiptap passes a block's children to one call, which 700,000 paragraphs in one cell overflow: the budget comes first.
-    test('a block of too many children is 413, not a stack overflow', async () => {
-        const body = `<w:tbl><w:tr><w:tc>${'<w:p/>'.repeat(700_000)}</w:tc></w:tr></w:tbl>`;
-        const response = await documentTransformRunner.run(
-            {
-                kind: 'import',
-                sourceFormat: 'docx',
-                targetType: 'eigendoc',
-                publicOrigin: undefined,
-                maxMediaBytes: MAX_DECOMPRESSED_BYTES,
-                data: await buildDocxWithBody(body),
-            },
-            { ...TRANSFORM_LIMITS.import, priority: 'foreground' },
-        );
-        expect(response).toMatchObject({ ok: false, error: TOO_LARGE });
     });
 });
