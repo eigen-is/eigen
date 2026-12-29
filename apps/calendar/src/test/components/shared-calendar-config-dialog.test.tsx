@@ -3,12 +3,12 @@
 // when it is the owner's, and closes, and a save the server refuses stays open with no unhandled rejection. Remove
 // asks first, on top of the open dialog. A team's calendar can't be removed and lists no people.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { SharedCalendar } from '@workspace/lib/types/calendar';
 import type { Person } from '@workspace/lib/types/public';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();

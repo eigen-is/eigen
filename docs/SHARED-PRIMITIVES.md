@@ -2321,6 +2321,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `linkedDocs` | `@workspace/lib/test/linked-docs` | packages/lib/src/test/linked-docs.ts |
 | `mailRow` | `@workspace/lib/test/mail-row` | packages/lib/src/test/mail-row.ts |
 | `present` | `@workspace/lib/test/present` | packages/lib/src/test/present.ts |
+| `testRef` | `@workspace/lib/test/reference` | packages/lib/src/test/reference.ts |
 | `addedSheets` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
 | `bookFrom` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
 | `cellsOf` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
@@ -3011,7 +3012,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `pressTrigger` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `selectTrigger` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `pressEnter` | `@workspace/ui/test/press-enter` | packages/ui/src/test/press-enter.ts |
-| `testRef` | `@workspace/ui/test/reference` | packages/ui/src/test/reference.ts |
 | `loadReact` | `@workspace/ui/test/render-in-document` | packages/ui/src/test/render-in-document.ts |
 | `renderInDocument` | `@workspace/ui/test/render-in-document` | packages/ui/src/test/render-in-document.ts |
 | `unmountAllRoots` | `@workspace/ui/test/render-in-document` | packages/ui/src/test/render-in-document.ts |

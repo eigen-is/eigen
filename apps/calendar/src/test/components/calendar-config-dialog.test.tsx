@@ -1,12 +1,12 @@
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants/colors';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
 import type { Contact, ContactSuggestion } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
-import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // Team ids as the server makes them, so each team's owner id is a reference.

@@ -1,10 +1,10 @@
 // A comment's card, as the pane and a board's drag overlay draw it: the card's own title and description, and from its
 // index row the replies, the resolved mark and the assignee. Its attachments give the cover and the count.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

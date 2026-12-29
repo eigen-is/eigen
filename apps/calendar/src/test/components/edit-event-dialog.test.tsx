@@ -3,6 +3,7 @@
 // writes nothing, and a Cancel or a refused save brings the form back as it was typed. An invitation takes only what is
 // the guest's own: its calendar, and whether it is private.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type {
     CalendarEventOccurrence,
     CalendarItem,
@@ -17,7 +18,6 @@ import { expectFormContract, field, type } from '@workspace/ui/test/form-contrac
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pickOption } from '@workspace/ui/test/pointer-press';
 import { pressEnter } from '@workspace/ui/test/press-enter';
-import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import { dialogTitles } from '../dialog-titles';
 

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { testRef } from '@workspace/lib/test/reference';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveACLDelta } from '@workspace/lib/types/drive-access';
 import type { FileEvent, SharingChange } from '@workspace/lib/types/file-history';
@@ -18,7 +19,6 @@ import { Mount } from '../../lib/mount/mount';
 import { fileEvents } from '../../lib/mount/schema';
 import { getUserById, makeSyntheticUser } from '../../lib/user';
 import { createTestMountConfig } from '../mount-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,

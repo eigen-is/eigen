@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { chatActivityTag, chatMentionTag } from '@workspace/lib/notification/tags';
+import { testRef } from '@workspace/lib/test/reference';
 import type { ChatMessage, DrivePath } from '@workspace/lib/types';
 import { DRIVE_MIME_CHAT } from '@workspace/lib/types';
 import type { Notification } from '@workspace/lib/types/notification';
@@ -15,7 +16,6 @@ import { ManagedDatabase } from '../../lib/core';
 import { getHome } from '../../lib/home';
 import * as homeRelay from '../../lib/home/home-relay';
 import * as references from '../../lib/user/references';
-import { testRef } from '../reference-test-helpers';
 import type { SSECollector, TestContext, TestUser } from '../setup';
 import {
     assertJson,

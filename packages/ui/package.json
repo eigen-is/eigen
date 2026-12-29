@@ -94,7 +94,6 @@
     "./test/menu-rows": "./src/test/menu-rows.ts",
     "./test/pointer-press": "./src/test/pointer-press.ts",
     "./test/press-enter": "./src/test/press-enter.ts",
-    "./test/reference": "./src/test/reference.ts",
     "./test/render-in-document": "./src/test/render-in-document.ts",
     "./test/visitor-server": "./src/test/visitor-server.ts"
   }

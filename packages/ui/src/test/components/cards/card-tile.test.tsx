@@ -3,9 +3,9 @@
 // dot leads the footer, also on a card with no replies yet, such as one you were just assigned. A tile is one square
 // eigen-block, and a description fades only where it is cut off.
 import { expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Reference } from '@workspace/lib/types/owner';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

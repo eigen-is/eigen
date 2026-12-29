@@ -2,13 +2,13 @@
 // gives it. It says there are none only once the list has arrived, shows a loader while it hasn't, and what
 // failed and why when it can't. Its label never stands over the open list.
 import { afterAll, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Notification } from '@workspace/lib/types/notification';
 import type { Reference } from '@workspace/lib/types/owner';
 import { formatMention } from '@workspace/lib/validation';
 import { installHappyDom } from '../../../happy-dom';
 import { nextTask, pressKeyAtFocus } from '../../../pointer-press';
 import { pressKey } from '../../../press-key';
-import { testRef } from '../../../reference';
 import { renderInDocument } from '../../../render-in-document';
 
 installHappyDom();

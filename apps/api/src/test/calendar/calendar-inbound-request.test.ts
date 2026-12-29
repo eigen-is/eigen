@@ -3,6 +3,7 @@ import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import * as contentLine from '@workspace/lib/content-line';
 import { countCalls } from '@workspace/lib/test/count-calls';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Attendee, CalendarEvent } from '@workspace/lib/types/calendar';
 import * as validation from '@workspace/lib/validation';
 import ICAL from 'ical.js';
@@ -22,7 +23,6 @@ import {
 import { cpuClock } from '../cpu-time';
 import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import { findOrFail } from '../wait-test-helpers';
 
 const ORG = 'organizer@external.com';

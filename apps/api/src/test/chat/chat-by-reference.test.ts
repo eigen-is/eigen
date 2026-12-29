@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { chatActivityTag } from '@workspace/lib/notification/tags';
+import { testRef } from '@workspace/lib/test/reference';
 import type { ChatMatch, ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
@@ -14,7 +15,6 @@ import { CONTAINER_DATA_DB } from '../../lib/mount/container-dbs';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { lyingReferences } from '../lying-references';
 import { mailing } from '../mail-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     assertJson,

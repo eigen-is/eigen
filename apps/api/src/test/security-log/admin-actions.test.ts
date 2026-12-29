@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, setSystemTime, spyOn, test } fro
 import * as dns from 'node:dns';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { testRef } from '@workspace/lib/test/reference';
 import type { BackupJob } from '@workspace/lib/types/backup';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { SsoDnsStep, SsoProvider } from '@workspace/lib/types/sso';
@@ -34,7 +35,6 @@ import { setupRouter } from '../../routes/setup';
 import { ssoProvidersRouter } from '../../routes/sso-providers';
 import { teamRouter } from '../../routes/team';
 import { waitlistRouter } from '../../routes/waitlist';
-import { testRef } from '../reference-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {

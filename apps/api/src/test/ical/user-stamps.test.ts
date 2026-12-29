@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Attendee, CalendarEvent } from '@workspace/lib/types/calendar';
 import type ICAL from 'ical.js';
 import {
@@ -15,7 +16,6 @@ import {
     spliceBlocks,
 } from '../../lib/ical';
 import { vcal } from '../ics-test-helpers';
-import { testRef } from '../reference-test-helpers';
 
 const ALICE = testRef('Alice'.padEnd(32, '0'));
 const ANNA = testRef('Anna'.padEnd(32, '0'));

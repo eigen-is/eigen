@@ -1,5 +1,6 @@
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { PERSON_REFUSALS } from '@workspace/lib/validation';
 import { eq } from 'drizzle-orm';
@@ -16,7 +17,6 @@ import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { drawnFrom, eventsUrl } from '../calendar-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, authedRequest, createTestUser, ensureServer, freshUser } from '../setup';
 import { eventually, findOrFail, present } from '../wait-test-helpers';

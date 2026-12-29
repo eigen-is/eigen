@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import type { TeamAddress } from '@workspace/lib/types/settings';
@@ -16,7 +17,6 @@ import { ctagOf, drawnFrom, eventsUrl, receiveMailed, resourceTextOf } from '../
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { mailing } from '../mail-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,

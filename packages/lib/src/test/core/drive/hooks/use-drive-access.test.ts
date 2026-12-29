@@ -2,9 +2,8 @@ import { expect, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { DrivePath } from '../../../../types/drive';
 import type { DriveVisibility, OpenAccess } from '../../../../types/drive-access';
-import type { Reference } from '../../../../types/owner';
-import { parseReference } from '../../../../types/owner';
 import { installHappyDom } from '../../../happy-dom';
+import { testRef } from '../../../reference';
 import { renderHook } from '../../../render-hook';
 
 installHappyDom();
@@ -18,17 +17,11 @@ const { driveKeys } = await import('../../../../core/drive/hooks/keys');
 const { publicKeys } = await import('../../../../core/public/hooks/keys');
 const { useDriveAccess } = await import('../../../../core/drive/hooks/use-drive-access');
 
-function ref(value: string): Reference {
-    const parsed = parseReference(value);
-    if (!parsed) throw new Error(`${value} is not a reference`);
-    return parsed.ref;
-}
-
-const OWNER = ref('Owner0123456789abcdefABCDEFghijk');
-const ANNA = ref('Anna0123456789abcdefABCDEFghijkl');
+const OWNER = testRef('Owner0123456789abcdefABCDEFghijk');
+const ANNA = testRef('Anna0123456789abcdefABCDEFghijkl');
 // Anna's id in lower case names nobody, and so is not her.
-const NOT_ANNA = ref(ANNA.toLowerCase());
-const JAN = ref('jan@other.org');
+const NOT_ANNA = testRef(ANNA.toLowerCase());
+const JAN = testRef('jan@other.org');
 
 const item = (p: Partial<DrivePath>): DrivePath => ({
     id: 'doc',

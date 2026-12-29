@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, expect, mock, setSystemTime, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -18,7 +19,6 @@ import { expectFormContract, field, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { pressEnter } from '../../press-enter';
 import { pressKey } from '../../press-key';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

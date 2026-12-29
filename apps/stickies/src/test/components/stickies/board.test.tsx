@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } 
 import { QueryClient } from '@tanstack/react-query';
 import { getIdArray, readBoard } from '@workspace/lib/collab';
 import type { useCommentFilter } from '@workspace/lib/comments';
+import { testRef } from '@workspace/lib/test/reference';
 import { DRIVE_MIME_STICKIES } from '@workspace/lib/types/drive';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import type { DocumentPeople } from '@workspace/ui/components/collab';
@@ -14,7 +15,6 @@ import { drivePath } from '@workspace/ui/test/drive-path';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { LAYOUT } from '@workspace/ui/test/layout-value';
-import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { ReactNode } from 'react';
 import * as Y from 'yjs';

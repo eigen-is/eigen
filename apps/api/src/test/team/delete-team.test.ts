@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { cpSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { testRef } from '@workspace/lib/test/reference';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
@@ -20,7 +21,6 @@ import { getTeamExists } from '../../lib/team';
 import { teardownTeamData } from '../../lib/team/delete-team';
 import { addressOwner } from '../../lib/user/address-owner';
 import { FakeS3Server } from '../fake-s3-server';
-import { testRef } from '../reference-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {

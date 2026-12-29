@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { ChatMessage, CommentEntry, DrivePath } from '@workspace/lib/types';
 import type { DocCommentMatch } from '@workspace/lib/types/doc-search';
 import type { FileEvent } from '@workspace/lib/types/file-history';
@@ -7,7 +8,6 @@ import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { CommentIndex } from '../../lib/chat';
 import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
 import * as commentSchema from '../../lib/chat/comment-schema';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,

@@ -4,6 +4,7 @@
 // has, its add-person icon shows to a mouse user on hover only, and when Tab reaches the button. The lock on a shared
 // link says who the link lets in, in the Share dialog's words, for a signed-in link and a public one alike.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC, DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveVisibility } from '@workspace/lib/types/drive-access';
@@ -11,7 +12,6 @@ import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
 import { expectKeyboardReveal } from '../../hover-reveal';
 import { pressKey } from '../../press-key';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

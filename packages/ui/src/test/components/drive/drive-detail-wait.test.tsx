@@ -3,6 +3,7 @@
 // access are there at once, and so are a thumbnail the grid has already loaded and what the open folder's breadcrumb says.
 import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
 import type { QueryClient } from '@tanstack/react-query';
+import { testRef } from '@workspace/lib/test/reference';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC, DRIVE_MIME_FOLDER, DRIVE_TYPE_DOC } from '@workspace/lib/types/drive';
@@ -10,7 +11,6 @@ import type { DriveViewMode } from '@workspace/lib/types/drive-view';
 import type { ReactElement } from 'react';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

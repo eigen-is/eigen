@@ -2,9 +2,9 @@
 // from before 0.5.0 holds its creator's address: it shows as that address, never as the name or photo of whoever holds
 // it today, such as new Anna after old Anna was deleted. A former member shows with "(deleted)".
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Person } from '@workspace/lib/types/public';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

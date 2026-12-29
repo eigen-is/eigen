@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { testRef } from '@workspace/lib/test/reference';
 import type { MountConfig } from '@workspace/lib/types/mount';
 import type { SQL } from 'drizzle-orm';
 import { eq, inArray, sql } from 'drizzle-orm';
@@ -40,7 +41,6 @@ import { SNAPSHOT_NAME_FORMAT } from '../../lib/versioning/timestamp';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { createGetLocalDatabase, docSchema, FaultStorage, openMountMetadata } from '../fault-storage-helpers';
 import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR, withFailingWrite } from '../mount-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 import { countLoopTurns, eventually, present } from '../wait-test-helpers';

@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isReference } from '@workspace/lib/types/drive-access';
@@ -13,7 +14,6 @@ import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { getUserById } from '../../lib/user/user';
 import { lyingReferences } from '../lying-references';
 import { mailing } from '../mail-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     assertJson,

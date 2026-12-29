@@ -4,11 +4,11 @@
 // Download hands the items to the zip download once, and does nothing for a lone file, which has its own Download.
 // Compress hands them to its hook, a lone file too.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveActionRunner } from '../../../components/drive/drive-action-runner';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

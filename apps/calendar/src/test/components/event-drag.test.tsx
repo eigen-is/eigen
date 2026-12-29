@@ -6,6 +6,7 @@
 // them, for the guests of the dates the drop changes. A refused drop reloads and toasts, and inside the recurring choice
 // the next OK sends the reloaded etag. A saved drop hands back where the event is now.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type {
     CalendarEvent,
     CalendarEventOccurrence,
@@ -15,7 +16,6 @@ import type {
     SharedCalendar,
 } from '@workspace/lib/types/calendar';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import type { EventSave } from '../../components/hooks/use-event-detail-state';
 import { dialogTitles } from '../dialog-titles';

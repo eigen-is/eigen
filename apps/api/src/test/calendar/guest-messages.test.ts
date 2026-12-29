@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Attendee, CalendarEvent } from '@workspace/lib/types/calendar';
 import { guestMessages } from '../../lib/calendar/guest-messages';
 import type { GuestMessage, Series } from '../../lib/calendar/types';
-import { testRef } from '../reference-test-helpers';
 
 const HOUR = 3600_000;
 const guest = (email: string, ref?: string): Attendee => ({

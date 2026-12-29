@@ -1,16 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { Reference } from '../../types/owner';
-import { parseReference } from '../../types/owner';
 import { cutOnTokenEdge, findMentions, formatMention, mentionsAsText, readMention } from '../../validation';
+import { testRef } from '../reference';
 
-function ref(value: string): Reference {
-    const parsed = parseReference(value);
-    if (!parsed) throw new Error(`${value} is not a reference`);
-    return parsed.ref;
-}
-
-const ANNA = ref('Anna0123456789abcdefABCDEFghijkl');
-const JAN = ref('jan@other.org');
+const ANNA = testRef('Anna0123456789abcdefABCDEFghijkl');
+const JAN = testRef('jan@other.org');
 const names: Record<string, string> = { [ANNA]: 'Anna Jansen', [JAN]: 'Jan Smit' };
 const nameOf = (person: Reference) => names[person] ?? 'nobody';
 

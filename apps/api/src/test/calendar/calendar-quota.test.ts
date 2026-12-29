@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
+import { testRef } from '@workspace/lib/test/reference';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
@@ -11,7 +12,6 @@ import { pushToHomes } from '../../lib/home/home-relay';
 import { drawnFrom, eventsUrl, makeCalendar, storedBytes } from '../calendar-test-helpers';
 import { davAuth } from '../dav-test-helpers';
 import { mailboxRows } from '../mail-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { addMember, app, assertJson, authedRequest, call, createTeam, createTestUser, getTestContext } from '../setup';
 import { findOrFail } from '../wait-test-helpers';
