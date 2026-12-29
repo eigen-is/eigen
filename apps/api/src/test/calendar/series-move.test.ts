@@ -9,7 +9,7 @@ import * as mailer from '../../lib/mailer/mailer';
 import type { User } from '../../lib/user';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { testRef } from '../reference-test-helpers';
-import { freshUser, getTestContext } from '../setup';
+import { freshUser } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
 
 const TZ = 'Europe/Amsterdam';
@@ -893,9 +893,8 @@ describe('A date an outside organizer sends that the copy does not hold', () => 
 // Two members of this server, so every message travels over the home relay.
 describe("A relayed guest's copy of a moved series", () => {
     test("holds the organizer's dates and keeps the guest's own answer for one date", async () => {
-        const ctx = await getTestContext();
-        const alice = await member(ctx.alice.user.id);
-        const bob = await member(ctx.bob.user.id);
+        const alice = await member((await freshUser('Organizer')).id);
+        const bob = await member((await freshUser('Guest')).id);
         const attendees = [{ email: bob.user.email, status: 'pending' as const, role: 'required' as const }];
         const master = await editedSeries(alice);
         await alice.calendar.updateEvent(
