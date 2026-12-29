@@ -27,6 +27,7 @@ import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { useState } from 'react';
 import { ContactDetail, ContactDetailToolbar } from '../components/contacts/contact-detail';
 import { withoutOwnCard } from '../components/contacts/contact-menu';
+import type { ContactSort } from '../components/contacts/contacts-list';
 import { ContactsList, ContactsListToolbar } from '../components/contacts/contacts-list';
 import { TeamMemberDetail, TeamMemberDetailToolbar } from '../components/contacts/team-member-detail';
 import { TeamMemberList } from '../components/contacts/team-member-list';
@@ -49,7 +50,7 @@ function ContactsRoute() {
     const navigate = useNavigate();
 
     const [searchQuery, setSearchQuery] = useState('');
-    const [sortBy, setSortBy] = useState<'firstName' | 'lastName'>('firstName');
+    const [sortBy, setSortBy] = useState<ContactSort>('firstName');
 
     const { data: contacts, error: contactsError } = useContacts();
     const { data: labels = [], isSuccess: labelsLoaded } = useLabels();
