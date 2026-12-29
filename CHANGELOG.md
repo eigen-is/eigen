@@ -47,9 +47,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Comments in Docs** — a second comment on the same text or image no longer removes the first. Right-click it for **Add comment**. Typing on after you add one no longer replaces the words
 - **Working together in Docs** — while others type, your cursor and selection stay on your text and the page doesn't jump. Your next key could overwrite other text, and a new table column could lose words in a footnote
 - **Undo** — Ctrl+Z (Mac: ⌘Z) in Docs works right after a change in a side panel, and no longer removes text while a menu is open. In Sheets, Slides, Vector and Stickies it works with a German keyboard. Thanks to [Blazze](https://github.com/blazze-dev)
-- **Tables in Docs** — a table wider than the page scrolls sideways, where its last columns were cut off. In a PDF, a table's header row repeats on every page
+- **Tables and code in Docs** — a table wider than the page scrolls sideways, where its last columns were cut off, and in a PDF its header row repeats on every page. A code block such as `npm install` no longer comes out empty in a Word, PDF or HTML download
 - **Pictures that upload slowly** — in Docs, Slides and Vector, a picture stays when someone opens the document while it uploads. Their tab could remove it for everyone. In Sheets, a picture from your computer shows at once, in the cell you chose
-- **Code in no known language** — a code block in Docs such as `npm install` no longer comes out empty in a Word, PDF or HTML download
 - **Pictures and text from Office files** — cropped and flipped pictures show as in the file in Docs, Sheets and Slides. White text on a dark box in a Word file stays white. Thanks to [Volkan Tuncay](https://github.com/volkan-creator)
 - **Typing in Sheets** — what you type is saved when you go to another tab, right-click another cell, or sort, paste or insert rows from a menu. It could be lost or land in another cell
 - **Working together in Sheets** — the cell you type in stays the same cell when someone sorts, or inserts or deletes rows or columns. Your text could land in another cell
@@ -65,15 +64,12 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Invitations and share emails** — the bell tells you when your server can't email a guest about your event. A long guest list or share no longer loses emails at a mail server that takes few at once
 - **Repeating events in Calendar** — a link to a daily event in the afternoon opens the right day, not the day before. An invitation to a series with fifty or more deleted dates no longer shows them again
 - **Moving a repeating event in Calendar** — a monthly or yearly series moved to another day keeps its dates and skips only months without that day. Picking another schedule keeps the occurrences you changed or deleted on days it still has
-- **Huge invitations in Calendar** — an invitation with thousands of guests or dates no longer freezes Calendar. It lists at most 500 guests, and a view at most 500 dates of one event
 - **Team calendars** — a change shows for members who have Calendar open, without a reload. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **A full or failing disk** — a file, mail attachment or copy that doesn't fit on the server's disk fails with an error instead of being cut short. The server's owner hears which drive can't open. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Backups that miss a file** — a backup that can't read a file on the server fails and names the file, where it ended as a success without it
+- **Backups and restores** — a backup that can't read a file on the server fails and names the file, where it ended as a success without it. `./eigen restore` no longer puts an older version over a file on S3 that finished uploading while it prepared
 - **Installing with one line** — `curl -fsSL https://eigen.is/install | sh` runs to its end on Debian and Ubuntu, where it stopped with "Cannot set tty process group". Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while it prepared
 - **Version history** — every version of the last 24 hours stays, where one you saved could be gone within the hour. Eigen makes one by itself at most every ten minutes
 - **Slow and lost connections** — a large document opens on a slow connection instead of loading forever, and closing a tab that is still reconnecting warns about unsaved edits
-- **Getting edit access back** — what you typed offline while someone took your edit access away is saved once you get it back, if you could still view the document and kept it open
 
 ### Security
 
