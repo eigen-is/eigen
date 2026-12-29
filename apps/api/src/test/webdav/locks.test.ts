@@ -86,7 +86,7 @@ describe('WebDAV LOCK/UNLOCK', () => {
         expect(res.status).toBe(204);
     });
 
-    test('LOCK refresh extends expiry', async () => {
+    test('LOCK refresh takes the lifetime it asks for', async () => {
         const { token, url } = await lockFile('lock-refresh.txt');
         const refresh = await webdavRequest(ctx.alice.user.email, 'LOCK', url, {
             headers: { If: `(<${token}>)`, Timeout: 'Second-120' },
@@ -94,6 +94,8 @@ describe('WebDAV LOCK/UNLOCK', () => {
         expect(refresh.status).toBe(200);
         const body = await refresh.text();
         expect(body).toContain(token);
+        // The lock was taken for 60 seconds.
+        expect(Number(body.match(/Second-(\d+)/)?.[1])).toBeGreaterThan(60);
     });
 
     test('the owner comes back as the XML the client sent, in the LOCK answer and in lockdiscovery', async () => {
