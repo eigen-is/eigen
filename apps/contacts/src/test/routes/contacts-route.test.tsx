@@ -46,7 +46,12 @@ const contacts: { data: Contact[] | undefined; error: Error | null } = {
     data: [],
     error: null,
 };
-const labels = { data: [{ id: 'l1', name: 'Navy', color: '#1e3a8a' }], isSuccess: true };
+const navy = [{ id: 'l1', name: 'Navy', color: '#1e3a8a' }];
+const labels: { data: typeof navy | undefined; isSuccess: boolean; error: Error | null } = {
+    data: navy,
+    isSuccess: true,
+    error: null,
+};
 const design = [
     {
         id: DESIGN,
@@ -106,6 +111,7 @@ afterEach(() => unmount());
 beforeEach(() => {
     contacts.data = [grace, ada, me];
     contacts.error = null;
+    Object.assign(labels, { data: navy, isSuccess: true, error: null });
     Object.assign(teams, { data: design, error: null });
     deleteContacts.mutateAsync.mockClear();
     setContactLabel.mutate.mockClear();
@@ -153,6 +159,21 @@ test('the book lists every contact by first name', async () => {
 test('a label lists only its own cards', async () => {
     await open('/label/l1');
     expect(rows()).toEqual(['Grace Hopper']);
+});
+
+test('labels that fail to load say so under their heading, and a failed refetch keeps them', async () => {
+    Object.assign(labels, { data: undefined, isSuccess: false, error: new Error('Server error (500)') });
+    const headings = () => [...document.querySelectorAll('h3')].map((heading) => heading.textContent);
+    const page = await open('/book/all');
+    expect(headings()).toEqual(['Labels']);
+    expect(page.text()).toContain('Could not load labels.');
+    await unmount();
+
+    labels.data = navy;
+    const refetched = await open('/book/all');
+    expect(headings()).toEqual(['Labels']);
+    expect(refetched.text()).toContain('Navy');
+    expect(refetched.text()).not.toContain('Could not load labels.');
 });
 
 test('a label that is gone, such as one just deleted, goes back to All contacts', async () => {

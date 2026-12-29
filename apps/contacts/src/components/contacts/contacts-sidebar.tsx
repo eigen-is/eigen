@@ -18,7 +18,7 @@ type ContactsSidebarProps = {
 };
 
 export function ContactsSidebar({ condensed = false, onAssignLabel }: ContactsSidebarProps) {
-    const { data: labels = [], isLoading: loading, error } = useLabels();
+    const { data: labels, error } = useLabels();
     const { data: myTeams = [] } = useMyTeams();
 
     return (
@@ -50,12 +50,15 @@ export function ContactsSidebar({ condensed = false, onAssignLabel }: ContactsSi
                     ))}
                 </SidebarSection>
 
-                {loading ? (
-                    <SidebarSection condensed={condensed} loading />
-                ) : error ? (
-                    <SidebarSection condensed={condensed} error="Could not load labels." />
-                ) : (
+                {labels ? (
                     <LabelManager labels={labels} condensed={condensed} onItemDrop={onAssignLabel} />
+                ) : (
+                    <SidebarSection
+                        condensed={condensed}
+                        title="Labels"
+                        loading={!error}
+                        error={error ? 'Could not load labels.' : undefined}
+                    />
                 )}
             </div>
 
