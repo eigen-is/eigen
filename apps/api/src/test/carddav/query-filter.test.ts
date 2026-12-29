@@ -2,9 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ParamFilter, PropFilter, QueryFilter, TextMatch } from '../../lib/carddav/query-filter';
 import { matchCard } from '../../lib/carddav/query-filter';
 import { parseVCardLines } from '../../lib/vcard';
-
-// A vCard is CRLF-joined and CRLF-terminated; fixtures are written as physical lines so folding is literal.
-const vcard = (lines: string[]) => `${lines.join('\r\n')}\r\n`;
+import { vcard } from '../contacts-test-helpers';
 
 describe('addressbook-query matcher', () => {
     // The matcher runs over the content-line AST, so tests parse a card to VCardLine[] and build QueryFilter
