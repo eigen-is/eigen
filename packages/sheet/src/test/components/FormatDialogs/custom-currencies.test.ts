@@ -11,7 +11,7 @@ import { pressEnter } from '@workspace/ui/test/press-enter';
 installHappyDom();
 
 const { act, createElement } = await import('react');
-const { renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
+const { pickableByKeyboard, presetRow, renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
 const { CustomCurrencies } = await import('../../../components/FormatDialogs/CustomCurrencies');
 type SheetsContext = import('../../state/factories/context').SheetsContext;
 
@@ -25,14 +25,6 @@ const SYMBOL = 'Currency symbol';
 
 const rowNames = () =>
     [...document.querySelectorAll('[role="dialog"] .eigen-list-item')].map((row) => row.firstChild?.textContent);
-
-// A currency row by its first text. A browser clicks a focused button on Enter or Space, and type="button" keeps that
-// click from submitting the form, so a row that is such a button can be picked from the keyboard.
-const presetRow = (text: string) =>
-    [...document.querySelectorAll('[role="dialog"] .eigen-list-item')].find(
-        (row) => row.firstChild?.textContent === text,
-    );
-const pickableByKeyboard = (row: Element | undefined) => row instanceof HTMLButtonElement && row.type === 'button';
 
 // A1 selected, holding a number.
 const A1_NUMBER = {
