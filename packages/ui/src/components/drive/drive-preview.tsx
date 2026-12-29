@@ -333,10 +333,13 @@ function HtmlPreview({ path, tintColor }: { path: DrivePath; tintColor: string }
                 }}
                 dangerouslySetInnerHTML={{ __html: data.body }}
             />
-            <div
-                className="absolute inset-0 pointer-events-none"
-                style={{ background: `color-mix(in oklab, ${tintColor} 12%, transparent)` }}
-            />
+            {/* Code keeps the colors of the quick look. */}
+            {data.mode !== 'code' && (
+                <div
+                    className="absolute inset-0 pointer-events-none"
+                    style={{ background: `color-mix(in oklab, ${tintColor} 12%, transparent)` }}
+                />
+            )}
         </div>
     );
 }
