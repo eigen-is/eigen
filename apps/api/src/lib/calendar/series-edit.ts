@@ -68,7 +68,7 @@ export function editSeries(
     }
     const alone = master.rrule && patch?.rrule === null ? dateAlone(series, yields, at, patch, ctx) : null;
     if (!master.rrule || scope === 'all' || at === first) {
-        const edits = alone ?? (patch && seriesEdits(master, series, yields, key, patch, ctx, []));
+        const edits = alone ?? (patch && seriesEdits(series, series, yields, key, patch, ctx));
         return { scope: 'all', key: at, edits };
     }
     // An imported file can hold edited dates after its rule has ended, and a cut there would give the rule a later end.
@@ -93,10 +93,9 @@ export function editSeries(
         master: { ...master, ...computeOccurrenceTimes(master, at), rrule: left },
         dates: series.dates.filter((date) => (date.recurrenceDate ?? '') >= at),
     };
-    const earlier = keys.filter((date) => date < at);
     // An RDATE's date stays with the earlier half alone, or a client would show it twice.
     const copy = copyResource(file, crypto.randomUUID(), ['rdate']);
-    const edits = alone ?? seriesEdits(master, rest, yields, at, patch, ctx, earlier);
+    const edits = alone ?? seriesEdits(series, rest, yields, at, patch, ctx);
     return { scope: 'this-and-following', key: at, edits: cut, split: { file: copy, edits } };
 }
 
@@ -130,8 +129,7 @@ function dateAlone(series: Series, yields: Yields, at: string, typed: EventPatch
     const own = dates.find((date) => date.recurrenceDate === at && date.status !== 'cancelled');
     const shown = { ...own, ...typed, data: own?.data ? { ...own.data, ...typed.data } : typed.data };
     const one = { master: { ...master, ...computeOccurrenceTimes(master, at), rrule: null }, dates: [] };
-    const gone = dates.flatMap((date) => date.recurrenceDate ?? []);
-    return seriesEdits(master, one, yields, at, shown, ctx, gone);
+    return seriesEdits(series, one, yields, at, shown, ctx);
 }
 
 // One date as the write leaves it: its own VEVENT patched, a new one from the date as it shows, or an EXDATE. A date
@@ -153,16 +151,15 @@ function dateEdits(series: Series, key: string, patch: EventPatch | null, ctx: W
     return new Map([[key, exceptionEdit(series.master, own, ctx)]]);
 }
 
-// The whole series from the date the user opened, or from the series itself when `key` is null. `stored` is the master
-// as the file holds it, and `dropped` the dates a split's later half leaves out.
+// The whole series from the date the user opened, or from the series itself when `key` is null. `stored` is the series
+// as the file holds it, and the dates `series` leaves out of it go.
 function seriesEdits(
-    stored: CalendarEvent,
+    stored: Series,
     series: Series,
     yields: Yields,
     key: string | null,
     typed: EventPatch,
     ctx: WriteContext,
-    dropped: readonly string[],
 ): Edits {
     const { master } = series;
     const date = key ? dateOf(series, key) : master;
@@ -202,7 +199,7 @@ function seriesEdits(
     const slot = wallOf({ ...master, ...computeOccurrenceTimes(master, opened) });
     const move = { from: new Date(opened), to: new Date(slot.day + typedDays) };
     const kept = master.rrule ? movedRule(master.rrule, master, { allDay, timezone }, move) : null;
-    const picked = typed.rrule !== stored.rrule && typed.rrule;
+    const picked = typed.rrule !== stored.master.rrule && typed.rrule;
     let after: Schedule;
     let moves: Moves = new Map();
     // The opened date's key in the new series, if that has the date.
@@ -239,11 +236,12 @@ function seriesEdits(
 
     const attendees = typed.data?.attendees;
     const patch = {
-        ...moved({ ...typed, ...after, timezone: timezone ?? typed.timezone }, stored),
-        rrule: after.rrule !== stored.rrule ? after.rrule : undefined,
+        ...moved({ ...typed, ...after, timezone: timezone ?? typed.timezone }, stored.master),
+        rrule: after.rrule !== stored.master.rrule ? after.rrule : undefined,
         data: typed.data && { ...typed.data, attendees: attendees && seriesGuests(master, date, attendees) },
     };
-    for (const at of dropped) moves.set(at, null);
+    const staying = new Set(series.dates);
+    for (const row of stored.dates) if (row.recurrenceDate && !staying.has(row)) moves.set(row.recurrenceDate, null);
     const edits: Edits = new Map([[null, { kind: 'patch', patch, ctx, moves }]]);
     if (key && date.parentEventId && date.status !== 'cancelled') {
         edits.set(key, { kind: 'patch', patch: { ...changed, rrule: undefined }, ctx });
