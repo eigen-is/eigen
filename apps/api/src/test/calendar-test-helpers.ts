@@ -5,7 +5,7 @@
 import { join } from 'node:path';
 import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import { testRef } from '@workspace/lib/test/reference';
-import type { CalendarEvent, CalendarEventOccurrence, EventInRange } from '@workspace/lib/types/calendar';
+import type { CalendarEvent, CalendarEventOccurrence, CalendarItem, EventInRange } from '@workspace/lib/types/calendar';
 import { and, eq, sql } from 'drizzle-orm';
 import { user as userSchema } from '../../auth-schema';
 import { getAuthDrizzleDb } from '../lib/auth/auth';
@@ -15,9 +15,9 @@ import type { ParsedEvent } from '../lib/ical/ical-parse';
 import type { TestHome } from './home-test-helpers';
 import { openTestHome } from './home-test-helpers';
 import type { TestUser } from './setup';
-import { assertJson, ensureServer } from './setup';
+import { assertJson, call, ensureServer } from './setup';
 import { TEST_DATA_DIR } from './test-env';
-import { present } from './wait-test-helpers';
+import { findOrFail, present } from './wait-test-helpers';
 
 // `reopen()` on what it returns simulates a restart.
 export async function makeCalendar(): Promise<TestHome<Calendar>> {
@@ -68,6 +68,12 @@ export const putResource = (calendar: Calendar, calendarId: string, uri: string,
 
 export async function defaultCalendarId(harness: TestHome<Calendar>): Promise<string> {
     return (await harness.instance.getCalendars())[0].id;
+}
+
+// The id of the default calendar of a person, or of a team they are in, read over the API.
+export async function defaultCalendarOf(user: TestUser, ownerId = user.id): Promise<string> {
+    const calendars = await assertJson<CalendarItem[]>(await call(user, 'GET', `/calendar/${ownerId}/calendars`));
+    return findOrFail(calendars, (calendar) => calendar.isDefault).id;
 }
 
 export const resourceRowOf = (calendar: Calendar, calendarId: string, uri: string) =>
