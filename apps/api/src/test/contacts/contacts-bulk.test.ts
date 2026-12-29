@@ -167,13 +167,15 @@ describe('a bulk delete', () => {
         expect(await contacts.size()).toBe(sizeBefore - bytes);
     });
 
-    test('sends one contacts:changed for more cards than one chunk holds, and no event per card', async () => {
+    test('deletes the cards of three chunks with one contacts:changed, and no event per card', async () => {
         const { instance: contacts, broadcasts } = await makeContacts();
-        const ids = await addMany(contacts, CARDS_PER_CHUNK + 1, 'event');
+        const ids = await addMany(contacts, 2 * CARDS_PER_CHUNK + 1, 'event');
         broadcasts.length = 0;
 
         expect(await contacts.deleteContacts(ids)).toEqual({ failed: [] });
 
+        // The own card is what is left.
+        expect(await contacts.getContacts()).toHaveLength(1);
         expect(changedEvents(broadcasts)).toBe(1);
         expect(cardEvents(broadcasts)).toBe(0);
     });
@@ -185,15 +187,6 @@ describe('a bulk delete', () => {
         expect(await contacts.deleteContacts(['no-such-contact'])).toEqual({ failed: [] });
 
         expect(broadcasts).toEqual([]);
-    });
-
-    test('deletes more cards than one chunk holds', async () => {
-        const { instance: contacts } = await makeContacts();
-        const ids = await addMany(contacts, 600, 'many');
-
-        expect(await contacts.deleteContacts(ids)).toEqual({ failed: [] });
-
-        expect(await contacts.getContacts()).toHaveLength(1);
     });
 });
 
@@ -335,14 +328,16 @@ describe('a bulk label change', () => {
         expect(me?.eigenId).toBe(user.id);
     });
 
-    test('sends one contacts:changed for more cards than one chunk holds, and no event per card', async () => {
+    test('labels the cards of three chunks with one contacts:changed, and no event per card', async () => {
         const { instance: contacts, broadcasts } = await makeContacts();
-        const ids = await addMany(contacts, CARDS_PER_CHUNK + 1, 'event');
+        const ids = await addMany(contacts, 2 * CARDS_PER_CHUNK + 1, 'event');
         const work = await labelId(contacts, 'Work');
         broadcasts.length = 0;
 
         expect(await contacts.setContactLabel(ids, work, true)).toEqual({ failed: [] });
 
+        const labeled = (await contacts.getContacts()).filter((c) => c.labels?.includes(work)).map((c) => c.id);
+        expect(labeled.toSorted()).toEqual(ids.toSorted());
         expect(changedEvents(broadcasts)).toBe(1);
         expect(cardEvents(broadcasts)).toBe(0);
     });
@@ -402,17 +397,6 @@ describe('a bulk label change', () => {
             await contacts.deleteCard(seedUri, { ifMatch: null });
             await contacts.deleteLabel(long);
         }
-    });
-
-    test('labels more cards than one chunk holds', async () => {
-        const { instance: contacts } = await makeContacts();
-        const ids = await addMany(contacts, 600, 'chunked');
-        const work = await labelId(contacts, 'Work');
-
-        expect(await contacts.setContactLabel(ids, work, true)).toEqual({ failed: [] });
-
-        const labeled = (await contacts.getContacts()).filter((c) => c.labels?.includes(work));
-        expect(labeled).toHaveLength(600);
     });
 });
 
