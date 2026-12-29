@@ -1,8 +1,7 @@
-// A stored series on the calendar side: the occurrences of one master in a window, where its edited dates go when the
-// organizer moves it or picks another rule, how a rule and its start are made to fit each other, how a rule ends before
-// a date, and how far an organizer's update may take a rule a guest shortened. The range reads, the event writes and
-// the inbound invitation paths call it. The wall-clock arithmetic and the limits on a rule belong to the iCalendar
-// layer.
+// A stored series on the calendar side: its occurrences in a window, where its rule and its edited dates go when the
+// organizer moves it or picks another rule, and how a rule is made to fit its start or to end before a date. The range
+// reads, the event writes and the inbound invitation paths call it. The wall-clock arithmetic and the limits on a rule
+// belong to the iCalendar layer.
 
 // Deep import (not the @workspace/lib/calendar barrel) to keep React out of the API module graph.
 import {
@@ -42,8 +41,7 @@ export function expandRecurrence(event: CalendarEvent, rangeStart: Date, rangeEn
     );
 }
 
-type SeriesStart = Pick<CalendarEvent, 'startTime' | 'allDay' | 'timezone'>;
-type Schedule = SeriesStart & Pick<CalendarEvent, 'endTime' | 'rrule'>;
+export type Schedule = Pick<CalendarEvent, 'startTime' | 'endTime' | 'allDay' | 'timezone' | 'rrule'>;
 
 // Where a move takes a day of its series.
 type Along = (day: Date) => Date;
@@ -52,7 +50,7 @@ type Along = (day: Date) => Date;
 export type Yields = ReturnType<typeof ruleYields>;
 
 // The new key of each edited or cancelled date by its old one, null for a date that goes.
-type Moves = Map<string, string | null>;
+export type Moves = Map<string, string | null>;
 
 export function lengthOf({ startTime, endTime }: Pick<CalendarEvent, 'startTime' | 'endTime'>): number {
     return endTime.getTime() - startTime.getTime();
@@ -76,8 +74,7 @@ export function seriesMoves({ dates }: Series, yielded: Yields, after: Schedule,
     const keys = dates.flatMap((date) => date.recurrenceDate ?? []);
     const edited = new Set(dates.flatMap((date) => (date.status !== 'cancelled' && date.recurrenceDate) || []));
     const goal = placeOf(opened);
-    const ahead = [goal, ...keys, ...keys.map(placeOf)];
-    const yields = ruleYields(after.rrule, after.startTime, after.timezone, ahead);
+    const yields = ruleYields(after.rrule, after.startTime, after.timezone, [goal, ...keys, ...keys.map(placeOf)]);
 
     const places = new Map<string, string>();
     const taken = new Set<string>();
@@ -135,13 +132,13 @@ export function withoutEnd(rrule: string): string {
 // The start moves to the first day the rule names, since Eigen would hide a start other clients show, and an UNTIL
 // takes the form its event needs. An interval counts from `counted`, a date the rule keeps, never before that start.
 export function settleRule<T extends Schedule>(event: T, counted?: Date): T {
-    const { rrule, startTime, endTime, allDay } = event;
+    const { rrule, startTime, allDay } = event;
     if (!rrule) return event;
     const zone = allDay ? null : event.timezone;
     const day = seriesDay(event);
     const days = daysBetween(day, firstFrom(rrule, day, counted));
     const start = days ? laterInZone(startTime, zone ?? 'UTC', days) : startTime;
-    const end = new Date(start.getTime() + endTime.getTime() - startTime.getTime());
+    const end = new Date(start.getTime() + lengthOf(event));
 
     const options = RRule.parseString(rrule);
     const isDate = !/UNTIL=\d{8}T/i.test(rrule);
@@ -167,7 +164,7 @@ export function firstFrom(rrule: string, day: Date, counted?: Date): Date {
 // A kept rule after the user moved one date of its series, the day it then starts, and where its other days go along.
 export function movedRule(
     rrule: string,
-    before: SeriesStart,
+    before: Pick<Schedule, 'startTime' | 'allDay' | 'timezone'>,
     after: Pick<Schedule, 'allDay' | 'timezone'>,
     { from, to }: { from: Date; to: Date },
 ): { rrule: string; start: Date; along: Along } {
@@ -184,11 +181,11 @@ export function movedRule(
 
     const day = isDate ? monthDay(options, start) : undefined;
     if (day && days) {
-        const months = monthsBetween(from, to);
+        const months = (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + to.getUTCMonth() - from.getUTCMonth();
         const isNumber = typeof day === 'number';
         const newDay = isNumber ? to.getUTCDate() : countedWeekday(to, !!day.n && day.n < 0 && !months);
-        const inYear = freq === RRule.YEARLY && isNumber && !bymonthday ? start.getUTCMonth() + 1 : null;
-        const bymonth = options.bymonth ?? inYear;
+        const isBareYearly = freq === RRule.YEARLY && isNumber && !bymonthday;
+        const bymonth = options.bymonth ?? (isBareYearly ? start.getUTCMonth() + 1 : null);
         const old = { ...options, bymonth, ...(isNumber && { bymonthday: day }) };
         const moved = {
             ...old,
@@ -261,10 +258,6 @@ function wrap(n: number, round: number): number {
 
 export function daysBetween(from: Date, to: Date): number {
     return (to.getTime() - from.getTime()) / DAY_MS;
-}
-
-function monthsBetween(from: Date, to: Date): number {
-    return (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + to.getUTCMonth() - from.getUTCMonth();
 }
 
 function monthStart(day: Date, later: number): Date {

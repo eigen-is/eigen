@@ -20,7 +20,7 @@ import {
     seriesDay,
 } from '../ical/wall-clock';
 import { eventForResource, validateEventInput } from './event-input';
-import type { Yields } from './recurrence';
+import type { Moves, Schedule, Yields } from './recurrence';
 import {
     daysBetween,
     firstFrom,
@@ -68,20 +68,20 @@ export function editSeries(
     }
     const alone = master.rrule && patch?.rrule === null ? dateAlone(series, yields, at, patch, ctx) : null;
     if (!master.rrule || scope === 'all' || at === first) {
-        const edits = alone ?? (patch && seriesEdits(master, series, yields, key, patch, ctx, new Map()));
+        const edits = alone ?? (patch && seriesEdits(master, series, yields, key, patch, ctx, []));
         return { scope: 'all', key: at, edits };
     }
     // An imported file can hold edited dates after its rule has ended, and a cut there would give the rule a later end.
     const { rrule: rule, startTime, timezone } = master;
-    const last = new Date(MAX_RECURRENCE_START);
-    const ended = !expandWallClock(rule, startTime, timezone, new Date(at), last, 1).length;
+    const ended = !expandWallClock(rule, startTime, timezone, new Date(at), new Date(MAX_RECURRENCE_START), 1).length;
     if (ended && patch && (!patch.rrule || patch.rrule === rule)) {
         return { scope: 'this', key: at, edits: dateEdits(series, at, patch, ctx) };
     }
-    const later = new Map(keys.filter((date) => date >= at).map((date) => [date, null]));
+    const later = keys.filter((date) => date >= at);
+    const gone = new Map(later.map((date) => [date, null]));
     const cut: Edits = ended
-        ? new Map([...later.keys()].flatMap((date) => [...dateEdits(series, date, null, ctx)]))
-        : new Map([[null, { kind: 'patch', patch: { rrule: truncateRRule(rule, at, master) }, ctx, moves: later }]]);
+        ? new Map(later.flatMap((date) => [...dateEdits(series, date, null, ctx)]))
+        : new Map([[null, { kind: 'patch', patch: { rrule: truncateRRule(rule, at, master) }, ctx, moves: gone }]]);
     if (!patch) return { scope: 'this-and-following', key: at, edits: cut };
     // The later half starts at the date's own slot, and a COUNT keeps what the earlier half didn't spend.
     const before = new Date(Date.parse(at) - 1);
@@ -91,12 +91,12 @@ export function editSeries(
     });
     const rest = {
         master: { ...master, ...computeOccurrenceTimes(master, at), rrule: left },
-        dates: series.dates.filter((date) => later.has(date.recurrenceDate ?? '')),
+        dates: series.dates.filter((date) => later.includes(date.recurrenceDate ?? '')),
     };
-    const gone = new Map(keys.filter((date) => !later.has(date)).map((date) => [date, null]));
+    const earlier = keys.filter((date) => date < at);
     // An RDATE's date stays with the earlier half alone, or a client would show it twice.
     const copy = copyResource(file, crypto.randomUUID(), ['rdate']);
-    const edits = alone ?? seriesEdits(master, rest, yields, at, patch, ctx, gone);
+    const edits = alone ?? seriesEdits(master, rest, yields, at, patch, ctx, earlier);
     return { scope: 'this-and-following', key: at, edits: cut, split: { file: copy, edits } };
 }
 
@@ -104,13 +104,8 @@ export function editSeries(
 export function exceptionEdit(parent: CalendarEvent, input: CreateEventArgs, ctx: WriteContext): VEventEdit {
     const id = crypto.randomUUID();
     if (input.status === 'cancelled') return { kind: 'exclusion', id, ctx };
-    const event = eventForResource({
-        id,
-        calendarId: parent.calendarId,
-        uid: parent.uid,
-        input: { ...input, rrule: null },
-        now: ctx.now,
-    });
+    const { calendarId, uid } = parent;
+    const event = eventForResource({ id, calendarId, uid, input: { ...input, rrule: null }, now: ctx.now });
     return { kind: 'override', event, ctx };
 }
 
@@ -121,7 +116,7 @@ function dateAlone(series: Series, yields: Yields, at: string, typed: EventPatch
     const own = dates.find((date) => date.recurrenceDate === at && date.status !== 'cancelled');
     const shown = { ...own, ...typed, data: own?.data ? { ...own.data, ...typed.data } : typed.data };
     const one = { master: { ...master, ...computeOccurrenceTimes(master, at), rrule: null }, dates: [] };
-    const gone = new Map(dates.flatMap((date) => date.recurrenceDate ?? []).map((date) => [date, null]));
+    const gone = dates.flatMap((date) => date.recurrenceDate ?? []);
     return seriesEdits(master, one, yields, at, shown, ctx, gone);
 }
 
@@ -153,123 +148,122 @@ function seriesEdits(
     key: string | null,
     typed: EventPatch,
     ctx: WriteContext,
-    dropped: ReadonlyMap<string, null>,
+    dropped: readonly string[],
 ): Edits {
     const { master } = series;
     const date = key ? dateOf(series, key) : master;
-    // Every clock is read in the series' own zone, where its rule steps, so a date at its own time or in its own zone
-    // gives the series neither. A new start alone keeps the date's length.
+    // The date as the user left it. A new start alone keeps its length.
     const start = typed.startTime ?? date.startTime;
-    const to = {
-        startTime: start,
-        endTime: typed.endTime ?? new Date(start.getTime() + lengthOf(date)),
-        allDay: typed.allDay ?? date.allDay,
-        timezone: typed.timezone ?? date.timezone,
+    const to = { ...date, endTime: new Date(start.getTime() + lengthOf(date)), ...typed };
+    const changed = moved({ ...typed, endTime: to.endTime }, date);
+    // The series takes only what the user changed, so a date with a time or zone of its own gives it neither.
+    const length = lengthOf(to) === lengthOf(date) ? lengthOf(master) : lengthOf(to);
+    const allDay = changed.allDay ?? master.allDay;
+    const typedZone = typed.timezone && typed.timezone !== date.timezone ? typed.timezone : null;
+    const timezone = allDay ? null : (typedZone ?? master.timezone);
+    // Days and clocks are read in the series' own zone, where its rule steps.
+    const wallOf = (at: Pick<CalendarEvent, 'startTime' | 'allDay'>) => {
+        const zone = at.allDay ? 'UTC' : (timezone ?? master.timezone ?? 'UTC');
+        const time = wallClockDate(at.startTime, zone).getTime();
+        const day = Math.floor(time / DAY_MS) * DAY_MS;
+        return { day, clock: time - day };
     };
-    const allDay = to.allDay === date.allDay ? master.allDay : to.allDay;
-    const timezone = allDay ? null : to.timezone === date.timezone ? master.timezone : to.timezone;
-    const zone = (at: Pick<CalendarEvent, 'allDay'>) => (at.allDay ? 'UTC' : (timezone ?? master.timezone ?? 'UTC'));
-    const wall = (at: Pick<CalendarEvent, 'startTime' | 'allDay'>) => wallClockDate(at.startTime, zone(at)).getTime();
-    const dayOf = (time: number) => Math.floor(time / DAY_MS) * DAY_MS;
-    const clockOf = (time: number) => time - dayOf(time);
-    const [was, now, held] = [wall(date), wall(to), wall(master)];
-    const typedDays = dayOf(now) - dayOf(was);
-    const clock = clockOf(now) !== clockOf(was) || to.allDay !== date.allDay ? clockOf(now) : clockOf(held);
-    const switched = allDay !== master.allDay || timezone !== master.timezone;
-    const picked = typed.rrule !== stored.rrule && typed.rrule;
+    const [was, now, held] = [wallOf(date), wallOf(to), wallOf(master)];
+    const typedDays = now.day - was.day;
+    const clock = now.clock !== was.clock || to.allDay !== date.allDay ? now.clock : held.clock;
+    const isRetimed = clock !== held.clock || allDay !== master.allDay || timezone !== master.timezone;
+    const startingOn = (day: number, rrule: string | null) => {
+        // A series nothing moved keeps its instant, which a wall clock can't always name twice.
+        const isMoved = isRetimed || day !== held.day;
+        const startTime = isMoved ? fromWallClock(new Date(day + clock), timezone ?? 'UTC') : master.startTime;
+        const placed = { startTime, endTime: new Date(startTime.getTime() + length), allDay, timezone, rrule };
+        validateEventInput(placed);
+        return placed;
+    };
+
     const first = occurrenceDateToString(seriesDay(master));
     const opened = key ?? first;
+    const shown = occurrenceDateToString(new Date(now.day));
     // A date on a day of its own hands on only what the user typed now, so the move is that of its slot.
-    const slot = { ...master, ...computeOccurrenceTimes(master, opened) };
-    const move = { from: new Date(opened), to: new Date(dayOf(wall(slot)) + typedDays) };
+    const slot = wallOf({ ...master, ...computeOccurrenceTimes(master, opened) });
+    const move = { from: new Date(opened), to: new Date(slot.day + typedDays) };
     const kept = master.rrule ? movedRule(master.rrule, master, { allDay, timezone }, move) : null;
-    const goesAlong = !!kept && kept.along(move.from).getTime() !== move.from.getTime();
+    const picked = typed.rrule !== stored.rrule && typed.rrule;
+    let after: Schedule;
+    let moves: Moves = new Map();
     // Tuesdays picked for a date moved to Tuesday, or another end alone, is that move and no other rule.
     const isOther = !!picked && !(kept && withoutEnd(picked) === withoutEnd(kept.rrule));
-    // Under another rule a series still begins where it began, or on the day the user put its first date.
-    const from = opened === first ? now : Math.min(now, held);
-    const day = isOther ? dayOf(from) : (kept?.start.getTime() ?? dayOf(held) + typedDays);
-    // A series nothing moved keeps its instant, which a wall clock can't always name twice.
-    const startTime =
-        day + clock === held && !switched ? master.startTime : fromWallClock(new Date(day + clock), zone({ allDay }));
-    const length = lengthOf(to) === lengthOf(date) ? lengthOf(master) : lengthOf(to);
-    const endTime = new Date(startTime.getTime() + length);
-    const isMoved = goesAlong || clock !== clockOf(held) || switched;
-    const rrule = picked || (isMoved && kept ? kept.rrule : master.rrule);
-    const placed = { startTime, endTime, allDay, timezone, rrule };
-    validateEventInput(placed);
-    // The interval of another rule counts from the first day it has, from the one the opened date shows on.
-    const anchor = isOther ? firstFrom(picked, new Date(dayOf(now))) : kept?.start;
-    // An imported start its rule leaves out stays where it is until the user moves the series or picks a rule.
-    const after = picked || goesAlong ? settleRule(placed, anchor) : placed;
-    const shown = occurrenceDateToString(new Date(now));
-    const isDate = ruleYields(after.rrule, after.startTime, after.timezone, [shown])(shown);
-    const begin = seriesDay(after);
+    if (isOther) {
+        // The series still begins where it began, or on the day the user put its first date, and its interval counts
+        // from the first day it has from the one the opened date shows on. No other date goes along.
+        const day = opened === first ? now.day : Math.min(now.day, held.day);
+        after = settleRule(startingOn(day, picked), firstFrom(picked, new Date(shown)));
+        moves = pickedMoves(series, yields, after, opened, shown);
+    } else if (kept) {
+        const goesAlong = kept.along(move.from).getTime() !== move.from.getTime();
+        const rrule = picked || (goesAlong || isRetimed ? kept.rrule : master.rrule);
+        const placed = startingOn(kept.start.getTime(), rrule);
+        // An imported start its rule leaves out stays where it is until the user moves the series or picks a rule.
+        after = picked || goesAlong ? settleRule(placed, kept.start) : placed;
+        if (isSeriesMove(master, after)) moves = seriesMoves(series, yields, after, opened, kept.along);
+    } else {
+        after = startingOn(held.day + typedDays, null);
+    }
     // A picked end may not take away the day the user is looking at.
     if (
         picked &&
-        !isDate &&
-        isExpandableRrule(picked, begin) &&
-        firstFrom(picked, new Date(shown), begin).getTime() === Date.parse(shown)
+        !ruleYields(after.rrule, after.startTime, after.timezone, [shown])(shown) &&
+        isExpandableRrule(picked, after.startTime) &&
+        firstFrom(picked, new Date(shown), seriesDay(after)).getTime() === now.day
     ) {
         throw new ApiError(
             400,
             'This schedule ends before the date you opened. Choose a later end, or This and following events.',
         );
     }
-    let moves = new Map<string, string | null>();
-    if (isOther) moves = pickedMoves(series, yields, after, opened, shown);
-    else if (kept && isSeriesMove(master, after)) moves = seriesMoves(series, yields, after, opened, kept.along);
+
     const attendees = typed.data?.attendees;
     const patch = {
         ...moved({ ...typed, ...after, timezone: timezone ?? typed.timezone }, stored),
         rrule: after.rrule !== stored.rrule ? after.rrule : undefined,
         data: typed.data && { ...typed.data, attendees: attendees && seriesGuests(master, date, attendees) },
     };
-    const edits: Edits = new Map([[null, { kind: 'patch', patch, ctx, moves: new Map([...dropped, ...moves]) }]]);
+    for (const at of dropped) moves.set(at, null);
+    const edits: Edits = new Map([[null, { kind: 'patch', patch, ctx, moves }]]);
     const patches = new Map<string, EventPatch>();
     for (const row of series.dates) {
         const at = row.recurrenceDate;
         const place = at && moves.get(at);
         if (!place || row.status === 'cancelled') continue;
-        // A date at its old slot takes the new one. A time of its own goes along, and stays under another rule, the
-        // opened date's too, which may show on another day than its key.
-        const atSlot = row.startTime.getTime() === computeOccurrenceTimes(master, at).startTime.getTime();
+        // A date at its old slot takes the new one. One at a time of its own goes along, or stays under another rule.
+        const [oldSlot, newSlot] = [computeOccurrenceTimes(master, at), computeOccurrenceTimes(after, place)];
+        const atSlot = row.startTime.getTime() === oldSlot.startTime.getTime();
         const days = isOther ? 0 : daysBetween(new Date(at), new Date(place));
-        const startTime = atSlot
-            ? computeOccurrenceTimes(after, place).startTime
-            : laterInZone(row.startTime, row.timezone ?? 'UTC', days);
+        const startTime = atSlot ? newSlot.startTime : laterInZone(row.startTime, row.timezone ?? 'UTC', days);
         const ownLength = lengthOf(row) === lengthOf(master) ? lengthOf(after) : lengthOf(row);
         const times = { startTime, endTime: new Date(startTime.getTime() + ownLength) };
         validateEventInput(times);
         patches.set(at, { ...times, ...(atSlot && { allDay: after.allDay, timezone: after.timezone }) });
     }
-    for (const [at, shifted] of patches) edits.set(at, { kind: 'patch', patch: shifted, ctx });
     if (key && date.parentEventId && date.status !== 'cancelled') {
         const shifted = patches.get(key);
-        const own = moved({ ...typed, endTime: to.endTime }, date);
-        const times = {
-            startTime: own.startTime ?? shifted?.startTime,
-            endTime: own.endTime ?? shifted?.endTime,
-            allDay: own.allDay ?? shifted?.allDay,
-            timezone: own.timezone ?? shifted?.timezone,
-        };
-        edits.set(key, { kind: 'patch', patch: { ...own, ...times, rrule: undefined }, ctx });
+        patches.set(key, { ...shifted, ...changed, timezone: typed.timezone ?? shifted?.timezone, rrule: undefined });
     }
+    for (const [at, patch] of patches) edits.set(at, { kind: 'patch', patch, ctx });
     return edits;
 }
 
 // The form and an organizer's message restate every field, so a bound is written only where it moved against the row. An
 // end is written beside a new start too, since a file may state a length in its place, which would move the end.
-export function moved(patch: EventPatch, row: CalendarEvent): EventPatch {
-    const startMoved = !!patch.startTime && patch.startTime.getTime() !== row.startTime.getTime();
-    const endMoved = patch.endTime?.getTime() !== row.endTime.getTime();
+export function moved({ startTime, endTime, allDay, ...patch }: EventPatch, row: CalendarEvent): EventPatch {
+    const startMoved = !!startTime && startTime.getTime() !== row.startTime.getTime();
+    const endMoved = startMoved || endTime?.getTime() !== row.endTime.getTime();
     return {
         ...patch,
         title: patch.title?.trim(),
-        startTime: startMoved ? patch.startTime : undefined,
-        endTime: startMoved || endMoved ? patch.endTime : undefined,
-        allDay: patch.allDay !== row.allDay ? patch.allDay : undefined,
+        ...(startMoved && { startTime }),
+        ...(endTime && endMoved && { endTime }),
+        ...(allDay !== undefined && allDay !== row.allDay && { allDay }),
     };
 }
 
@@ -278,9 +272,8 @@ export function moved(patch: EventPatch, row: CalendarEvent): EventPatch {
 function seriesGuests(master: CalendarEvent, date: CalendarEvent, typed: readonly Attendee[]): Attendee[] {
     const held = new Map((master.data?.attendees ?? []).map((guest) => [guestKey(guest), guest]));
     const away = new Set([...(date.data?.attendees ?? []), ...typed].map(guestKey));
-    const kept = [...held.values()].filter((guest) => !away.has(guestKey(guest)));
     return [
-        ...kept,
+        ...[...held.values()].filter((guest) => !away.has(guestKey(guest))),
         ...typed.map((guest) => ({ ...guest, status: held.get(guestKey(guest))?.status ?? guest.status })),
     ];
 }
