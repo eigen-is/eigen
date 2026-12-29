@@ -190,7 +190,7 @@ test('the screen reader names a selected merge by its top-left cell, as the name
 test('the screen reader names rows selected across a merge in their first cell by their numbers', async () => {
     const rows: Selection = { row: [2, 3], column: [0, 25], row_focus: 2, column_focus: 0, row_select: true };
     await render({ merges: ['A3:B4'] }, rows, createElement(SheetOverlay));
-    expect(heard()).toBe('3:4 ');
+    expect(heard()).toBe('Rows 3 to 4 ');
 });
 
 test.each([
