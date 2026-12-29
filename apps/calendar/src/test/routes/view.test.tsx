@@ -7,11 +7,12 @@
 // The schedule lists only the days with events, opens an event's detail on a click, and says when the days are empty.
 // The time grid draws a column per day under a link to that day, timed events as blocks at their minutes, multi-day
 // all-day events as one bar, and the current time only while today is in view. Google's keys switch the view on the
-// same day, go to today and open New event, and do nothing while a dialog is open. The sidebar's mini month sits under
+// same day, go to today and open New event, and do nothing while a dialog is open. The sidebar's mini month sits over
 // the calendar lists at full width, marks the view's days, browses months on its own, and opens a clicked day in the
 // current view. With an event open, a click on it opens Edit event, one on empty grid only closes it and a drag still
 // creates, a save that re-keys it moves the URL with it or closes it when nothing is left, every view navigation keeps
-// it, and the view keys stand down while the focus is in its column.
+// it, and the view keys stand down while the focus is in its column. Own calendars or events that fail to load show why in
+// place of the grid, and a shared calendar that fails is named above it.
 import { afterAll, afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
@@ -91,11 +92,19 @@ const shared: SharedCalendar = {
 // The route's data, stubbed: one object per hook, so the effects that depend on them settle.
 const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
 // Work is the default calendar but not the first, so a new event that lands in it was put there on purpose.
-const calendars = {
-    data: [calendar('personal', 'Personal', true), calendar('work', 'Work', true), calendar('hidden', 'Hidden', false)],
+const myCalendars = [
+    calendar('personal', 'Personal', true),
+    calendar('work', 'Work', true),
+    calendar('hidden', 'Hidden', false),
+];
+const calendars: { isLoadingError: boolean; error: Error; data: CalendarItem[] | undefined } = {
+    isLoadingError: false,
+    error: new Error('Server error (500)'),
+    data: myCalendars,
 };
-const sharedCalendars = { data: [shared] };
-let ownEvents: { data: CalendarEventOccurrence[]; isLoading: boolean } = { data: [], isLoading: false };
+const sharedCalendars = { data: [shared], isLoadingError: false };
+let failedShared: SharedCalendar[] = [];
+let ownEvents: { data?: CalendarEventOccurrence[]; isLoadingError?: boolean; error?: Error } = { data: [] };
 // A refetch: the route reads the lists through a store, so a new answer renders it again.
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -155,7 +164,10 @@ mock.module('@workspace/lib/calendar', () => ({
     useCalendars: () => calendars,
     useSharedCalendars: () => sharedCalendars,
     useEvents: () => useSyncExternalStore(subscribe, () => ownEvents),
-    useAllSharedCalendarEvents: () => useSyncExternalStore(subscribe, () => sharedEvents),
+    useAllSharedCalendarEvents: () => ({
+        ...useSyncExternalStore(subscribe, () => sharedEvents),
+        failed: failedShared,
+    }),
     useCreateEvent: (ownerId: string) => {
         createOwners.push(ownerId);
         return createEvent;
@@ -189,8 +201,11 @@ beforeEach(() => {
     // A view switch saves itself, so each test starts on the defaults.
     window.localStorage.clear();
     savedSettings.length = 0;
-    ownEvents = { data: [], isLoading: false };
+    ownEvents = { data: [] };
     sharedEvents = { data: [teamSync], isLoading: false };
+    Object.assign(calendars, { data: myCalendars, isLoadingError: false });
+    sharedCalendars.isLoadingError = false;
+    failedShared = [];
     createEvent.mutateAsync.mockClear();
     updateEvent.mutateAsync.mockClear();
     deleteEvent.mutateAsync.mockClear();
@@ -297,10 +312,53 @@ test("an all-day pill's title is in the theme's text, for a deep color too", asy
     }
 });
 
-test('while the events load the grid waits', async () => {
-    ownEvents.isLoading = true;
+test.each([
+    { what: 'events', wait: () => void (ownEvents.data = undefined) },
+    { what: 'calendars, such as on a second try,', wait: () => void (calendars.data = undefined) },
+])('while my $what load the grid waits', async ({ wait }) => {
+    ownEvents.data = [event({ title: 'Standup', startTime: at(13, 9) })];
+    wait();
     const { container } = await open();
+    expect(container.querySelectorAll('.app-main [aria-label="Loading"]')).toHaveLength(1);
     expect(container.textContent).not.toContain('MON');
+});
+
+test.each([
+    {
+        what: 'events',
+        fail: () => void (ownEvents = { isLoadingError: true, error: calendars.error }),
+        inSidebar: false,
+    },
+    {
+        what: 'calendars',
+        fail: () => void Object.assign(calendars, { data: undefined, isLoadingError: true }),
+        inSidebar: true,
+    },
+])(
+    '$what of my own that fail to load show why in place of the grid, and call no event missing',
+    async ({ fail, inSidebar }) => {
+        fail();
+        const { container } = await open(`${OCTOBER}?eventId=e1`);
+        expect(container.textContent).toContain('Could not load your calendar. Server error (500)');
+        expect(container.textContent?.includes('Could not load calendars.')).toBe(inSidebar);
+        expect(container.textContent).not.toContain("This event isn't in this view");
+        expect(pills(container)).toEqual([]);
+    },
+);
+
+test('a shared calendar that fails to load is named above the grid, which keeps the events that did load', async () => {
+    failedShared = [shared];
+    ownEvents.data = [event({ title: 'Standup', startTime: at(13, 9) })];
+    const { container } = await open(`${OCTOBER}?eventId=elsewhere`);
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Could not load Team.');
+    expect(pills(container)).toContain('Standup');
+    expect(container.textContent).not.toContain("This event isn't in this view");
+});
+
+test('shared calendars whose list fails to load are said to be missing above the grid', async () => {
+    sharedCalendars.isLoadingError = true;
+    await open();
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Could not load the calendars shared with you.');
 });
 
 test('the previous and next buttons are named for the view', async () => {
@@ -588,16 +646,33 @@ test('the mini month marks the week a week view shows', async () => {
     ).toEqual(['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-08']);
 });
 
-test('the sidebar has no Recent files row, and the mini month sits under the calendar lists at full width', async () => {
+// Which of the texts the sidebar shows, from its top to its foot.
+const sidebarOrder = (texts: readonly string[]) =>
+    [...document.querySelectorAll('.app-sidebar *')]
+        .filter((el) => el.childElementCount === 0 && texts.includes(el.textContent))
+        .map((el) => el.textContent);
+
+test('the sidebar has no Recent files row, and the mini month sits over the calendar lists at full width', async () => {
     const { container } = await open('/view/week/2026-11-04');
     expect(container.textContent).not.toContain('Recent files');
-    const lists = [...document.querySelectorAll('h3')].find((heading) => heading.textContent === 'My calendars');
-    const month = document.querySelector('.rdp-root');
-    if (!lists || !month) throw new Error('the sidebar has no calendar list or mini month');
-    expect(lists.compareDocumentPosition(month) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(month.classList.contains('w-full')).toBe(true);
+    expect(sidebarOrder(['Create event', 'November 2026', 'My calendars'])).toEqual([
+        'Create event',
+        'November 2026',
+        'My calendars',
+    ]);
+    expect(document.querySelector('.rdp-root')?.classList.contains('w-full')).toBe(true);
     expect(document.querySelector('.rdp-month_grid')?.classList.contains('w-full')).toBe(true);
 });
+
+test("on a phone the sidebar's views come before the mini month and the calendar lists", () =>
+    onPhone(async () => {
+        await open('/view/week/2026-11-04');
+        expect(sidebarOrder(['My calendars', 'November 2026', 'Schedule'])).toEqual([
+            'Schedule',
+            'November 2026',
+            'My calendars',
+        ]);
+    }));
 
 test('3 days show the focused day and the two after it, and step by three', async () => {
     ownEvents.data = [
@@ -863,7 +938,7 @@ test("an event the view doesn't hold says so, and the column stays until X", asy
 });
 
 test('while the events load the column waits with its X', async () => {
-    ownEvents.isLoading = true;
+    ownEvents.data = undefined;
     await open('/view/week/2026-10-14?eventId=Weekly');
     expect(detail()?.textContent).not.toContain("This event isn't in this view");
     expect(barButton('Close')).not.toBeNull();

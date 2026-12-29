@@ -7,14 +7,14 @@ import { useMeContact, useUpdateProfile } from '@workspace/lib/contacts';
 import type { Contact } from '@workspace/lib/types/contact';
 import { useFollowedFields } from '@workspace/lib/use-followed-fields';
 import { useHeldEtag } from '@workspace/lib/use-held-etag';
-import { ErrorState, LoadingState, PageForm } from '@workspace/ui/components/layout/app';
+import { LoadStatus, PageForm } from '@workspace/ui/components/layout/app';
 import { PersonSection } from '@workspace/ui/components/user';
 
 export function ProfileEditor() {
     const { data: contact, error } = useMeContact();
 
     if (contact) return <ProfileForm contact={contact} />;
-    return error ? <ErrorState message="Failed to load your profile information." /> : <LoadingState />;
+    return <LoadStatus what="your profile" error={error} />;
 }
 
 function ProfileForm({ contact }: { contact: Contact }) {

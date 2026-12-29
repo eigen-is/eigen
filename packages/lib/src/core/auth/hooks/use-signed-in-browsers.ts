@@ -45,8 +45,8 @@ export function useSignedInBrowsers() {
         queryFn: user
             ? async () => {
                   const [sessions, current] = await Promise.all([authClient.listSessions(), authClient.getSession()]);
-                  if (sessions.error) throw authFailure(sessions.error, 'Failed to load your signed-in browsers');
-                  if (current.error) throw authFailure(current.error, 'Failed to load your signed-in browsers');
+                  if (sessions.error) throw authFailure(sessions.error);
+                  if (current.error) throw authFailure(current.error);
                   const currentId = current.data?.session.id;
                   // The token is only for signing the browser out; it is never shown.
                   const browsers = sessions.data.map((session) => ({

@@ -21,7 +21,7 @@ import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { IMPORTING_CONTACTS_TITLE } from '@workspace/ui/components/contacts';
 import { FileImportPicker } from '@workspace/ui/components/drive';
 import { LabelFilterHeader } from '@workspace/ui/components/labels';
-import { EmptyState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
+import { EmptyState, ListDetailLayout, ListPageStatus } from '@workspace/ui/components/layout/app';
 import { useDetailHistory } from '@workspace/ui/hooks/use-detail-history';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { useState } from 'react';
@@ -51,9 +51,9 @@ function ContactsRoute() {
     const [searchQuery, setSearchQuery] = useState('');
     const [sortBy, setSortBy] = useState<'firstName' | 'lastName'>('firstName');
 
-    const { data: contacts = [], isLoading: contactsLoading } = useContacts();
+    const { data: contacts, error: contactsError } = useContacts();
     const { data: labels = [], isSuccess: labelsLoaded } = useLabels();
-    const { data: myTeams = [], isLoading: teamsLoading } = useMyTeams();
+    const { data: myTeams, error: teamsError } = useMyTeams();
     const deleteContacts = useDeleteContacts();
     const setContactLabel = useSetContactLabel();
     const importMutation = useImportContacts();
@@ -87,12 +87,13 @@ function ContactsRoute() {
         setContactLabel.mutate({ ids: selectedContacts.map((c) => c.id), labelId, labeled: !allHaveLabel });
     };
 
-    const contact = contacts.find((c) => c.id === contactId);
+    const contact = contacts?.find((c) => c.id === contactId);
 
     const listToolbar = (
         <ContactsListToolbar
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
+            sortBy={sortBy}
             onSortChange={filterType === 'team' ? undefined : setSortBy}
             onImportClick={filterType === 'team' ? undefined : () => setImportOpen(true)}
         />
@@ -110,12 +111,9 @@ function ContactsRoute() {
     ) : null;
 
     if (filterType === 'team') {
+        if (!myTeams) return <ListPageStatus what="this team" error={teamsError} />;
         const activeTeam = myTeams.find((t) => t.id === filterId);
         const activeMember = activeTeam?.members.find((m) => m.ref === contactId);
-
-        if (teamsLoading) {
-            return <LoadingState />;
-        }
 
         return (
             <ListDetailLayout
@@ -146,9 +144,7 @@ function ContactsRoute() {
         return <Navigate to={Route.fullPath} params={{ filterType: 'book', filterId: 'all' }} replace />;
     }
 
-    if (contactsLoading) {
-        return <LoadingState />;
-    }
+    if (!contacts) return <ListPageStatus what="contacts" error={contactsError} />;
 
     return (
         <>
@@ -163,6 +159,7 @@ function ContactsRoute() {
             >
                 {filterType === 'label' && <LabelFilterHeader labels={labels} labelId={filterId} />}
                 <ContactsList
+                    contacts={contacts}
                     filterType={filterType}
                     filterId={filterId}
                     searchQuery={searchQuery}

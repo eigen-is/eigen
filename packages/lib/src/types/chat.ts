@@ -56,6 +56,9 @@ export type ChatCommand =
     | { kind: 'inspect'; target: Reference }
     | { kind: 'error'; error: string };
 
+// What became of a send: a message was posted, a command such as /help ran in the browser, or a command was refused.
+export type SendOutcome = 'sent' | 'ran' | 'refused';
+
 // The address is the one the lookup shows for the member, which a typed whisper or emote target is matched with.
 export type RoomMember = {
     ref: Reference;

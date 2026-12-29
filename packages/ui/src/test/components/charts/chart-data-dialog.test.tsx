@@ -66,8 +66,6 @@ function grid(seriesCount: number, rows: number): InlineSpec {
     return { ...scores(), series: defaultChartSpec('column', data).series, data };
 }
 
-type KeyOptions = { shiftKey?: boolean; metaKey?: boolean };
-
 let cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
     for (const cleanup of cleanups) await cleanup();
@@ -154,8 +152,8 @@ async function open(spec: InlineSpec, raw: object = spec) {
             (el) => el.textContent,
         );
 
-    const key = async (name: string, { shiftKey = false, metaKey = false }: KeyOptions = {}) => {
-        const event = new KeyboardEvent('keydown', { key: name, shiftKey, metaKey, bubbles: true, cancelable: true });
+    const key = async (name: string, init: KeyboardEventInit = {}) => {
+        const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init });
         await act(async () => editor().dispatchEvent(event));
         return event.defaultPrevented;
     };
@@ -418,6 +416,14 @@ describe('ChartDataDialog: the keyboard is Sheets', () => {
         expect(dialog.editor().getAttribute('aria-label')).toBe('B3: 65');
         expect(dialog.editor().value).toBe('');
         expect((await dialog.save()).data.series[0].values).toEqual([75, 65, 38, 80]);
+    });
+
+    test('an Enter that finishes a composed word keeps the cell open', async () => {
+        const dialog = await open(scores());
+        await dialog.select(1, 1);
+        await dialog.type('東京');
+        await dialog.key('Enter', { keyCode: 229 });
+        expect(dialog.editor().value).toBe('東京');
     });
 
     test('Tab commits and moves right, Shift+Tab left; arrows move', async () => {

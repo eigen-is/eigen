@@ -25,7 +25,7 @@ export function useOrgRole() {
                       const { data, error } = await authClient.organization.getActiveMemberRole({
                           query: { organizationId },
                       });
-                      if (error) throw authFailure(error, 'Failed to read your role');
+                      if (error) throw authFailure(error);
                       return data.role;
                   }
                 : skipToken,

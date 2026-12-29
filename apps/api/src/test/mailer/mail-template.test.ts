@@ -59,6 +59,19 @@ describe('renderEigenEmail', () => {
         expect(html).toMatch(/>https:\/\/eigen\.is\/space\/signup\?token=abc<\/a>/);
     });
 
+    test.each([
+        ['the full stop of its sentence', 'https://eigen.is/a?token=abc', '.'],
+        ['a closing bracket it did not open', 'https://eigen.is/a', ').'],
+        ['an escaped quote', 'https://eigen.is/a', '&quot; or &#39;b&#39;'],
+        ['an escaped angle bracket', 'https://eigen.is/a', '&gt;, then'],
+        ['the full stop after query parameters', 'https://eigen.is/a?b=1&amp;c=2', '. Then'],
+        ['nothing, when it ends in an ampersand', 'https://eigen.is/a?b=1&amp;', ' then'],
+        ['the comma after an ampersand', 'https://eigen.is/a?b=1&amp;', ', then'],
+    ])('a link in the body ends before %s', (_name, url, rest) => {
+        const html = renderEigenEmail({ title: 'T', bodyHtml: `Join here: ${url}${rest}` });
+        expect(html).toContain(`Join here: <a href="${url}" style="color:#1a73e8">${url}</a>${rest}`);
+    });
+
     test('does not double-wrap URLs that already sit inside an anchor', () => {
         const html = renderEigenEmail({
             title: 'T',

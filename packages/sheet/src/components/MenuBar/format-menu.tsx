@@ -153,7 +153,7 @@ function NumberFormatSubmenu() {
                 ))}
                 <DropdownMenuSeparator />
                 {customItems.map(({ text, dialog }) => (
-                    <DropdownMenuItem key={text} inset onClick={() => showDialog(dialog)}>
+                    <DropdownMenuItem key={text} onClick={() => showDialog(dialog)}>
                         {text}
                     </DropdownMenuItem>
                 ))}

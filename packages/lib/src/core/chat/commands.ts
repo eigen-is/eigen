@@ -1,7 +1,7 @@
 // The slash commands of the chat composer: the list the suggestion popup shows, which commands need a space after
-// them, and which side runs a command validateCommand has read. getLocalCommand picks those the browser runs, such as
-// /help and /whoami, and parseCommand those stored as messages, such as /whisper, which the server reads as they are
-// posted.
+// them, which text is a command at all, and which side runs a command validateCommand has read. getLocalCommand picks
+// those the browser runs, such as /help and /whoami, and parseCommand those stored as messages, such as /whisper,
+// which the server reads as they are posted.
 
 import type { ChatCommand } from '../../types/chat';
 import { validateCommand } from '../../validation';
@@ -54,11 +54,17 @@ export function commandNeedsSpace(command: string): boolean {
     return !noSpaceCommands.has(command);
 }
 
+// A slash at the start, also a full-width one or one behind characters nobody sees. Such text is run or refused, and
+// never stored as a plain message, which the whole chat would read.
+export function isCommand(raw: string): boolean {
+    return /^[\s\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]*[/\uff0f]/u.test(raw);
+}
+
 type LocalCommand = Extract<ChatCommand, { kind: 'help' | 'whoami' | 'inspect' | 'invite' | 'reply' | 'error' }>;
 
 // A command that never reaches the server, or the error of any command; null for plain text and a stored command.
 export function getLocalCommand(raw: string): LocalCommand | null {
-    if (!raw.trim().startsWith('/')) return null;
+    if (!isCommand(raw)) return null;
     const command = validateCommand(raw);
     switch (command.kind) {
         case 'builtin-emote':
@@ -84,11 +90,4 @@ export function parseCommand(raw: string): ParsedCommand {
         default:
             return { kind: 'error', error: 'Unknown command' };
     }
-}
-
-export function isUnknownCommand(raw: string): boolean {
-    const trimmed = raw.trim();
-    if (!trimmed.startsWith('/')) return false;
-    const cmd = trimmed.split(' ')[0].toLowerCase();
-    return !SLASH_COMMANDS.includes(cmd);
 }

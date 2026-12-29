@@ -4,21 +4,15 @@
 
 import { useSpaceSettings, useTheme, useUpdateSpaceSettings } from '@workspace/lib/space';
 import { celebrationsOn, THEMES } from '@workspace/lib/types/settings';
-import {
-    ErrorState,
-    LoadingState,
-    SettingsRows,
-    SettingsSection,
-    SwitchRow,
-} from '@workspace/ui/components/layout/app';
+import { LoadStatus, SettingsRows, SettingsSection, SwitchRow } from '@workspace/ui/components/layout/app';
 import { SelectField } from '@workspace/ui/components/select-field';
 
 export function PreferencesSection() {
-    const { data, isError } = useSpaceSettings();
+    const { data, error } = useSpaceSettings();
     const update = useUpdateSpaceSettings();
     const { theme, setTheme } = useTheme();
 
-    if (!data) return isError ? <ErrorState message="Failed to load your preferences." /> : <LoadingState />;
+    if (!data) return <LoadStatus what="your preferences" error={error} />;
 
     return (
         <SettingsSection>

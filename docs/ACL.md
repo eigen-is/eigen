@@ -375,7 +375,7 @@ An item inside a folder anyone can open with the link is open too, whatever its 
 
 On a chat a folder's link reads as "Anyone signed in with the link", because no visitor opens a chat ([§ A public link opens a path to anyone without a login](#a-public-link-opens-a-path-to-anyone-without-a-login)).
 
-Nothing says Restricted before the folders are known, which the parent's breadcrumb tells ([LAYOUT.md](LAYOUT.md#what-is-above-an-item-is-read-from-its-folders-breadcrumb)): the row stays empty while it loads. When it fails to load, the row says Restricted with "Couldn't load what the folders above give" under it. An open folder is one every signed-in reader can read, so it is always in their breadcrumb, also when they can't read a closed folder further up. An empty breadcrumb, such as for someone who was shared one file and not its folder, is therefore a real answer: no folder opens the item.
+Nothing says Restricted before the folders are known, which the parent's breadcrumb tells ([LAYOUT.md](LAYOUT.md#what-is-above-an-item-is-read-from-its-folders-breadcrumb)): the row stays empty while it loads. When it fails to load, the row says Restricted with "Could not load what the folders above give" under it. An open folder is one every signed-in reader can read, so it is always in their breadcrumb, also when they can't read a closed folder further up. An empty breadcrumb, such as for someone who was shared one file and not its folder, is therefore a real answer: no folder opens the item.
 
 ### Design Decisions
 

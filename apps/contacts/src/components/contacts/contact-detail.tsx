@@ -46,7 +46,7 @@ export function ContactDetail({ contact }: ContactDetailProps) {
 
     return (
         <div data-document="contact-detail">
-            {labelsError && <p className="text-sm text-destructive">Error loading labels</p>}
+            {labelsError && <p className="text-sm text-destructive">Could not load labels.</p>}
             <ContactDetailCard contact={contact} labels={contactLabels} />
         </div>
     );

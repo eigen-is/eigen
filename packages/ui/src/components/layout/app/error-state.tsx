@@ -1,8 +1,11 @@
-// The centered message a page or panel shows in place of what failed to load, such as a Drive list or
-// the error boundary's fallback, with an optional detail line and action under it. Its default
-// sentence is the one every Drive list shows on a failed load, as EmptyState's is for an empty one.
+// The centered message a page or panel shows in place of what it can't show, such as the error boundary's fallback,
+// with an optional detail line and action under it. LoadErrorState is the one for a failed load, such as a list of
+// emails: the default sentence, and under it what failed and why. LoadStatus is all a page shows until its first data
+// is there: the loader, then the data or that error.
 
 import type { ReactNode } from 'react';
+import { Button } from '../../button';
+import { LoadingState } from './loading-state';
 
 type ErrorStateProps = {
     message?: string;
@@ -22,4 +25,27 @@ export function ErrorState({
             {action}
         </div>
     );
+}
+
+type LoadErrorStateProps = {
+    // Reads after "Could not load", such as "emails".
+    what: string;
+    error: Error;
+    // For a page that has nothing else to do, such as a document's.
+    onRetry?: () => void;
+};
+
+export function LoadErrorState({ what, error, onRetry }: LoadErrorStateProps) {
+    return (
+        <ErrorState
+            detail={`Could not load ${what}. ${error.message}`}
+            action={onRetry && <Button onClick={onRetry}>Try again</Button>}
+        />
+    );
+}
+
+export type LoadStatusProps = Omit<LoadErrorStateProps, 'error'> & { error: Error | null };
+
+export function LoadStatus({ error, ...rest }: LoadStatusProps) {
+    return error ? <LoadErrorState error={error} {...rest} /> : <LoadingState />;
 }

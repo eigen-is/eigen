@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, sharing, permissions, collaboration, team]
 related: [calendar/show-hide-calendars, calendar/get-started]
 order: 100
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
 A calendar in Eigen is private to you until you share it. Share it with people on your Eigen or with a whole team, and choose how much they can see or do.
@@ -14,9 +14,9 @@ A calendar in Eigen is private to you until you share it. Share it with people o
 
 1. In the sidebar, hover over the calendar under **My calendars**, click its **⋮** button, and click **Edit calendar**.
 2. In the **Sharing** section, type a name or email address and pick the person.
-3. They appear under **People with access** with **Can view**. To change that, pick from the dropdown next to their name:
-   - **Can edit**: they can create, change and delete events on this calendar, and see the details of all of them, private ones included.
-   - **Can view**: they see the details of every event except private ones. A private event shows only as "Busy" with its time.
+3. They appear under **People with access** as **Viewer**. To change that, pick from the dropdown next to their name:
+   - **Editor**: they can create, change and delete events on this calendar, and see the details of all of them, private ones included.
+   - **Viewer**: they see the details of every event except private ones. A private event shows only as "Busy" with its time.
    - **Free/busy**: they see only when you are busy.
 4. Click **Save**.
 
@@ -24,13 +24,13 @@ The calendar appears under **Shared with me** in their Calendar sidebar. You can
 
 To remove someone later, set their dropdown to **Remove** and click **Save**.
 
-When someone who **Can edit** changes or deletes an event with guests, the guests hear it from you, as the organizer. You get no email about it, since the event is already in your calendar. If they are a guest of that event themselves, their own copy changes too.
+When an editor changes or deletes an event with guests, the guests hear it from you, as the organizer. You get no email about it, since the event is already in your calendar. If they are a guest of that event themselves, their own copy changes too.
 
 ## Keep one event to yourself
 
-You can share a calendar and still hide the details of an event. Open it, click **Edit event** (the pencil icon), and tick **Private**. Guests see the details in their own calendar, and people who **Can edit** yours see them too.
+You can share a calendar and still hide the details of an event. Open it, click **Edit event** (the pencil icon), and tick **Private**. Guests see the details in their own calendar, and editors of yours see them too.
 
-Events marked private in Outlook, on your phone or in another calendar app are hidden the same way. An event marked free in another app doesn't show to people with **Free/busy**, and a private one that is also free doesn't show to people with **Can view** either. See [Make an event private](/support/calendar/create-event#make-an-event-private).
+Events marked private in Outlook, on your phone or in another calendar app are hidden the same way. An event marked free in another app doesn't show to people with **Free/busy**, and a private one that is also free doesn't show to a **Viewer** either. See [Make an event private](/support/calendar/create-event#make-an-event-private).
 
 ## Share with a team
 

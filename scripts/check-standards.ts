@@ -294,6 +294,8 @@ type Metric = {
     fix?: string;
 };
 
+const FAILED_LOAD_WORDS = /Failed to load|An error occurred while|Error loading|Couldn.t load/g;
+
 function countMatches(source: string, pattern: RegExp): number {
     return source.match(pattern)?.length ?? 0;
 }
@@ -453,6 +455,13 @@ const METRICS: readonly Metric[] = [
         label: 'Capitalized words in UI labels',
         hardZero: true,
         count: ({ path, text }) => sentenceCaseHits(path, text).length,
+    },
+    {
+        id: 'failed-load-words',
+        label: 'Failed loads in words of their own',
+        hardZero: true,
+        count: ({ path, text }) => (path.startsWith('apps/api/') ? 0 : countMatches(text, FAILED_LOAD_WORDS)),
+        fix: 'Show LoadErrorState from @workspace/ui with `what` failed and its error; a small spot says "Could not load …". See docs/LAYOUT.md § A failed load has one look in every app.',
     },
     {
         id: 'unused-primitives',

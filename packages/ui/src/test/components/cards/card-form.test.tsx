@@ -2,8 +2,9 @@
 // it was counts as no change. It compares with what it opened with, so a value the host learns late, such as the
 // card's assignee, is no change and Save leaves it alone. Its Description is a named field that shows its placeholder,
 // a missing title's message describes the Title field, and a password manager leaves the Title alone. A Drive pick made
-// twice is one chip, and a document's chip is the link it will be saved as.
+// twice is one chip, and a document's chip is the link it will be saved as. Its colors look as the filter row's do.
 import { afterAll, expect, mock, test } from 'bun:test';
+import { EIGEN_STICKIES_COLORS, softMark } from '@workspace/lib/constants/colors';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -62,15 +63,34 @@ test('the form reports a change, and none once the title is typed back', async (
     expect(onChangedChange.mock.calls.at(-1)?.[0]).toBe(false);
 });
 
-test('a color picked counts as a change', async () => {
+test("the color row shows the dots of the filter row, marks the card's color, and saves the paper color", async () => {
+    const [first, second] = EIGEN_STICKIES_COLORS[0];
     const onChangedChange = mock((_changed: boolean) => {});
+    const onSave = mock((..._args: unknown[]) => {});
     await renderInDocument(
-        createElement(CardForm, { onSave: () => {}, pending: false, onCancel: () => {}, onChangedChange }),
+        createElement(CardForm, {
+            mode: 'edit',
+            initialTitle: 'Audit card',
+            initialColor: first.value,
+            onSave,
+            pending: false,
+            onCancel: () => {},
+            onChangedChange,
+        }),
     );
-    const other = document.querySelector<HTMLElement>('button[title="pink-100"]');
-    if (!other) throw new Error('no color swatch');
-    await act(async () => other.click());
+    const dots = [...document.querySelectorAll<HTMLElement>('button[aria-pressed]')];
+    expect(dots.map((dot) => dot.style.backgroundColor)).toEqual(
+        EIGEN_STICKIES_COLORS[0].map(({ value }) => softMark(value)),
+    );
+    const marked = () => dots.filter((dot) => dot.getAttribute('aria-pressed') === 'true').map((dot) => dot.title);
+    expect(marked()).toEqual([first.name]);
+
+    await act(async () => dots[1].click());
+    expect(marked()).toEqual([second.name]);
     expect(onChangedChange.mock.calls.at(-1)?.[0]).toBe(true);
+    const save = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Save');
+    await act(async () => save?.click());
+    expect(onSave.mock.calls[0]?.[0]).toEqual({ color: second.value });
 });
 
 test('Description is named by its label and shows its placeholder', async () => {

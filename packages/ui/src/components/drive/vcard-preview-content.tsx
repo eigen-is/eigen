@@ -11,31 +11,30 @@ import type { VCardPreview } from '@workspace/lib/types/preview';
 import { cn } from '../../lib/utils';
 import { EmptyState } from '../layout/app/empty-state';
 import { ContactDetailCard } from '../user/contact-detail-card';
-import type { PreviewStatus } from './preview-pane';
 import { PREVIEW_BODY_CLASS, PreviewCounts, PreviewPane } from './preview-pane';
 
 // The served cards, whichever route served them. Drive and mail each have their own component, so exactly
 // one query hook runs per render and the overlay picks by the subject it holds.
 export function VCardPreviewContent({ path }: { path: DrivePath }) {
-    const { data, status } = useVCardPreview(path.ownerId, path.mountId, path.id, path.updatedAt, path.size);
-    return <VCardCards data={data} status={status} oversize={path.size > VCARD_MAX_BYTES} />;
+    const { data, error } = useVCardPreview(path.ownerId, path.mountId, path.id, path.updatedAt, path.size);
+    return <VCardCards data={data} error={error} oversize={path.size > VCARD_MAX_BYTES} />;
 }
 
 export function MailVCardPreviewContent({ part, size }: { part: MailPartRef; size: number }) {
     const oversize = size > VCARD_MAX_BYTES;
-    const { data, status } = useMailVCardPreview(part.ownerId, part.messageId, part.index, !oversize);
-    return <VCardCards data={data} status={status} oversize={oversize} mailOwnerId={part.ownerId} />;
+    const { data, error } = useMailVCardPreview(part.ownerId, part.messageId, part.index, !oversize);
+    return <VCardCards data={data} error={error} oversize={oversize} mailOwnerId={part.ownerId} />;
 }
 
 // Both routes serve one shape, so one renderer reads it.
 function VCardCards({
     data,
-    status,
+    error,
     oversize,
     mailOwnerId,
 }: {
     data: VCardPreview | undefined;
-    status: PreviewStatus;
+    error: Error | null;
     oversize: boolean;
     // The mail account that holds the message, which a file in Drive has none of.
     mailOwnerId?: string;
@@ -44,7 +43,7 @@ function VCardCards({
     const remaining = data ? data.total - data.dropped - data.cards.length : 0;
 
     return (
-        <PreviewPane oversize={oversize} maxBytes={VCARD_MAX_BYTES} status={status}>
+        <PreviewPane oversize={oversize} maxBytes={VCARD_MAX_BYTES} error={error}>
             {data &&
                 (data.cards.length === 0 ? (
                     <EmptyState

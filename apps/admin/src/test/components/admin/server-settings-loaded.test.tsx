@@ -7,7 +7,9 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 installHappyDom();
 
 const WAITLIST = { onboarding: { waitlist: { enabled: true } } };
-let query: { data?: typeof WAITLIST; isError: boolean };
+let query: { data?: typeof WAITLIST; error: Error | null };
+const FAILED = new Error('Server error (500)');
+const COULD_NOT_LOAD = 'Could not load the server settings. Server error (500)';
 // A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
 const realSettings = { ...(await import('@workspace/lib/settings')) };
 mock.module('@workspace/lib/settings', () => ({ ...realSettings, useServerSettings: () => query }));
@@ -22,10 +24,10 @@ let unmount = async () => {};
 afterEach(() => unmount());
 
 test.each([
-    ['loading', { isError: false }, []],
-    ['failed', { isError: true }, ['Could not load the server settings.']],
-    ['loaded', { data: WAITLIST, isError: false }, ['waitlist on']],
-    ['loaded, and a refetch failed', { data: WAITLIST, isError: true }, ['waitlist on']],
+    ['loading', { error: null }, []],
+    ['failed', { error: FAILED }, [COULD_NOT_LOAD]],
+    ['loaded', { data: WAITLIST, error: null }, ['waitlist on']],
+    ['loaded, and a refetch failed', { data: WAITLIST, error: FAILED }, ['waitlist on']],
 ])('%s', async (_state, state, shown) => {
     query = state;
     const rendered = await renderInDocument(
@@ -34,6 +36,6 @@ test.each([
         }),
     );
     unmount = rendered.unmount;
-    const texts = ['Could not load the server settings.', 'waitlist on'];
+    const texts = [COULD_NOT_LOAD, 'waitlist on'];
     expect(texts.filter((text) => rendered.container.textContent?.includes(text))).toEqual(shown);
 });

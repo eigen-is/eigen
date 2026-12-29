@@ -8,6 +8,7 @@ import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { Input } from '@workspace/ui/components/input';
 import type { ChangeEvent, KeyboardEvent } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isImeKey } from '../../hooks/is-ime-key';
 import { ContactSuggestList } from './contact-suggest-list';
 
 type ContactAutosuggestProps = {
@@ -155,6 +156,7 @@ export function ContactAutosuggest({
                 onFocus={handleFocus}
                 onBlur={handleBlur}
                 onKeyDown={(e) => {
+                    if (isImeKey(e.nativeEvent)) return;
                     handleKeyDown(e);
                     handleKeyDownSubmit(e);
                 }}

@@ -26,7 +26,7 @@ import type {
 } from '@workspace/lib/types/calendar';
 import { parseReference } from '@workspace/lib/types/owner';
 import { useCallback, useMemo } from 'react';
-import { AppError, onEtagWriteError, onMutationError } from '../../api-error';
+import { AppError, isRefusal, onEtagWriteError, onMutationError } from '../../api-error';
 import { usePeople } from '../../public';
 import { formatFreeBusyTitle, occurrenceDateToString, occurrencesOf, writableShares } from '../calendar-utils';
 import {
@@ -217,11 +217,12 @@ export function useCalendarAccess(ownerId: string, calendarId: string, enabled =
     });
 }
 
+// The calendars whose events failed to load are in `failed`, so the ones that did load still show.
 export function useAllSharedCalendarEvents(
     sharedCalendars: readonly SharedCalendar[],
     from: number,
     to: number,
-): { data: CalendarEventOccurrence[]; isLoading: boolean } {
+): { data: CalendarEventOccurrence[]; isLoading: boolean; failed: SharedCalendar[] } {
     const visibleShared = sharedCalendars.filter((sc) => sc.visible);
 
     const results = useQueries({
@@ -273,8 +274,10 @@ export function useAllSharedCalendarEvents(
 
     const allEvents = results.flatMap((r) => r.data ?? []);
     const isLoading = results.some((r) => r.isLoading);
+    // A calendar the server refuses is no failed load: it says so each time, and there is nothing to wait for.
+    const failed = visibleShared.filter((_, i) => results[i].error && !results[i].data && !isRefusal(results[i].error));
 
-    return { data: allEvents, isLoading };
+    return { data: allEvents, isLoading, failed };
 }
 
 export function useSharedCalendars(ownerId: string) {

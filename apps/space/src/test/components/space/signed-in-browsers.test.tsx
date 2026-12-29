@@ -36,7 +36,7 @@ const PHONE: Browser = {
     current: false,
 };
 
-let browsers: { data?: Browser[]; isError: boolean } = { data: [HERE, PHONE], isError: false };
+let browsers: { data?: Browser[]; error: Error | null } = { data: [HERE, PHONE], error: null };
 let hasPassword: boolean | undefined = true;
 const signOutBrowser = mock((_token: string) => {});
 const signOut: { mutate: typeof signOutBrowser; isPending: boolean; variables?: string } = {
@@ -47,7 +47,7 @@ const signOutOthers = { mutateAsync: mock(async () => ({ status: true })) };
 let finishLogout = () => {};
 const logout = mock(() => new Promise<void>((resolve) => (finishLogout = resolve)));
 afterEach(() => {
-    browsers = { data: [HERE, PHONE], isError: false };
+    browsers = { data: [HERE, PHONE], error: null };
     hasPassword = true;
     signOut.mutate.mockClear();
     signOut.isPending = false;
@@ -125,7 +125,7 @@ test("another browser's Sign out sends its token without asking", async () => {
 });
 
 test("a browser's Sign out spins and ignores a second press while it signs that browser out", async () => {
-    browsers = { data: [HERE, PHONE, { ...PHONE, token: 'token-desk', browser: 'Chrome on Linux' }], isError: false };
+    browsers = { data: [HERE, PHONE, { ...PHONE, token: 'token-desk', browser: 'Chrome on Linux' }], error: null };
     signOut.isPending = true;
     signOut.variables = 'token-phone';
     const [, phone, desk] = rows(await renderList());
@@ -157,7 +157,7 @@ test('Sign out in the question sends once and closes it', async () => {
 });
 
 test('with only this browser there is nothing else to sign out', async () => {
-    browsers = { data: [HERE], isError: false };
+    browsers = { data: [HERE], error: null };
     const list = await renderList();
     expect(button(list, 'Sign out all other browsers')).toBeUndefined();
 });
@@ -219,7 +219,7 @@ test('no note shows while it is still unknown whether the account has a password
 });
 
 test('a failed load says so', async () => {
-    browsers = { data: undefined, isError: true };
+    browsers = { data: undefined, error: new Error('Disabled in demo mode') };
     const list = await renderList();
-    expect(list.textContent).toContain('Failed to load your signed-in browsers.');
+    expect(list.textContent).toContain('Could not load your signed-in browsers. Disabled in demo mode');
 });

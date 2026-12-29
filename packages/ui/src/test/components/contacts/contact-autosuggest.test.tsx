@@ -109,6 +109,36 @@ test('typing on lights the first row again, so Enter picks it', async () => {
     await unmount();
 });
 
+// Safari sends the Enter that finishes a Japanese or Chinese word after the composition, told apart by its keyCode alone.
+const IME_ENTERS: [string, KeyboardEventInit][] = [
+    ['during the composition', { isComposing: true }],
+    ['right after it, as in Safari', { keyCode: 229 }],
+];
+
+test.each(IME_ENTERS)('an Enter that finishes a word %s neither picks nor submits', async (_name, ime) => {
+    const onChange = mock((_value: string) => {});
+    const onSubmit = mock((_value: string) => {});
+    const { container, unmount } = await renderInDocument(createElement(ContactAutosuggest, { onChange, onSubmit }));
+    const input = container.querySelector('input');
+    if (!input) throw new Error('the autosuggest drew no input');
+    const enter = (init: KeyboardEventInit) =>
+        act(async () => {
+            input.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init }),
+            );
+        });
+    await type(input, 'ad');
+    await enter(ime);
+    // Nothing to pick: here Enter submits what is typed.
+    await type(input, '');
+    await enter(ime);
+    expect(onChange.mock.calls).toEqual([['ad'], ['']]);
+    expect(onSubmit).not.toHaveBeenCalled();
+    await enter({});
+    expect(onSubmit.mock.calls).toEqual([['']]);
+    await unmount();
+});
+
 test('the Loading box shows only once the wait lasts', async () => {
     const { container, unmount } = await renderInDocument(createElement(ContactAutosuggest, {}));
     const input = container.querySelector('input');

@@ -27,9 +27,8 @@ type DriveMountListProps = {
     ownMountsOnly?: boolean;
 };
 
-type MountEntry = { ownerId: string; mountId: string; name: string };
-
-type TeamMountEntry = MountEntry & { ownerId: Reference };
+// A drive of a team names the team, whose picture it shows.
+type MountEntry = { ownerId: string; mountId: string; name: string; team?: Reference };
 
 const DRIVE_NAME = 'Drive';
 
@@ -54,8 +53,7 @@ export function DriveMountList({ activeMountId, activeOwnerId, onMountSelect, ow
                 className={cn(baseClass, isActive(myDrive) && activeClass)}
                 onClick={() => onMountSelect(myDrive.ownerId, myDrive.mountId)}
             >
-                <Home className="h-4 w-4 shrink-0" />
-                <span className="truncate">{myDrive.name}</span>
+                <MountName entry={myDrive} />
             </button>
 
             {teamMounts.length > 0 && (
@@ -68,8 +66,7 @@ export function DriveMountList({ activeMountId, activeOwnerId, onMountSelect, ow
                             className={cn(baseClass, isActive(entry) && activeClass)}
                             onClick={() => onMountSelect(entry.ownerId, entry.mountId)}
                         >
-                            <UserAvatar reference={entry.ownerId} className="h-4 w-4 shrink-0" />
-                            <span className="truncate">{entry.name}</span>
+                            <MountName entry={entry} />
                         </button>
                     ))}
                 </>
@@ -91,7 +88,7 @@ export function DriveMountSelect({ activeMountId, activeOwnerId, onMountSelect, 
             value={mountKey(entry.ownerId, entry.mountId)}
             className="pointer-coarse:min-h-11"
         >
-            {entry.name}
+            <MountName entry={entry} />
         </SelectItem>
     );
 
@@ -99,7 +96,7 @@ export function DriveMountSelect({ activeMountId, activeOwnerId, onMountSelect, 
         <Select value={mountKey(activeOwnerId, activeMountId)} onValueChange={pick}>
             <SelectTrigger aria-label="Drive" className="w-full data-[size=default]:h-11">
                 <SelectValue>
-                    <span>{labelOf(entries, activeOwnerId, activeMountId)}</span>
+                    <MountName entry={entries.find((e) => isMount(e, activeOwnerId, activeMountId)) ?? myDrive} />
                 </SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -118,6 +115,19 @@ export function DriveMountSelect({ activeMountId, activeOwnerId, onMountSelect, 
     );
 }
 
+function MountName({ entry }: { entry: MountEntry }) {
+    return (
+        <>
+            {entry.team ? (
+                <UserAvatar reference={entry.team} className="h-4 w-4 shrink-0" aria-hidden />
+            ) : (
+                <Home className="h-4 w-4 shrink-0" />
+            )}
+            <span className="truncate">{entry.name}</span>
+        </>
+    );
+}
+
 function useMountEntries(ownMountsOnly: boolean | undefined) {
     const { user } = useAuth();
     const teamMounts = useTeamMounts();
@@ -126,11 +136,12 @@ function useMountEntries(ownMountsOnly: boolean | undefined) {
 }
 
 // A drive's label needs only the teams, so it reads them without the signed-in user.
-function useTeamMounts(): TeamMountEntry[] {
+function useTeamMounts(): MountEntry[] {
     const { data: myTeams = [] } = useMyTeams();
-    return myTeams.flatMap((team) =>
-        team.mounts.map((mount) => ({ ownerId: teamOwnerId(team.id), mountId: mount.id, name: mount.name })),
-    );
+    return myTeams.flatMap(({ id, mounts }) => {
+        const team = teamOwnerId(id);
+        return mounts.map((mount) => ({ ownerId: team, mountId: mount.id, name: mount.name, team }));
+    });
 }
 
 // A drive missing from the list, such as one the teams haven't loaded yet, still gets a name.

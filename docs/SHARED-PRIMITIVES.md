@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2945 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2950 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (359)
+## Components (362)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -215,13 +215,15 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DetailSection` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/detail-item.tsx |
 | `EigenApp` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/eigen-app.tsx |
 | `EigenDocEditorRoute` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/eigen-doc-editor-route.tsx |
-| `EigenDocRouteStatus` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/eigen-doc-route-status.tsx |
 | `EmptyState` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/empty-state.tsx |
 | `ErrorBoundary` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/error-boundary.tsx |
 | `ErrorState` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/error-state.tsx |
 | `LeaveGuard` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/leave-guard.tsx |
 | `ListDetailLayout` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/list-detail-layout.tsx |
+| `ListPageStatus` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/list-page-status.tsx |
+| `LoadErrorState` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/error-state.tsx |
 | `LoadingState` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/loading-state.tsx |
+| `LoadStatus` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/error-state.tsx |
 | `PageFooter` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/page-footer.tsx |
 | `PageForm` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/page-form.tsx |
 | `PhoneDetail` | `@workspace/ui/components/layout/app` | packages/ui/src/components/layout/app/phone-detail.tsx |
@@ -364,6 +366,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `OwnerInfoPopover` | `@workspace/ui/components/user` | packages/ui/src/components/user/owner-info-popover.tsx |
 | `PersonList` | `@workspace/ui/components/user` | packages/ui/src/components/user/person-list.tsx |
 | `PersonSection` | `@workspace/ui/components/user` | packages/ui/src/components/user/person-section.tsx |
+| `TeamMenuButton` | `@workspace/ui/components/user` | packages/ui/src/components/user/team-menu-button.tsx |
 | `UserAvatar` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-avatar.tsx |
 | `UserDetailHero` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-detail-hero.tsx |
 | `UserItem` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-item.tsx |
@@ -789,7 +792,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (571)
+## Types (572)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1074,6 +1077,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SearchResponse` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `SearchSource` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `SendDraftOptions` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
+| `SendOutcome` | `@workspace/lib/types` | packages/lib/src/types/chat.ts |
 | `SentMailResult` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `SeriesScope` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
 | `ServerSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -1365,7 +1369,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1616)
+## Utilities & constants (1617)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1709,7 +1713,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `getEmoteCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/emotes.ts |
 | `getLocalCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `handleChatSSEvent` | `@workspace/lib/chat` | packages/lib/src/core/chat/sse-handlers.ts |
-| `isUnknownCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
+| `isCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `MESSAGE_PAGE_SIZE` | `@workspace/lib/chat` | packages/lib/src/core/chat/hooks/keys.ts |
 | `parseCommand` | `@workspace/lib/chat` | packages/lib/src/core/chat/commands.ts |
 | `peopleInChatPreview` | `@workspace/lib/chat` | packages/lib/src/core/chat/format-preview.ts |
@@ -2913,6 +2917,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `measureVectorText` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/text-measure.ts |
 | `updateMetaInDoc` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/hooks/frame-writes.ts |
 | `VECTOR_TOOLS` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/hooks/use-tool.ts |
+| `isImeKey` | `@workspace/ui/hooks/is-ime-key` | packages/ui/src/hooks/is-ime-key.ts |
 | `isTypingTarget` | `@workspace/ui/hooks/is-typing-target` | packages/ui/src/hooks/is-typing-target.ts |
 | `prefersReducedMotion` | `@workspace/ui/hooks/prefers-reduced-motion` | packages/ui/src/hooks/prefers-reduced-motion.ts |
 | `isDialogOpen` | `@workspace/ui/hooks/use-dialog-open` | packages/ui/src/hooks/use-dialog-open.ts |

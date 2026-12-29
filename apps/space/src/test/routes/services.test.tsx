@@ -1,7 +1,8 @@
 // A confirm with SSO comes back to the Integrations page, with the code of its failure when it failed.
 // The Sign-in section shows that code's fixed words, and the code leaves the URL with its description, so a reload
 // doesn't show it again. That section has the user's own username once, for every app. Mail's section shows to anyone
-// with a mailbox to read, their own or a team's, and names the address of each team's.
+// with a mailbox to read, their own or a team's, and names the address of each team's. A list that fails to load says
+// so, since the addresses it would add are missing.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -10,6 +11,9 @@ installHappyDom();
 
 const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
 const none = { data: undefined };
+type Read = { data: undefined | []; error: Error | null };
+const mounts: Read = { data: undefined, error: null };
+const calendars: Read = { data: undefined, error: null };
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realDrive = { ...(await import('@workspace/lib/drive')) };
@@ -21,11 +25,12 @@ mock.module('@workspace/lib/auth', () => ({
     useAuth: () => session,
     useAppPasswords: () => none,
 }));
-mock.module('@workspace/lib/drive', () => ({ ...realDrive, useMounts: () => none }));
-mock.module('@workspace/lib/calendar', () => ({ ...realCalendar, useCalendars: () => none }));
-const teams: { data: { id: string; name: string; mailAddress: string | null; mounts: [] }[] | undefined } = {
-    data: undefined,
-};
+mock.module('@workspace/lib/drive', () => ({ ...realDrive, useMounts: () => mounts }));
+mock.module('@workspace/lib/calendar', () => ({ ...realCalendar, useCalendars: () => calendars }));
+const teams: {
+    data: { id: string; name: string; mailAddress: string | null; mounts: [] }[] | undefined;
+    error: Error | null;
+} = { data: undefined, error: null };
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => ({ ...teams, isLoading: false }) }));
 const config = { data: { mailEnabled: true, mailDomain: 'elsewhere.example' }, isPending: false };
 mock.module('@workspace/lib/public', () => ({
@@ -55,7 +60,7 @@ const auth = {
 
 let unmount = async () => {};
 afterEach(async () => {
-    teams.data = undefined;
+    for (const read of [mounts, calendars, teams]) Object.assign(read, { data: undefined, error: null });
     config.data.mailDomain = 'elsewhere.example';
     await unmount();
 });
@@ -113,4 +118,17 @@ test("Mail's section shows to someone with only a team's mailbox, and to nobody 
     await unmount();
     teams.data = [sales];
     expect(rows((await open('/services')).container, 'Mail (IMAP)')).toContain('Username — Sales sales@test.eigen.is');
+});
+
+test.each([
+    { what: 'calendars', read: calendars },
+    { what: 'drives', read: mounts },
+    { what: 'teams', read: teams },
+])('$what that fail to load say so, and a failed refetch of loaded ones does not', async ({ what, read }) => {
+    const failures = (container: HTMLElement) => container.textContent?.match(/Could not load [^.]*\./g) ?? [];
+    read.error = new Error('Server error (500)');
+    expect(failures((await open('/services')).container)).toEqual([`Could not load your ${what}.`]);
+    await unmount();
+    read.data = [];
+    expect(failures((await open('/services')).container)).toEqual([]);
 });

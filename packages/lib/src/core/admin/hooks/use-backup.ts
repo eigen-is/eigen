@@ -10,13 +10,12 @@ import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { BackupArtifact, BackupJob, BackupSafetyCopy } from '@workspace/lib/types/backup';
 import { parseBackupArtifactName } from '@workspace/lib/validation';
 import { useEffect, useRef } from 'react';
-import { AppError, onMutationError } from '../../api-error';
+import { AppError, appErrorFrom, onMutationError } from '../../api-error';
 import { useIsGuest } from '../../auth/hooks/use-is-guest';
 import { adminKeys, backupKeys, invalidateBackup } from './keys';
 
-// While a job of this home runs, the job list polls. The SSE poke reaches every admin's home, but an admin who
-// restores their own home stops receiving it while the restore runs. The artifact list learns of the end from the
-// effect below, which runs when the job stops. A second poll on the job cache would be a second mechanism.
+// While a job of this home runs the job list polls, because an admin who restores their own home gets no SSE poke
+// until the restore is done.
 const JOB_POLL_MS = 2000;
 
 function hasRunningJob(jobs: BackupJob[] | undefined): boolean {
@@ -110,12 +109,7 @@ export function useUploadBackup() {
                 body: file,
                 credentials: 'include',
             });
-            if (!response.ok) {
-                throw new AppError({
-                    status: response.status,
-                    error: { status: response.status, value: await response.text() },
-                });
-            }
+            if (!response.ok) throw await appErrorFrom(response);
             // The route lands the bytes under the name it was given, so there is nothing to read back.
             return { name: file.name, ownerId: parsed.ownerId };
         },

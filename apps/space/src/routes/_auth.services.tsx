@@ -1,7 +1,7 @@
 // Space's Integrations page: the username and app passwords a calendar, contacts, mail or file app signs in to Eigen
 // with, and the addresses it connects to. A confirm with SSO comes back here, with the code of its failure when it
 // failed, for the Sign-in section to show. Mail's section shows only to a user with a mailbox here, their own or a
-// team's, and names each team's address, since the Sign-in section has the user's own.
+// team's, and names each team's address, since the Sign-in section has the user's own. A list that fails to load says so.
 
 import { createFileRoute } from '@tanstack/react-router';
 import { API_HOST, DAV_HOST, SERVER_HOSTNAME } from '@workspace/lib/api';
@@ -23,10 +23,10 @@ function ServicesComponent() {
     const { accounts: mailAccounts } = useMailAccounts();
     const teamMailboxes = mailAccounts.filter((account) => account.ownerId !== user.id);
     const webdavBase = `${API_HOST}/webdav`;
-    const { data: personalMounts } = useMounts(user.id);
+    const { data: personalMounts, error: mountsError } = useMounts(user.id);
     // CalDAV serves the viewer's own calendars only, so the per-calendar addresses list no shared or team calendar.
-    const { data: calendars } = useCalendars(user.id);
-    const { data: teams } = useMyTeams();
+    const { data: calendars, error: calendarsError } = useCalendars(user.id);
+    const { data: teams, error: teamsError } = useMyTeams();
 
     return (
         <SettingsPage title="Integrations">
@@ -36,6 +36,7 @@ function ServicesComponent() {
                     : 'Use your calendars, contacts and files in other apps, such as Thunderbird or Finder.'}{' '}
                 Every app signs in with your username and an app password.
             </p>
+            {!teams && teamsError && <p className="text-sm text-destructive">Could not load your teams.</p>}
 
             <AppPasswords email={user.email} />
 
@@ -54,6 +55,9 @@ function ServicesComponent() {
                         />
                     ))}
                 </SettingsRows>
+                {!calendars && calendarsError && (
+                    <p className="text-sm text-destructive">Could not load your calendars.</p>
+                )}
             </SettingsSection>
 
             <SettingsSection title="Contacts (CardDAV)">
@@ -104,6 +108,9 @@ function ServicesComponent() {
                         )),
                     )}
                 </SettingsRows>
+                {!personalMounts && mountsError && (
+                    <p className="text-sm text-destructive">Could not load your drives.</p>
+                )}
             </SettingsSection>
         </SettingsPage>
     );

@@ -27,9 +27,8 @@ import type { SearchQuery } from '@workspace/lib/types/search';
 import { SEARCH_MAX_RESULTS } from '@workspace/lib/types/search';
 import { awayReplyState } from '@workspace/lib/types/settings';
 import { cleanAddress } from '@workspace/lib/validation';
-import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
-import { EmptyState, ErrorState, ListDetailLayout, LoadingState } from '@workspace/ui/components/layout/app';
+import { EmptyState, ListDetailLayout, LoadErrorState, LoadingState } from '@workspace/ui/components/layout/app';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { AwayReplyNotice } from '../components/mail/away-reply-notice';
@@ -435,13 +434,7 @@ function MailRoute() {
 // The server says why a message doesn't open, such as a busy moment or a draft too large for the composer.
 function UnopenedEmail({ error, onRetry }: { error: Error | null; onRetry: () => void }) {
     if (!error || (error instanceof AppError && error.status === 404)) return <EmptyState message="Email not found" />;
-    return (
-        <ErrorState
-            message="Could not open this email."
-            detail={error.message}
-            action={!isRefusal(error) && <Button onClick={onRetry}>Try again</Button>}
-        />
-    );
+    return <LoadErrorState what="this email" error={error} onRetry={isRefusal(error) ? undefined : onRetry} />;
 }
 
 function parseAttachRefs(attach: string | undefined): { ownerId: string; mountId: string; pathId: string }[] {

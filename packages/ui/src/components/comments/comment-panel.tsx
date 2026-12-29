@@ -8,7 +8,7 @@ import { useAuth } from '@workspace/lib/auth';
 import { useUnreadCommentChatNames } from '@workspace/lib/chat';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { CommentCard } from '@workspace/lib/types/comments';
-import { MessageSquareOff } from 'lucide-react';
+import { EmptyState } from '../layout/app/empty-state';
 import { CommentCardTile } from './comment-card-tile';
 
 // A comment the document anchors, with its thread's row once that exists.
@@ -49,13 +49,7 @@ export function CommentPanel({
     );
 
     if (comments.length === 0) {
-        return (
-            <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
-                <MessageSquareOff className="mb-2 h-8 w-8 opacity-40" />
-                <p className="text-xs">No comments</p>
-                {hiddenLine && <div className="mt-2">{hiddenLine}</div>}
-            </div>
-        );
+        return <EmptyState message="No comments" action={hiddenLine} />;
     }
 
     return (

@@ -1,3 +1,6 @@
+// The chip of a Drive item attached to a chat message, a card or a mail. Opening it shows the item in a new tab, a plain
+// file as the selected row in Drive. It has no thumbnail, as the item may sit on a mount this page can't read.
+
 import { getDriveShareUrl } from '@workspace/lib/api';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
@@ -8,19 +11,15 @@ import { AttachmentChipRemoveButton, CHIP_BASE_CLASS } from './attachment-chip-s
 
 type ReferenceAttachmentChipProps = {
     reference: AttachmentReference;
-    // Shows an X button — use for the composer remove action.
+    // Shows an X button, for a draft's attachment.
     onRemove?: () => void;
     className?: string;
 };
 
-// Chip for drive reference attachments in chat messages. Clicking opens the referenced item in a
-// new tab; a plain file opens Drive with it selected. No thumbnail (can't resolve cross-mount).
 export function ReferenceAttachmentChip({ reference, onRemove, className }: ReferenceAttachmentChipProps) {
     const displayName = stripEigenExtension(reference.name);
 
-    const outerClass = cn(CHIP_BASE_CLASS, 'hover:bg-muted/80 transition-colors cursor-pointer', className);
-
-    function handleClick() {
+    function open() {
         window.open(
             getDriveShareUrl({
                 id: reference.id,
@@ -37,12 +36,15 @@ export function ReferenceAttachmentChip({ reference, onRemove, className }: Refe
 
     return (
         <div
-            className={outerClass}
-            onClick={handleClick}
+            className={cn(CHIP_BASE_CLASS, 'hover:bg-muted/80 transition-colors cursor-pointer', className)}
+            onClick={open}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') handleClick();
+                // The remove button's own keys bubble here.
+                if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+                e.preventDefault();
+                open();
             }}
         >
             <div className="flex items-center gap-1.5 px-2.5 py-1.5">

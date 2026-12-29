@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, navigation, day, week, month, schedule]
 related: [calendar/get-started, calendar/create-event, calendar/keyboard-shortcuts]
 order: 20
-updated: 2026-12-13
+updated: 2026-12-28
 ---
 
 Calendar shows your events as a day, 3 days, a week, a month or a schedule list. You switch between them and move through time from the toolbar.
@@ -48,6 +48,6 @@ Use the arrow buttons at the right of the toolbar to step back or forward by the
 
 Click **Today** to return to today. On a phone, **Today** is under the **⋮** button (**View options**).
 
-To jump to another date, click a day in the small month at the bottom of the sidebar.
+To jump to another date, click a day in the small month in the sidebar.
 
 On a computer, single keys do the same: **t** for today, and **j** and **k** for the next and previous period. See [Keyboard shortcuts in Calendar](/support/calendar/keyboard-shortcuts).

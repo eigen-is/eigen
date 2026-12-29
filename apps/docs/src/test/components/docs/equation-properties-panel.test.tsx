@@ -199,6 +199,15 @@ test('Escape drops the draft', async () => {
     expect(field().value).toBe('x^2');
 });
 
+// Safari sends the key that ends a Japanese word after the composition, with only its keyCode to tell.
+test('a key an input method takes neither writes nor drops the draft', async () => {
+    const editor = await mount();
+    await type('y');
+    for (const name of ['Escape', 'Enter']) await key(name, { keyCode: 229, metaKey: true });
+    expect(field().value).toBe('y');
+    expect(stored(editor)?.['mathml']).toBe(typed('x^2'));
+});
+
 test('a draft that does not parse is never written, and shows its error where the reader stopped', async () => {
     const editor = await mount();
     await type('\\frac{a');

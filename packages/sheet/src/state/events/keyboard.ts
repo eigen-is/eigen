@@ -18,6 +18,7 @@ import {
     UNDO_HOTKEY,
 } from '@workspace/lib/constants/hotkeys';
 import { formatTime } from '@workspace/lib/date';
+import { isImeKey } from '@workspace/ui/hooks/is-ime-key';
 import type { Context } from '../context';
 import { mergeOrCell } from '../modules/cell';
 import { openCellEditor } from '../modules/cell-editor';
@@ -88,10 +89,9 @@ function typesIntoEditor(e: KeyboardEvent) {
     return e.key === 'Dead' || (!e.altKey && (e.key.length === 1 || e.keyCode === 229));
 }
 
-// A key the IME is taking: anything during a composition, or a 229 in an open cell, because Safari fires the Enter that
-// confirms a composition just after compositionend. On a closed cell a 229 is the key that starts typing, and opens it.
+// A key the IME is taking. On a closed cell a 229 is the key that starts typing, and opens it.
 export function imeOwnsKey(e: KeyboardEvent, editing: boolean) {
-    return e.isComposing || (editing && e.keyCode === 229);
+    return editing ? isImeKey(e) : e.isComposing;
 }
 
 export function handleGlobalEnter(ctx: Context, apply: Apply, e: KeyboardEvent) {

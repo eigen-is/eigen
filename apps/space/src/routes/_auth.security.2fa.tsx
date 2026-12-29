@@ -4,7 +4,7 @@
 
 import { createFileRoute, Navigate } from '@tanstack/react-router';
 import { useHasPassword, useTwoFactorEnabled } from '@workspace/lib/auth';
-import { SettingsPage } from '@workspace/ui/components/layout/app';
+import { LoadStatus, SettingsPage } from '@workspace/ui/components/layout/app';
 import { TwoFactorDisable, TwoFactorPasswordStep } from '../components/space/fa2';
 import { TwoFactorSetup } from '../components/space/two-factor-setup';
 
@@ -15,20 +15,23 @@ export const Route = createFileRoute('/_auth/security/2fa')({
 function TwoFaComponent() {
     const navigate = Route.useNavigate();
     const { data: hasPassword } = useHasPassword();
-    const { data: twoFactorEnabled, isPending } = useTwoFactorEnabled();
+    const { data: twoFactorEnabled, error } = useTwoFactorEnabled();
 
     if (hasPassword === false) return <Navigate to="/services" replace />;
-    if (isPending) return null;
 
     return (
         <SettingsPage title="Two-factor authentication">
             {/* Two-factor is on before the last step, whose recovery codes show once, so only the start depends on it. */}
-            <TwoFactorSetup
-                start={(onEnabled) =>
-                    twoFactorEnabled ? <TwoFactorDisable /> : <TwoFactorPasswordStep onEnabled={onEnabled} />
-                }
-                onSaved={() => navigate({ to: '/', ignoreBlocker: true })}
-            />
+            {twoFactorEnabled === undefined ? (
+                <LoadStatus what="your two-factor authentication" error={error} />
+            ) : (
+                <TwoFactorSetup
+                    start={(onEnabled) =>
+                        twoFactorEnabled ? <TwoFactorDisable /> : <TwoFactorPasswordStep onEnabled={onEnabled} />
+                    }
+                    onSaved={() => navigate({ to: '/', ignoreBlocker: true })}
+                />
+            )}
         </SettingsPage>
     );
 }

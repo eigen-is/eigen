@@ -51,7 +51,11 @@ export function SidebarItem({
 
     const content = (
         <>
-            {colorDot && <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: colorDot }} />}
+            {colorDot && (
+                <span className="flex size-4 shrink-0 items-center justify-center">
+                    <span className="size-3 rounded-full" style={{ backgroundColor: colorDot }} />
+                </span>
+            )}
             {icon}
             {!condensed && label && <span className="min-w-0 flex-1 truncate">{label}</span>}
             {children}

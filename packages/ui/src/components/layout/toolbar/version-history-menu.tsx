@@ -22,6 +22,7 @@ import {
     DropdownMenuSubContent,
     DropdownMenuSubTrigger,
 } from '../../dropdown-menu';
+import { LoadErrorState } from '../app/error-state';
 import { LoadingState } from '../app/loading-state';
 
 // Only the menu rows. Its owner renders RestoreVersionDialog and DeleteHistoryDialog outside the menu's content,
@@ -36,7 +37,7 @@ export function VersionHistoryMenu({
     // The size of the listed versions, which the dialog says it frees.
     onRequestDeleteHistory: (size: number) => void;
 }) {
-    const { data: versions = [], isPending } = useVersions(path.ownerId, path.mountId, path.id);
+    const { data: versions, isPending, error } = useVersions(path.ownerId, path.mountId, path.id);
     const save = useSaveVersion(path.ownerId, path.mountId, path.id);
     const isEffectiveOwner = useIsEffectiveOwner(path.ownerId);
 
@@ -49,14 +50,14 @@ export function VersionHistoryMenu({
                 <DropdownMenuSubTrigger>
                     <History className="h-4 w-4" /> Version history
                 </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="min-w-[240px]">
-                    {/* Only the list scrolls, so Delete history stays in view below a long one. */}
-                    <div className="max-h-64 overflow-y-auto">
+                <DropdownMenuSubContent>
+                    {/* Only the list scrolls, so Delete history stays in view below a long one. The width makes a failed
+                        load's sentence wrap, and stands here as a phone drops the panel's classes. */}
+                    <div className="max-h-64 w-60 overflow-y-auto">
                         {isPending && <LoadingState />}
-                        {versions.length === 0 && !isPending && (
-                            <DropdownMenuItem disabled>No versions yet</DropdownMenuItem>
-                        )}
-                        {versions.map((snapshot) => (
+                        {error && !versions && <LoadErrorState what="the version history" error={error} />}
+                        {versions?.length === 0 && <DropdownMenuItem disabled>No versions yet</DropdownMenuItem>}
+                        {versions?.map((snapshot) => (
                             <DropdownMenuItem
                                 key={snapshot.id}
                                 className="flex items-center justify-between gap-4"
@@ -72,9 +73,11 @@ export function VersionHistoryMenu({
                             <DropdownMenuSeparator />
                             <DropdownMenuItem
                                 variant="destructive"
-                                disabled={versions.length === 0}
+                                disabled={!versions?.length}
                                 onSelect={() =>
-                                    onRequestDeleteHistory(versions.reduce((sum, snapshot) => sum + snapshot.size, 0))
+                                    onRequestDeleteHistory(
+                                        (versions ?? []).reduce((sum, snapshot) => sum + snapshot.size, 0),
+                                    )
                                 }
                             >
                                 <Trash2 className="h-4 w-4" /> Delete history…
@@ -162,15 +165,17 @@ export function DeleteHistoryDialog({
 }
 
 export function StorageGoneVersions({ path }: { path: DrivePath }) {
-    const { data } = useVersions(path.ownerId, path.mountId, path.id);
+    const { data: versions, error } = useVersions(path.ownerId, path.mountId, path.id);
     const restoreDialog = useDialogValue<Snapshot>();
 
-    if (!data || data.length === 0) return null;
+    // A line, as the screen around it already is an error in full.
+    if (error && !versions) return <p className="text-sm text-destructive">Could not load the version history.</p>;
+    if (!versions?.length) return null;
 
     return (
         <>
             <div className="mt-2 flex max-h-64 min-w-[240px] flex-col overflow-y-auto">
-                {data.map((snapshot) => (
+                {versions.map((snapshot) => (
                     <Button
                         key={snapshot.id}
                         variant="ghost"

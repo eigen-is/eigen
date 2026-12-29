@@ -1,6 +1,6 @@
 // The bell in every app's top bar: the unread count, and a list of the user's notifications that opens what each one
-// names. It says there are none only once its first fetch has answered. describeNotification gives each row its words,
-// and the row shows who acted by reference.
+// names. It says there are none only once its first fetch has answered, and what went wrong when that failed.
+// describeNotification gives each row its words, and the row shows who acted by reference.
 
 import { useAuth, useMyReference } from '@workspace/lib/auth';
 import { peopleInChatPreview } from '@workspace/lib/chat';
@@ -23,6 +23,8 @@ import { ActivityRow } from '../../activity-row';
 import { Button } from '../../button';
 import { CountBadge } from '../../count-badge';
 import { Popover, PopoverContent, PopoverTrigger } from '../../popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../tooltip';
+import { LoadErrorState } from './error-state';
 import { LoadingState } from './loading-state';
 import { NotificationBadge } from './notification-badge';
 
@@ -80,7 +82,7 @@ export function NotificationBell() {
     const auth = useAuth();
     const ownerId = auth.user?.id ?? '';
     const { data: count = 0 } = useUnreadNotificationCount(ownerId);
-    const { data: notifications = [], isPending } = useNotifications(ownerId, open);
+    const { data: notifications, isPending, error } = useNotifications(ownerId, open);
     const markAllRead = useMarkAllNotificationsRead(ownerId);
     const markRead = useMarkNotificationRead(ownerId);
     const dismiss = useDismissNotification(ownerId);
@@ -89,7 +91,7 @@ export function NotificationBell() {
     const people = useMemo(
         () => [
             ...new Set(
-                notifications.flatMap((n) =>
+                (notifications ?? []).flatMap((n) =>
                     CHAT_TEXT_NOTIFICATION_TYPES.has(n.type) ? peopleInChatPreview(n.body ?? '') : [],
                 ),
             ),
@@ -107,17 +109,23 @@ export function NotificationBell() {
 
     return (
         <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}
-                    className="relative h-8 w-8 text-[var(--topbar-icon)] hover:bg-[var(--topbar-icon-hover-bg)] hover:text-[var(--topbar-icon-hover-fg)]"
-                >
-                    <Bell className="h-4 w-4" />
-                    <CountBadge count={count} />
-                </Button>
-            </PopoverTrigger>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <PopoverTrigger asChild>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}
+                            className="relative h-8 w-8 text-[var(--topbar-icon)] hover:bg-[var(--topbar-icon-hover-bg)] hover:text-[var(--topbar-icon-hover-fg)]"
+                        >
+                            <Bell className="h-4 w-4" />
+                            <CountBadge count={count} />
+                        </Button>
+                    </PopoverTrigger>
+                </TooltipTrigger>
+                {/* The top bar leaves room only below, where a pointer back on the bell would lay it over the list. */}
+                {!open && <TooltipContent>Notifications</TooltipContent>}
+            </Tooltip>
             <PopoverContent className="w-80 sm:w-96 p-0" align="end">
                 <div className="flex items-center justify-between app-gutter-x py-2 border-b">
                     <span className="text-sm font-medium">Notifications</span>
@@ -134,10 +142,11 @@ export function NotificationBell() {
                             <LoadingState />
                         </div>
                     )}
-                    {notifications.length === 0 && !isPending && (
+                    {error && !notifications && <LoadErrorState what="notifications" error={error} />}
+                    {notifications?.length === 0 && (
                         <div className="px-3 py-8 text-center text-sm text-muted-foreground">No notifications</div>
                     )}
-                    {notifications.map((n) => (
+                    {notifications?.map((n) => (
                         <div key={n.id} className="group/item border-b last:border-b-0">
                             <NotificationItem
                                 ownerId={ownerId}

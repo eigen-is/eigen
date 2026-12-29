@@ -29,7 +29,7 @@ import { useListSelection } from '../../hooks/use-list-selection';
 import { ContextMenuAnchor, useContextMenu } from '../context-menu';
 import { FileDropOverlay } from '../file-drop-overlay';
 import { EmptyState } from '../layout/app/empty-state';
-import { ErrorState } from '../layout/app/error-state';
+import { LoadErrorState } from '../layout/app/error-state';
 import { useLayout } from '../layout/app/layout-context';
 import type { CreateCallbacks } from './create-menu';
 import { getCreateMenuItems } from './create-menu';
@@ -308,8 +308,9 @@ export function DriveList({
 
     const createItems = getCreateMenuItems({ onCreateFolder, onUploadFile, onCreateEigenDoc });
 
-    if (error) {
-        return <ErrorState />;
+    // A failed refetch leaves the rows it has on screen.
+    if (error && items.length === 0) {
+        return <LoadErrorState what="files" error={error} />;
     }
 
     const sharedProps = {

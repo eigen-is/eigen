@@ -1,12 +1,12 @@
-// The New chat wizard keeps the dialog contract on its second step, where Create makes the chat. It opens on the
-// people field, and its second step on the name, selected. A person typed but not added counts as a change and is
-// added by Next, and the user's own address says why it can't be added. A name another chat there has is said under
-// the name, which gets the focus. It lists each picked person with an × that
-// removes them, and with a team picked it shows the team with an × of its own. A screen reader hears each × by what it
-// removes, never a row of bare "Remove"s, and a click removes only that one. A mouse user sees each × on hover only,
-// and Tab reaches and shows it. The Location bar of the second step is a button that opens the folder browser, and a
-// chat made after that goes into the folder it shows. A typed address that is one of the user's contacts names the
-// chat by the contact's name. Every opening starts clean, and with the people its caller names.
+// The New chat wizard keeps the dialog contract on its second step, where Create makes the chat. It opens on the people
+// field, and its second step on the name, selected. A person typed but not added counts as a change and is added by
+// Next, and the user's own address says why it can't be added. A name another chat there has is said under the name,
+// which gets the focus. It lists each picked person with an × that removes them, and with a team picked it shows the
+// team, by its picture, with an × of its own. A screen reader hears each × by what it removes, never a row of bare
+// "Remove"s, and a click removes only that one. A mouse user sees each × on hover only, and Tab reaches and shows it.
+// The Location bar of the second step is a button that opens the folder browser, and a chat made after that goes into
+// the folder it shows. A typed address that is one of the user's contacts names the chat by the contact's name. Every
+// opening starts clean, and with the people its caller names.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { ChatMatch } from '@workspace/lib/types/chat';
 import type { Contact } from '@workspace/lib/types/contact';
@@ -159,7 +159,12 @@ test("a picked person's × shows on hover only for a mouse, and Tab reaches and 
     expectKeyboardReveal(removeAda);
 });
 
-test('a picked team has a remove button named after the team, and it goes back to picking people', async () => {
+const pictureBeside = (words: string) =>
+    [...document.querySelectorAll('[data-slot="avatar"]')].some(
+        (picture) => picture.parentElement?.textContent === words,
+    );
+
+test('a picked team shows its picture and has a remove button named after the team, and it goes back to picking people', async () => {
     await openWizard([DESIGN_TEAM]);
     const teamChat = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Team chat');
     if (!teamChat) throw new Error('the wizard drew no Team chat button');
@@ -170,9 +175,11 @@ test('a picked team has a remove button named after the team, and it goes back t
 
     expect(buttonNamed('Remove Design')).not.toBeNull();
     expect(buttonNamed('Remove')).toBeNull();
+    expect(pictureBeside('Everyone in Design is a member')).toBe(true);
 
     // Back leaves the focus off the ×, or the next Enter would remove the team.
     await act(async () => button('Next').click());
+    expect(pictureBeside('Design team drive › chats')).toBe(true);
     await act(async () => button('Back').click());
     expect(buttonNamed('Remove Design')).not.toBeNull();
     expect(document.activeElement?.getAttribute('aria-label')).not.toBe('Remove Design');

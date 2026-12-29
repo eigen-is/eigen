@@ -7,11 +7,11 @@
 import { useSaveSignature, useSpaceSettings } from '@workspace/lib/space';
 import type { EmailSignature } from '@workspace/lib/types/settings';
 import { LightEditor } from '@workspace/ui/components/editor';
-import { ErrorState, LoadingState, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
+import { LoadStatus, PageForm, SettingsSection } from '@workspace/ui/components/layout/app';
 import { useId, useState } from 'react';
 
 export function SignatureSection() {
-    const { data, isError } = useSpaceSettings();
+    const { data, error } = useSpaceSettings();
     // A new signature's id is claimed once, so every save writes the same one and its first save remounts nothing.
     const [newId] = useState(() => crypto.randomUUID());
     if (data) {
@@ -19,7 +19,7 @@ export function SignatureSection() {
         const id = existing?.id ?? newId;
         return <SignatureForm key={id} id={id} existing={existing} />;
     }
-    return isError ? <ErrorState message="Failed to load your signature." /> : <LoadingState />;
+    return <LoadStatus what="your signature" error={error} />;
 }
 
 // The editor reads its content only as it mounts, so it mounts once the saved signature is known, and again when

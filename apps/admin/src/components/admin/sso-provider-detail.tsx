@@ -10,7 +10,7 @@ import { Button } from '@workspace/ui/components/button';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
 import { CopyInput } from '@workspace/ui/components/copy-input';
 import { DangerZone, DangerZoneRow } from '@workspace/ui/components/delete/danger-zone';
-import { ErrorState, LoadingState, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
+import { LoadStatus, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
@@ -110,12 +110,16 @@ export function SsoProviderDetail({ provider, onRemoved }: SsoProviderDetailProp
 }
 
 function DnsStepSection({ provider }: { provider: SsoProvider }) {
-    const { data: step, isError } = useSsoDnsStep(provider);
-    let body = <LoadingState />;
-    if (step) body = <DnsStep provider={provider} step={step} />;
-    else if (isError) body = <ErrorState message={`Could not load the DNS record for ${provider.domain}.`} />;
-
-    return <SettingsSection title="Verify the domain">{body}</SettingsSection>;
+    const { data: step, error } = useSsoDnsStep(provider);
+    return (
+        <SettingsSection title="Verify the domain">
+            {step ? (
+                <DnsStep provider={provider} step={step} />
+            ) : (
+                <LoadStatus what={`the DNS record for ${provider.domain}`} error={error} />
+            )}
+        </SettingsSection>
+    );
 }
 
 function DnsStep({ provider, step: { record, guests } }: { provider: SsoProvider; step: SsoDnsStep }) {

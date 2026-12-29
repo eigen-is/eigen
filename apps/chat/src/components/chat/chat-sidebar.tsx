@@ -12,8 +12,7 @@ import { StorageUsage } from '@workspace/ui/components/home';
 import { SidebarBody, SidebarItem, SidebarSection } from '@workspace/ui/components/layout/sidebar';
 import { SidebarPrimaryButton } from '@workspace/ui/components/layout/sidebar/sidebar-primary-button';
 import { UnreadDot } from '@workspace/ui/components/unread-dot';
-import { UserAvatar } from '@workspace/ui/components/user';
-import { cn } from '@workspace/ui/lib/utils';
+import { AvatarStack, UserAvatar } from '@workspace/ui/components/user';
 import { MessageSquare } from 'lucide-react';
 import { useState } from 'react';
 
@@ -28,7 +27,7 @@ export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
     const { user } = useAuth();
     const isGuest = useIsGuest();
     const unreadChatIds = useUnreadChatIds(user?.id ?? '');
-    const { personal, teams, isLoading } = useChatSections();
+    const { personal, teams, isLoading, error } = useChatSections();
     const [createChatOpen, setCreateChatOpen] = useState(false);
 
     const teamChats = teams.flatMap((team) => team.chats);
@@ -46,6 +45,8 @@ export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
 
                 {isLoading ? (
                     <SidebarSection condensed={condensed} loading />
+                ) : error ? (
+                    <SidebarSection condensed={condensed} error="Could not load chats." />
                 ) : (
                     personal.length > 0 && (
                         <SidebarSection condensed={condensed}>
@@ -120,16 +121,12 @@ function ChatItem({ chat, condensed, hasUnread }: ChatItemProps) {
             condensed={condensed}
         >
             {!condensed && (
-                <div className="flex items-center ml-auto">
-                    {allEntries.slice(0, MAX_AVATARS).map((entry, i) => (
-                        <UserAvatar
-                            key={entry.id}
-                            reference={entry.id}
-                            // Two neighbors can have one color, so a ring keeps them apart.
-                            className={cn('h-4 w-4 ring-1 ring-background', i > 0 && '-ml-2')}
-                        />
+                // Smaller pictures than elsewhere, as they stand in a row of text, so they overlap less.
+                <AvatarStack className="ml-auto -space-x-2 *:ring-1">
+                    {allEntries.slice(0, MAX_AVATARS).map((entry) => (
+                        <UserAvatar key={entry.id} reference={entry.id} className="h-4 w-4" />
                     ))}
-                </div>
+                </AvatarStack>
             )}
         </SidebarItem>
     );

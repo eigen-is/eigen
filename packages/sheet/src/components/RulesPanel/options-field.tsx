@@ -15,6 +15,7 @@ import { Input } from '@workspace/ui/components/input';
 import { ColorPicker } from '@workspace/ui/components/media';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import { NO_AUTOFILL } from '@workspace/ui/components/text-field';
+import { isImeKey } from '@workspace/ui/hooks/is-ime-key';
 import { cn, HOVER_REVEAL_CLASS } from '@workspace/ui/lib/utils';
 import { upperFirst } from 'es-toolkit';
 import type { LucideIcon } from 'lucide-react';
@@ -132,7 +133,7 @@ export function OptionsField({ options, several, onChange, problem, filledIn }: 
                                     onPaste={(event) => paste(event, at)}
                                     onKeyDown={(event) => {
                                         const { key, metaKey, ctrlKey, nativeEvent } = event;
-                                        if (key !== 'Enter' || metaKey || ctrlKey || nativeEvent.isComposing) return;
+                                        if (key !== 'Enter' || metaKey || ctrlKey || isImeKey(nativeEvent)) return;
                                         event.preventDefault();
                                         if (!full) change(rows.toSpliced(at + 1, 0, EMPTY_ROW), at + 1);
                                     }}

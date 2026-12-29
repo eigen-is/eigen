@@ -81,12 +81,12 @@ async function openLinkField() {
 }
 
 // A browser's Enter in a text field submits its form unless the keydown is prevented.
-const pressKey = (key: string) =>
+const pressKey = (key: string, init: KeyboardEventInit = {}) =>
     act(async () => {
         const field = linkField();
         if (!field) throw new Error('no link field');
         const form = field.form;
-        const keydown = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        const keydown = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
         if (field.dispatchEvent(keydown) && key === 'Enter') form?.requestSubmit();
     });
 
@@ -133,6 +133,13 @@ test('a mouse click on a button acts once and leaves the focus and the selection
     expect(press.defaultPrevented).toBe(true);
     expect(editor().getHTML()).toBe('<p><strong>Read this</strong></p>');
     expect(editor().state.selection.empty).toBe(false);
+});
+
+test('an Enter that finishes a composed word keeps the link field open', async () => {
+    await open();
+    await openLinkField();
+    await pressKey('Enter', { keyCode: 229 });
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Link URL');
 });
 
 test('Enter in the link field sets the link and does not submit the form around it', async () => {

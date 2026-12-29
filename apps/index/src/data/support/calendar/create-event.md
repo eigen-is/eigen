@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, events, recurring, attendees]
 related: [calendar/get-started, calendar/invite-people, calendar/recurring-events]
 order: 30
-updated: 2026-12-24
+updated: 2026-12-28
 ---
 
 Add an event to your calendar, fill in when it is and who comes, and change or delete it later.
@@ -42,7 +42,7 @@ On a repeating event, Calendar first asks which occurrences to move. If the even
 
 ## Make an event private
 
-When you [share the calendar](/support/calendar/share-calendar), tick **Private** at the bottom of the **New event** or **Edit event** dialog to keep the details of one event to yourself. Only the guests and people who can edit the calendar see them. Someone with **Can view** sees "Busy" and the time.
+When you [share the calendar](/support/calendar/share-calendar), tick **Private** at the bottom of the **New event** or **Edit event** dialog to keep the details of one event to yourself. Only the guests and people who can edit the calendar see them. A **Viewer** sees "Busy" and the time.
 
 The event's details then show **Private**. An event marked private in another calendar app, such as an invitation from Outlook or an event from your phone, counts the same way.
 
