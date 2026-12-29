@@ -7,10 +7,10 @@ import {
     DEFAULT_SCENE_META,
     ELEMENT_KINDS,
     layerInnerHtml,
-    SLIDE_SIZES,
     SLIDES_STYLE_DEFAULTS,
     sceneLayers,
     sceneToSvg,
+    slideExtent,
     VECTOR_STYLE_DEFAULTS,
 } from '@workspace/lib/vector';
 import { escapeXml } from '@workspace/lib/xml';
@@ -98,7 +98,9 @@ describe('a chart in the canvas exports', () => {
         const slide = { ...labelled, frameId: 'frame-1' };
         const deck: VectorScene = {
             elements: [slide],
-            frames: [{ id: 'frame-1', index: 'a0', name: '', background: '', notes: '', ...SLIDE_SIZES['16:9'] }],
+            frames: [
+                { id: 'frame-1', index: 'a0', name: '', background: '', notes: '', ...slideExtent(DEFAULT_SCENE_META) },
+            ],
             meta: DEFAULT_SCENE_META,
         };
         const html = decode((await renderEigenslidesHtml(docOf(deck), 'html', 'Deck', async () => [])).data);
@@ -112,7 +114,9 @@ describe('a chart in the canvas exports', () => {
         const slide = chartElement(SLIDES_STYLE_DEFAULTS, { frameId: 'frame-1' });
         const deck: VectorScene = {
             elements: [slide],
-            frames: [{ id: 'frame-1', index: 'a0', name: '', background: '', notes: '', ...SLIDE_SIZES['16:9'] }],
+            frames: [
+                { id: 'frame-1', index: 'a0', name: '', background: '', notes: '', ...slideExtent(DEFAULT_SCENE_META) },
+            ],
             meta: DEFAULT_SCENE_META,
         };
         const html = decode((await renderEigenslidesHtml(docOf(deck), 'html', 'Deck', async () => [])).data);

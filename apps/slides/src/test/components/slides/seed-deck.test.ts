@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { DEFAULT_SCENE_META, parseBackgroundFill, readVectorFromDoc, writeFrameInDoc } from '@workspace/lib/vector';
+import { parseBackgroundFill, readVectorFromDoc, writeFrameInDoc } from '@workspace/lib/vector';
 import * as Y from 'yjs';
 import { seedDeck } from '../../../components/slides/seed-deck';
 
@@ -19,21 +19,22 @@ describe('seedDeck', () => {
         expect(welcome.type === 'rectangle' && welcome.color).toBe('#ffffff');
     });
 
-    // A deck that stores no width reads as an older deck's 10 in, so a new one writes its own.
-    test("a new deck writes its width, PowerPoint's 13.33 in", () => {
+    test("a new deck writes its page, PowerPoint's 13.33 by 7.5 in", () => {
         const doc = new Y.Doc();
         seedDeck(doc);
-        expect(doc.getMap('meta').get('slideWidth')).toBe(960);
-        expect(readVectorFromDoc(doc).meta.slideWidth).toBe(DEFAULT_SCENE_META.slideWidth);
+        expect(doc.getMap('meta').toJSON()).toEqual({ slideWidth: 960, slideHeight: 540 });
     });
 
-    // A pptx with no slides imports its width and nothing to show, so the deck is seeded at the pptx's width.
-    test('a deck that stores its width keeps it', () => {
+    // A pptx with no slides imports its page and nothing to show. An older build stored a width and a shape.
+    test.each([
+        { slideWidth: 595, slideHeight: 842 },
+        { slideWidth: 720, slideSize: '4:3' },
+    ])('a deck that stores its page keeps it: %j', (page) => {
         const doc = new Y.Doc();
-        doc.getMap('meta').set('slideWidth', 720);
+        for (const [key, value] of Object.entries(page)) doc.getMap('meta').set(key, value);
         seedDeck(doc);
         expect(readVectorFromDoc(doc).frames).toHaveLength(1);
-        expect(doc.getMap('meta').get('slideWidth')).toBe(720);
+        expect(doc.getMap('meta').toJSON()).toEqual(page);
     });
 
     test('a deck that already has a slide is left alone', () => {
@@ -42,11 +43,11 @@ describe('seedDeck', () => {
         const firstId = readVectorFromDoc(doc).frames[0].id;
         seedDeck(doc);
         expect(readVectorFromDoc(doc).frames.map((f) => f.id)).toEqual([firstId]);
-        // An older deck keeps reading at the width it was made at.
+        // An older deck keeps the page it was made at.
         const older = new Y.Doc();
         writeFrameInDoc(older, { id: 'fr-older', index: 'a0' });
         seedDeck(older);
-        expect(older.getMap('meta').has('slideWidth')).toBe(false);
+        expect(older.getMap('meta').toJSON()).toEqual({});
     });
 
     test('two peers seeding the same empty deck converge on one title slide', () => {

@@ -1,13 +1,13 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import type { SlideSize, VectorRectangleElement, VectorScene } from '@workspace/lib/vector';
+import type { VectorRectangleElement, VectorScene } from '@workspace/lib/vector';
 import {
     baseDefaultsFor,
     DEFAULT_SCENE_META,
     ELEMENT_KINDS,
-    SLIDE_SIZES,
     SLIDES_STYLE_DEFAULTS,
     serializeBackgroundFill,
+    slideExtent,
     solidFill,
     TRANSPARENT_COLOR,
     textBoxDefaults,
@@ -161,41 +161,51 @@ suite('canvas PDF — text, opaque and translucent elements print wherever they 
         expectHalfRed(at(placed.red));
     }
 
-    // A deck page is the deck's width whatever the slide size: a new deck's 720 pt, where a scene pixel is 0.375 pt, and
-    // a PowerPoint widescreen deck's 960 pt, where it is 0.5.
+    // A deck page is the deck's own: Google's 720 pt wide, where a scene pixel is 0.375 pt, and a new deck's 960 pt,
+    // where it is 0.5.
     test.each([
-        ['16:9', 720, 405],
-        ['4:3', 720, 540],
-        ['16:9', 960, 540],
-    ] as const)(
-        'a %s slide %s pt wide prints all of its lower half',
-        async (slideSize: SlideSize, slideWidth, pageHeight) => {
-            const { width, height } = SLIDE_SIZES[slideSize];
-            const placed = area('f', 0, 0, height);
-            const page = await exportPdf('slides', `lower-half-${slideSize.replace(':', 'x')}-${slideWidth}`, {
-                elements: placed.elements,
-                frames: [
-                    {
-                        id: 'f',
-                        index: 'a0',
-                        name: '',
-                        width,
-                        height,
-                        background: serializeBackgroundFill({ type: 'solid', color: '#ffffff' }),
-                        notes: '',
-                    },
-                ],
-                meta: { ...DEFAULT_SCENE_META, slideSize, slideWidth },
-            });
-            expect([page.width, page.height]).toEqual([slideWidth, pageHeight]);
-            expectPrinted(page, placed, height, 0, slideWidth / width);
-        },
-    );
+        [720, 405],
+        [720, 540],
+        [960, 540],
+    ])('a %s by %s pt slide prints all of its lower half', async (slideWidth, slideHeight) => {
+        const { width, height } = slideExtent({ slideWidth, slideHeight });
+        const placed = area('f', 0, 0, height);
+        const page = await exportPdf('slides', `lower-half-${slideWidth}x${slideHeight}`, {
+            elements: placed.elements,
+            frames: [
+                {
+                    id: 'f',
+                    index: 'a0',
+                    name: '',
+                    width,
+                    height,
+                    background: serializeBackgroundFill({ type: 'solid', color: '#ffffff' }),
+                    notes: '',
+                },
+            ],
+            meta: { ...DEFAULT_SCENE_META, slideWidth, slideHeight },
+        });
+        expect([page.width, page.height]).toEqual([slideWidth, slideHeight]);
+        expectPrinted(page, placed, height, 0, slideWidth / width);
+    });
+
+    // 4 by 56 in, a page of 26,880 scene pixels.
+    test('a slide taller than ten times its width prints down to its bottom', async () => {
+        const page = { slideWidth: 288, slideHeight: 4032 };
+        const { width, height } = slideExtent(page);
+        const printed = await exportPdf('slides', 'tall-slide', {
+            elements: [rect('1', 'f', '#00aa00', 100, { x: 100, y: height - 300, width: 200, height: 200 })],
+            frames: [{ id: 'f', index: 'a0', name: '', width, height, background: '', notes: '' }],
+            meta: { ...DEFAULT_SCENE_META, ...page },
+        });
+        expect([printed.width, printed.height]).toEqual([288, 4032]);
+        expectGreen(pixelAt(printed, 30, 4002));
+    });
 
     // A slide is the page whatever overhangs it: a text box from 600 above the slide runs 30 lines,
     // 1728 px, past its bottom, and the lines laid out more than a slide's height into the box print.
     test('a text box starting above a slide prints down to the slide bottom', async () => {
-        const { width, height } = SLIDE_SIZES['16:9'];
+        const { width, height } = slideExtent(DEFAULT_SCENE_META);
         const page = await exportPdf('slides', 'above-the-slide', {
             elements: [textBox('f', { x: 100, y: -600, width: 900, height: 1700 }, 30)],
             frames: [
@@ -209,7 +219,7 @@ suite('canvas PDF — text, opaque and translucent elements print wherever they 
                     notes: '',
                 },
             ],
-            meta: { ...DEFAULT_SCENE_META, slideSize: '16:9' },
+            meta: DEFAULT_SCENE_META,
         });
         // Within a line and a half of the bottom edge, at a new deck's 0.5 pt per scene pixel.
         expect(lowestBlueRow(page)).toBeGreaterThan(page.height - 1.5 * 57.6 * 0.5);

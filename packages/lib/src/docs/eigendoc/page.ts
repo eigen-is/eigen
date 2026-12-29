@@ -5,9 +5,8 @@
 // In millimeters, because paper is defined in them. pagePx and pageTwips return this shape in their unit. Orientation
 // is width > height.
 export type PageMargin = { top: number; right: number; bottom: number; left: number };
-// headerDistance and footerDistance: a band's distance from the paper's top or bottom edge, Word's Header from top and
-// Footer from bottom. differentFirstPage: page 1 takes the headerFirst and footerFirst bands instead of header and footer.
-// pageless: the screen draws no paper, bands or page breaks, only a column of text; the PDF still prints on this paper.
+// A band's distance is from the paper's top or bottom edge. With differentFirstPage, page 1 takes the headerFirst and
+// footerFirst bands. A pageless doc shows no paper, bands or page breaks, and its PDF still prints on this one.
 export type PageSetup = {
     width: number;
     height: number;
@@ -35,8 +34,6 @@ export const PAPER_SIZES = [
     { name: 'B5', width: 176, height: 250 },
 ] as const;
 
-type PaperSizeName = (typeof PAPER_SIZES)[number]['name'];
-
 export const DEFAULT_PAGE_SETUP: PageSetup = {
     width: A4.width,
     height: A4.height,
@@ -48,22 +45,12 @@ export const DEFAULT_PAGE_SETUP: PageSetup = {
     pageless: false,
 };
 
-// The paper a page is cut from, either way round. Within 1 mm, because Word stores the page in twips.
-export function matchPaperSize({ width, height }: Pick<PageSetup, 'width' | 'height'>): PaperSizeName | undefined {
-    const near = (a: number, b: number) => Math.abs(a - b) <= 1;
-    return PAPER_SIZES.find(
-        (paper) =>
-            (near(width, paper.width) && near(height, paper.height)) ||
-            (near(width, paper.height) && near(height, paper.width)),
-    )?.name;
-}
-
 // The doc's Y.Map root holding its page, one number in mm per key, so two people changing different margins merge.
 export const PAGE_ROOT = 'page';
 
 // Word's largest page is 22 inches. A page sized from collaborator data or a docx would otherwise reach the editor's
 // layout math, WeasyPrint's @page and the docx unbounded.
-const MIN_PAPER_MM = 50;
+export const MIN_PAPER_MM = 50;
 export const MAX_PAPER_MM = 558.8;
 // The least text column and text height the margins leave.
 export const MIN_TEXT_MM = 25;
@@ -95,9 +82,8 @@ type PageKey = Exclude<keyof ReturnType<typeof pageRecord>, 'differentFirstPage'
 
 const DEFAULT_PAGE_RECORD = pageRecord(DEFAULT_PAGE_SETUP);
 
-// The one reader of a stored page (callers pass `map.toJSON()`): any peer writes the map, so every key is checked.
-// Margins that leave too little text shrink in proportion rather than reset, so a near miss stays near. A band sits
-// between the paper's edge and its margin, never in the body's column: the editor, the PDF and the docx place it here.
+// Any peer writes the map, so every key is checked. Margins that leave too little text shrink in proportion, so a near
+// miss stays near, and a band stays between the paper's edge and its margin, never in the body's column.
 export function readPageSetup(record: Record<string, unknown>): PageSetup {
     const mm = (key: PageKey) => {
         const value = record[key];

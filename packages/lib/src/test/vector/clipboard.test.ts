@@ -9,6 +9,7 @@ import {
     reanchorElements,
 } from '../../vector/clipboard';
 import { solidFill } from '../../vector/fill';
+import type { VectorFrame } from '../../vector/frames';
 import { DUPLICATE_OFFSET } from '../../vector/geometry';
 import { VECTOR_STYLE_DEFAULTS } from '../../vector/kinds';
 import { DEFAULT_TEXT_BOX_PROPS } from '../../vector/types';
@@ -149,38 +150,77 @@ describe('pasteAnchorOffset', () => {
     // BASE puts a shape at (0,0) 100×60, so its bounds center is (50, 30).
     const set = [shape({ id: 'r', type: 'rectangle' })];
     const CENTRE = { x: 50, y: 30 };
+    const frame = (id: string): VectorFrame => ({
+        id,
+        index: 'a0',
+        name: '',
+        width: 1920,
+        height: 1080,
+        background: '',
+        notes: '',
+    });
 
     test('a paste into the frame it was copied from takes the duplicate step', () => {
-        expect(pasteAnchorOffset(set, 'f1', 'f1', CENTRE)).toEqual({ dx: DUPLICATE_OFFSET, dy: DUPLICATE_OFFSET });
+        expect(pasteAnchorOffset(set, 'f1', frame('f1'), CENTRE)).toEqual({
+            dx: DUPLICATE_OFFSET,
+            dy: DUPLICATE_OFFSET,
+        });
     });
 
     test('a paste into a DIFFERENT frame lands in place — frame-relative coords mean the same spot', () => {
-        expect(pasteAnchorOffset(set, 'f1', 'f2', CENTRE)).toEqual({ dx: 0, dy: 0 });
+        expect(pasteAnchorOffset(set, 'f1', frame('f2'), CENTRE)).toEqual({ dx: 0, dy: 0 });
+    });
+
+    // A page 1920 × 1080, and a 100 × 60 shape from a taller or a wider one.
+    test.each([
+        ['over its bottom edge', 0, 1050, true],
+        ['on its bottom edge', 0, 1080, true],
+        ['below it', 0, 1081, false],
+        ['above it', 0, -61, false],
+        ['right of it', 1921, 0, false],
+        ['left of it', -101, 0, false],
+    ])('on another frame a set %s lands in place only when it touches the page', (_, x, y, inPlace) => {
+        const moved = [shape({ id: 'r', type: 'rectangle', x, y })];
+        const centered = { dx: 960 - x - 50, dy: 540 - y - 30 };
+        expect(pasteAnchorOffset(moved, 'f1', frame('f2'), { x: 960, y: 540 })).toEqual(
+            inPlace ? { dx: 0, dy: 0 } : centered,
+        );
+    });
+
+    test('a set partly on the page of another frame lands in place whole', () => {
+        const tall = [...set, shape({ id: 's', type: 'rectangle', y: 2000 })];
+        expect(pasteAnchorOffset(tall, 'f1', frame('f2'), { x: 960, y: 540 })).toEqual({ dx: 0, dy: 0 });
+    });
+
+    // The first slide of every new deck has one id, so the same id can be another deck's flatter page.
+    test('a set off the page is centered on a frame of its own id too', () => {
+        const below = [shape({ id: 'r', type: 'rectangle', y: 2000 })];
+        expect(pasteAnchorOffset(below, 'f1', frame('f1'), { x: 960, y: 540 })).toEqual({ dx: 910, dy: -1490 });
     });
 
     test('a crossing re-anchors the bounding box on the viewport centre', () => {
         // Infinite canvas → frame, and the viewport center is far from the copied bounds.
-        expect(pasteAnchorOffset(set, '', 'f2', { x: 1050, y: 530 })).toEqual({ dx: 1000, dy: 500 });
+        expect(pasteAnchorOffset(set, '', frame('f2'), { x: 1050, y: 530 })).toEqual({ dx: 1000, dy: 500 });
         // Frame → infinite canvas, same rule.
-        expect(pasteAnchorOffset(set, 'f1', '', { x: 1050, y: 530 })).toEqual({ dx: 1000, dy: 500 });
+        expect(pasteAnchorOffset(set, 'f1', undefined, { x: 1050, y: 530 })).toEqual({ dx: 1000, dy: 500 });
     });
 
     test('infinite → infinite re-anchors on the viewport centre when the copy came from elsewhere', () => {
-        expect(pasteAnchorOffset(set, '', '', { x: 2450, y: 1830 })).toEqual({ dx: 2400, dy: 1800 });
+        expect(pasteAnchorOffset(set, '', undefined, { x: 2450, y: 1830 })).toEqual({ dx: 2400, dy: 1800 });
     });
 
     test('a selection already under the viewport centre takes the duplicate step, not a no-op', () => {
         // THE bug: the re-anchor is ~0, so the copy landed pixel-exactly on the original and ⌘V looked
         // like a dead key. Below one duplicate step it behaves like ⌘D instead.
-        expect(pasteAnchorOffset(set, '', '', CENTRE)).toEqual({ dx: DUPLICATE_OFFSET, dy: DUPLICATE_OFFSET });
-        expect(pasteAnchorOffset(set, '', '', { x: CENTRE.x + 4, y: CENTRE.y - 3 })).toEqual({
+        expect(pasteAnchorOffset(set, '', undefined, CENTRE)).toEqual({ dx: DUPLICATE_OFFSET, dy: DUPLICATE_OFFSET });
+        expect(pasteAnchorOffset(set, '', undefined, { x: CENTRE.x + 4, y: CENTRE.y - 3 })).toEqual({
             dx: DUPLICATE_OFFSET,
             dy: DUPLICATE_OFFSET,
         });
     });
 
     test('one duplicate step away is already a visible move, so the re-anchor stands', () => {
-        const { dx, dy } = pasteAnchorOffset(set, '', '', { x: CENTRE.x + 200, y: CENTRE.y + 200 });
+        const { dx, dy } = pasteAnchorOffset(set, '', undefined, { x: CENTRE.x + 200, y: CENTRE.y + 200 });
         expect({ dx, dy }).toEqual({ dx: 200, dy: 200 });
     });
 });

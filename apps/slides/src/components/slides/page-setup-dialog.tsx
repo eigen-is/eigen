@@ -1,71 +1,79 @@
-// File › Page setup in Slides: Google Slides' slide size, Widescreen 16:9 or Standard 4:3, which every slide of the
-// deck shares. A writer picks one and Apply writes it to the deck. A viewer sees the size with only a Close button.
+// File › Page setup in Slides: the size every slide of the deck shares, a screen shape, a poster, a paper or a typed
+// one, either way round. A writer picks one and Apply writes it to the deck, in pt as the deck stores it. A viewer sees
+// the size with only a Close button.
 
-import type { SlideSize } from '@workspace/lib/vector';
-import { oneOf, SLIDE_SIZE_KEYS } from '@workspace/lib/vector';
-import { FieldLegend, FieldSet } from '@workspace/ui/components/field';
+import { cmText, mmToPt, PAPER_SIZES, ptToMm } from '@workspace/lib/docs/eigendoc';
+import type { SlidePage } from '@workspace/lib/vector';
+import { MAX_SLIDE_SIDE, MIN_SLIDE_SIDE } from '@workspace/lib/vector';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
-import { Label } from '@workspace/ui/components/label';
-import { RadioGroup, RadioGroupItem } from '@workspace/ui/components/radio-group';
+import { isPageSizeInRange, PageSizeFields } from '@workspace/ui/components/page-size-fields';
 import { useState } from 'react';
 
-type PageSetupDialogProps = {
+type PageSetupFormProps = {
+    page: SlidePage;
+    canWrite: boolean;
+    onPageChange: (page: SlidePage) => void;
+};
+
+type PageSetupDialogProps = PageSetupFormProps & {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    slideSize: SlideSize;
-    canWrite: boolean;
-    onSlideSizeChange: (size: SlideSize) => void;
 };
 
-// Google's names for the two sizes Eigen has of its four.
-const SLIDE_SIZE_LABELS: Record<SlideSize, string> = {
-    '16:9': 'Widescreen 16:9',
-    '4:3': 'Standard 4:3',
-};
+// Google's screen shapes, 13.33 in wide as a new deck is.
+const SCREEN_SIZES = [
+    { name: 'Widescreen 16:9', width: ptToMm(960), height: ptToMm(540) },
+    { name: 'Standard 4:3', width: ptToMm(960), height: ptToMm(720) },
+    { name: 'Widescreen 16:10', width: ptToMm(960), height: ptToMm(600) },
+];
 
-// Google Slides' Page setup without 16:10 and Custom.
-export function PageSetupDialog({ open, onOpenChange, slideSize, canWrite, onSlideSizeChange }: PageSetupDialogProps) {
+const POSTER_SIZES = [
+    { name: 'A0', width: 841, height: 1189 },
+    { name: 'A1', width: 594, height: 841 },
+    { name: 'A2', width: 420, height: 594 },
+    { name: '18 × 24 in', width: 457.2, height: 609.6 },
+    { name: '24 × 36 in', width: 609.6, height: 914.4 },
+];
+
+const MIN_MM = ptToMm(MIN_SLIDE_SIDE);
+const MAX_MM = ptToMm(MAX_SLIDE_SIDE);
+
+export function PageSetupDialog({ open, onOpenChange, ...form }: PageSetupDialogProps) {
     return (
-        <FormDialog open={open} onOpenChange={onOpenChange} title="Page setup" size="sm">
-            <PageSetupForm slideSize={slideSize} canWrite={canWrite} onSlideSizeChange={onSlideSizeChange} />
+        <FormDialog open={open} onOpenChange={onOpenChange} title="Page setup">
+            <PageSetupForm {...form} />
         </FormDialog>
     );
 }
 
-// Until the user picks, it shows the deck's size as it is now, a peer's change included, and Apply writes only a pick
-// that differs from it.
-function PageSetupForm({
-    slideSize,
-    canWrite,
-    onSlideSizeChange,
-}: Omit<PageSetupDialogProps, 'open' | 'onOpenChange'>) {
-    const [picked, setPicked] = useState<SlideSize | null>(null);
-    const size = picked ?? slideSize;
+// Until the user changes something, it shows the deck's page as it is now, a peer's change included.
+function PageSetupForm({ page, canWrite, onPageChange }: PageSetupFormProps) {
+    const stored = { width: ptToMm(page.slideWidth), height: ptToMm(page.slideHeight) };
+    const [picked, setPicked] = useState<typeof stored | null>(null);
+    const size = picked ?? stored;
+    // Compared to 0.01 mm, since a paper's size is a float off the same page stored in pt.
+    const changed =
+        cmText(size.width, 3) !== cmText(stored.width, 3) || cmText(size.height, 3) !== cmText(stored.height, 3);
 
     return (
         <FormDialogForm
             submitLabel="Apply"
-            changed={size !== slideSize}
+            changed={changed}
             readOnly={!canWrite}
             onSubmit={() => {
-                if (size !== slideSize) onSlideSizeChange(size);
+                if (!isPageSizeInRange(size, MIN_MM, MAX_MM)) return false;
+                if (changed) onPageChange({ slideWidth: mmToPt(size.width), slideHeight: mmToPt(size.height) });
             }}
         >
-            <FieldSet>
-                <FieldLegend>Slide size</FieldLegend>
-                <RadioGroup
-                    value={size}
-                    onValueChange={(value) => setPicked(oneOf(value, SLIDE_SIZE_KEYS, size))}
-                    disabled={!canWrite}
-                >
-                    {SLIDE_SIZE_KEYS.map((key) => (
-                        <div key={key} className="flex items-center gap-2">
-                            <RadioGroupItem value={key} id={`page-setup-${key}`} />
-                            <Label htmlFor={`page-setup-${key}`}>{SLIDE_SIZE_LABELS[key]}</Label>
-                        </div>
-                    ))}
-                </RadioGroup>
-            </FieldSet>
+            <PageSizeFields
+                label="Slide size"
+                size={size}
+                onSizeChange={setPicked}
+                presets={[...SCREEN_SIZES, ...POSTER_SIZES, ...PAPER_SIZES]}
+                min={MIN_MM}
+                max={MAX_MM}
+                disabled={!canWrite}
+            />
         </FormDialogForm>
     );
 }

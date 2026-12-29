@@ -2,8 +2,7 @@
 // place opens its menu. Real scrolling and a menu that stays open after the finger leaves need a browser.
 import { afterEach, describe, expect, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
-import type { SlideSize, VectorFrame } from '@workspace/lib/vector';
-import { SLIDE_SIZES } from '@workspace/lib/vector';
+import type { VectorFrame } from '@workspace/lib/vector';
 import { contextMenuEvent } from '@workspace/ui/test/context-menu-event';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -14,8 +13,8 @@ const { act, createElement } = await import('react');
 const { ContextMenuAnchor, useContextMenu } = await import('@workspace/ui/components/context-menu');
 const { SlidePanel } = await import('../../../components/slides/slide-panel');
 
-const deck = (size: SlideSize): VectorFrame[] =>
-    ['f1', 'f2'].map((id, i) => ({ id, index: `a${i}`, name: '', ...SLIDE_SIZES[size], background: '', notes: '' }));
+const deck = (height: number): VectorFrame[] =>
+    ['f1', 'f2'].map((id, i) => ({ id, index: `a${i}`, name: '', width: 1920, height, background: '', notes: '' }));
 
 let moves: { id: string; afterId: string | null }[] = [];
 let unmount = async () => {};
@@ -45,8 +44,8 @@ function Rail({ frames, canEdit }: { frames: VectorFrame[]; canEdit: boolean }) 
     );
 }
 
-async function renderRail(size: SlideSize = '16:9', canEdit = true) {
-    const rendered = await renderInDocument(createElement(Rail, { frames: deck(size), canEdit }));
+async function renderRail(height = 1080, canEdit = true) {
+    const rendered = await renderInDocument(createElement(Rail, { frames: deck(height), canEdit }));
     unmount = rendered.unmount;
     const [first, second] = rendered.container.querySelectorAll<HTMLElement>('[aria-roledescription="sortable"]');
     if (!first || !second) throw new Error('the rail rendered no sortable slides');
@@ -79,26 +78,33 @@ async function hold(slide: Element) {
     await waitUntil(() => overlay() !== null, 'the held slide to lift');
 }
 
-// The overlay a drag picks up, shaped like the slide it carries.
-async function dragOverlayRatio(size: SlideSize, canEdit = true): Promise<string> {
-    const { first } = await renderRail(size, canEdit);
+// The overlay a drag picks up, shaped like the slide it carries, and its share of the card's column.
+async function dragOverlay(height: number, canEdit = true): Promise<{ ratio: string; width: string }> {
+    const { first } = await renderRail(height, canEdit);
     await mouse('mousedown', first, 10);
     await mouse('mousemove', document, 40);
-    return (overlay()?.style.aspectRatio ?? '').replaceAll(' ', '');
+    const style = overlay()?.style;
+    return { ratio: (style?.aspectRatio ?? '').replaceAll(' ', ''), width: style?.width ?? '' };
 }
 
 describe('SlidePanel drag overlay', () => {
-    test('a 16:9 slide drags as a 16:9 card', async () => {
-        expect(await dragOverlayRatio('16:9')).toBe('1920/1080');
+    test.each([1080, 1440, 2715.42])('a 1920 by %s slide drags as a card of that shape', async (height) => {
+        expect((await dragOverlay(height)).ratio).toBe(`1920/${height}`);
     });
 
-    test('a 4:3 slide drags as a 4:3 card', async () => {
-        expect(await dragOverlayRatio('4:3')).toBe('1920/1440');
-    });
+    test.each([
+        [1080, '100%'],
+        [7680, '25%'],
+    ])(
+        'a 1920 by %s slide drags as a card %s wide, so a tall one is no taller than a square',
+        async (height, width) => {
+            expect((await dragOverlay(height)).width).toBe(width);
+        },
+    );
 });
 
 test("a reader's rail picks up no slide, so their deck keeps its order", async () => {
-    expect(await dragOverlayRatio('16:9', false)).toBe('');
+    expect((await dragOverlay(1080, false)).ratio).toBe('');
 });
 
 test('a mouse that drags a slide away and back opens no menu', async () => {

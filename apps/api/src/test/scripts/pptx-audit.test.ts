@@ -136,14 +136,15 @@ describe('round trip', () => {
                               : { ...element, x: element.x + 1 },
                     );
                 const frames = scene.frames.map((frame) => ({ ...frame, notes: '' }));
-                return write({ ...scene, frames, elements }, options);
+                const meta = { ...scene.meta, slideHeight: scene.meta.slideHeight + 1 };
+                return write({ ...scene, frames, elements, meta }, options);
             }`,
         );
         const out = path.join(scratch, 'out-mutated');
         const run = Bun.spawnSync([process.execPath, SCRIPT, 'roundtrip', dir, '--out', out, '--writer', planted]);
         expect(run.exitCode).toBe(1);
         expect(run.stdout.toString()).toContain(
-            '\nRound trip FAIL: 1 files, 1 imported and written back, 0 skipped, 0 crashes, 0 cut; 3 unlisted differences in 1 files',
+            '\nRound trip FAIL: 1 files, 1 imported and written back, 0 skipped, 0 crashes, 0 cut; 4 unlisted differences in 1 files',
         );
         // The changed text and the dropped picture are one stretch of elements: text pairs an element with its copy.
         const summary = fs.readFileSync(path.join(out, 'summary.md'), 'utf8');
@@ -152,6 +153,7 @@ describe('round trip', () => {
         );
         expect(summary).toContain('| elements | **unlisted** | 1 | 1 |');
         expect(summary).toContain('| slide notes | **unlisted** | 1 | 1 |');
+        expect(summary).toContain('| slide height | **unlisted** | 1 | 1 |');
     });
 
     test('a writer that throws is a crash, at its stage', async () => {

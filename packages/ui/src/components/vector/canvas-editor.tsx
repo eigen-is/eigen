@@ -751,20 +751,23 @@ export function CanvasEditor({
         return clientToScene(rect.left + rect.width / 2, rect.top + rect.height / 2);
     }, [clientToScene, containerRef]);
 
-    // Boxes at natural size for a batch of images, each fitted into the visible viewport without upscaling, centered on
-    // `anchor`, and each next one offset by the cascade. Every image insert shares it.
+    // Boxes at natural size for a batch of images, each fitted into the visible viewport and the page without upscaling,
+    // centered on `anchor`, and each next one offset by the cascade. Every image insert shares it.
     const imagePlacements = useCallback(
         (intrinsics: (ImageSize | null)[], anchor: Point) => {
             const rect = containerRef.current?.getBoundingClientRect();
             const { zoom: live } = viewportRef.current;
-            const view = { width: (rect?.width ?? 0) / live, height: (rect?.height ?? 0) / live };
+            const room = {
+                width: Math.min((rect?.width ?? 0) / live, frame?.width ?? Number.POSITIVE_INFINITY),
+                height: Math.min((rect?.height ?? 0) / live, frame?.height ?? Number.POSITIVE_INFINITY),
+            };
             return intrinsics.map((intrinsic, i) => {
-                const { width, height } = fitImageSize(intrinsic, view);
+                const { width, height } = fitImageSize(intrinsic, room);
                 const off = i * IMAGE_CASCADE_OFFSET;
                 return { x: anchor.x + off - width / 2, y: anchor.y + off - height / 2, width, height };
             });
         },
-        [containerRef, viewportRef],
+        [containerRef, viewportRef, frame],
     );
 
     // Their sizes are read first, so the images go in with one write.
@@ -836,11 +839,11 @@ export function CanvasEditor({
     const insertChart = useCallback(
         (preset: ChartPresetName) => {
             const id = sealed(undoManager, () =>
-                addElement(newChartElement(preset, viewportCenterScene(), viewport, styleDefaults)),
+                addElement(newChartElement(preset, viewportCenterScene(), frame, styleDefaults)),
             );
             if (id) setSelectedIds([id]);
         },
-        [undoManager, addElement, viewportCenterScene, viewport, styleDefaults, setSelectedIds],
+        [undoManager, addElement, viewportCenterScene, frame, styleDefaults, setSelectedIds],
     );
 
     // Images insert only where there is a folder to upload into, which a new drawing has, and not while a text editor
@@ -850,8 +853,7 @@ export function CanvasEditor({
         canEdit,
         keysEnabled,
         containerRef,
-        viewport,
-        frameId,
+        frame,
         styleDefaults,
         ordered,
         meta,

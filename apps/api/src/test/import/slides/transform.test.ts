@@ -115,8 +115,14 @@ describe('a pptx converted to a deck', () => {
         expect(warnings).toEqual([{ code: 'tables-dropped', count: 1 }]);
     });
 
-    test("given no deck, makes the deck in the slide size nearest the file's, its slides filling it", () => {
-        const convert = (cx: number, cy: number) => {
+    test.each([
+        [9_144_000, 6_858_000, 720, 540, 1440],
+        [9_144_000, 5_715_000, 720, 450, 1200],
+        [7_560_000, 10_692_000, 7_560_000 / 12_700, 10_692_000 / 12_700, 2715.43],
+        [36_576_000, 1_828_800, 2880, 144, 96],
+    ])(
+        'of %s by %s EMU makes a deck of its own page, its slides filling it',
+        (cx, cy, slideWidth, slideHeight, height) => {
             const pptx = buildPptx({
                 sldSz: `<p:sldSz cx="${cx}" cy="${cy}"/>`,
                 slides: [{ shapes: sp({ xfrm: xfrm(0, 0, cx, cy), spPr: solid('FF0000') }) }],
@@ -124,25 +130,12 @@ describe('a pptx converted to a deck', () => {
             const { update } = importToSlidesUpdate(toTransferableBuffer(pptx), JOB);
             const doc = new Y.Doc();
             replaceSlidesInYjs(doc, readSlidesUpdate(new Uint8Array(update)));
-            expect(doc.getMap('meta').get('background')).toBe(DEFAULT_SCENE_META.background);
             const { meta, frames, elements } = readVectorFromDoc(doc);
-            const { slideSize, slideWidth } = meta;
-            return { slideSize, slideWidth, frame: [frames[0].width, frames[0].height], slide: elements[0] };
-        };
-        // 4:3 comes in as 4:3, no letterbox.
-        const fourThree = convert(9144000, 6858000);
-        expect(fourThree).toMatchObject({ slideSize: '4:3', slideWidth: 720, frame: [1920, 1440] });
-        expect(fourThree.slide).toMatchObject({ x: 0, y: 0, width: 1920, height: 1440 });
-        // 16:10 is nearest 16:9, letterboxed into it: the frame is wider than the file's 10 in, so its pt stay.
-        const sixteenTen = convert(9144000, 5715000);
-        expect(sixteenTen).toMatchObject({ slideSize: '16:9', slideWidth: 800, frame: [1920, 1080] });
-        expect(sixteenTen.slide).toMatchObject({ x: 96, y: 0, width: 1728, height: 1080 });
-        // A4 is nearest 4:3.
-        const a4 = convert(9906000, 6858000);
-        expect(a4).toMatchObject({ slideSize: '4:3', slideWidth: 780, frame: [1920, 1440] });
-        expect(a4.slide.width).toBeCloseTo(1920, 6);
-        expect(a4.slide.y).toBeCloseTo((1440 - (6858000 * 1920) / 9906000) / 2, 6);
-    });
+            expect(meta).toEqual({ background: DEFAULT_SCENE_META.background, slideWidth, slideHeight });
+            expect(frames[0].height).toBe(height);
+            expect(elements[0]).toMatchObject({ x: 0, y: 0, width: 1920, height: expect.closeTo(height, 2) });
+        },
+    );
 
     test("given the deck's page, a file of another size is letterboxed into it and the deck keeps its meta", () => {
         const doc = new Y.Doc();
@@ -154,11 +147,12 @@ describe('a pptx converted to a deck', () => {
         });
         const { update } = importToSlidesUpdate(toTransferableBuffer(wide), {
             ...JOB,
-            deck: { slideSize: '4:3', slideWidth: 720 },
+            deck: { slideWidth: 720, slideHeight: 540 },
         });
         insertSlidesIntoYjs(doc, readSlidesUpdate(new Uint8Array(update)), undefined);
         const scene = readVectorFromDoc(doc);
-        expect(scene.meta).toMatchObject({ slideSize: '4:3', slideWidth: 720 });
+        expect(scene.meta).toMatchObject({ slideWidth: 720, slideHeight: 540 });
+        expect(doc.getMap('meta').toJSON()).toEqual({ slideSize: '4:3', slideWidth: 720 });
         expect(scene.elements[0]).toMatchObject({ x: 0, y: 180, width: 1920, height: 1080 });
     });
 

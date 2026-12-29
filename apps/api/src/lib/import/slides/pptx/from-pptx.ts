@@ -4,7 +4,6 @@
 import { xmlAttr } from '../../../core/xml';
 import { lossCounter } from '../../../document/transform/protocol';
 import { EMU_PER_POINT, P_NS } from '../../../ooxml/ooxml';
-import { MAX_SLIDE_EMU, MIN_SLIDE_EMU } from '../../../ooxml/presentationml';
 import { importMedia } from '../../media';
 import { IMPORT_MESSAGES, importError } from '../../messages';
 import { LAST_MARK } from '../../upright-jpeg';
@@ -37,7 +36,7 @@ function readDeck(bytes: Uint8Array, options: ReadOptions): ReadDeck {
     const sldSz = childOf(pkg.presentation.root, P_NS, 'sldSz');
     const side = (name: string, fallback: number) => {
         const value = Number(xmlAttr(sldSz, '', name));
-        return Number.isFinite(value) && value > 0 ? Math.min(MAX_SLIDE_EMU, Math.max(MIN_SLIDE_EMU, value)) : fallback;
+        return Number.isFinite(value) && value > 0 ? value : fallback;
     };
     const cx = side('cx', DEFAULT_SLIDE_EMU.cx);
     const cy = side('cy', DEFAULT_SLIDE_EMU.cy);

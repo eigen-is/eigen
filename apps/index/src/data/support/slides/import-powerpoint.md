@@ -34,4 +34,4 @@ A cropped picture stays cropped, and the cut-off part is hidden, not removed. Se
 
 Text keeps its formatting, but fonts become Eigen's own: Calibri or Arial shows in Inter, Times New Roman in Source Serif 4, and Courier New in JetBrains Mono.
 
-A converted presentation becomes **Widescreen 16:9** or **Standard 4:3**, whichever is closer to the file. Slides you import into an open presentation are fitted to its size, and a message afterward counts anything that didn't come across.
+A converted presentation keeps the [slide size](/support/slides/create-and-edit#change-the-slide-size) of the file, and so does one whose slides you replace. Slides you insert into an open presentation are fitted to its size. After an import, a message counts anything that didn't come across.

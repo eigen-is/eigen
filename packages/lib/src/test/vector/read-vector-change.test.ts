@@ -40,10 +40,12 @@ function set(doc: Y.Doc, id: string, fields: Record<string, unknown>, root = 'el
 
 const setFrame = (doc: Y.Doc, id: string, fields: Record<string, unknown>) => set(doc, id, fields, 'frames');
 
-// Two slides of shapes, with an arrow from the first shape to the closed path.
+// Two slides of an upright page with shapes on them, and an arrow from the first shape to the closed path.
 function deck(): Y.Doc {
     const doc = new Y.Doc();
     doc.transact(() => {
+        doc.getMap('meta').set('slideWidth', 540);
+        doc.getMap('meta').set('slideHeight', 960);
         writeFrameInDoc(doc, { id: 'f1', index: 'a0' });
         writeFrameInDoc(doc, { id: 'f2', index: 'a1' });
         add(doc, 'box', 'a0', { type: 'rectangle', width: 100, height: 50 });
@@ -160,11 +162,11 @@ describe('readVectorChange', () => {
             },
         ],
         [
-            'new notes and a new slide size in one change',
+            'new notes and a new page in one change',
             (doc) =>
                 doc.transact(() => {
                     setFrame(doc, 'f1', { notes: '<p>said</p>' });
-                    doc.getMap('meta').set('slideSize', '4:3');
+                    doc.getMap('meta').set('slideHeight', 720);
                 }),
         ],
         [

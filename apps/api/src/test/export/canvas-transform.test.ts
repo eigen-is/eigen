@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { inflateSync } from 'node:zlib';
-import type { SlideSize, VectorScene } from '@workspace/lib/vector';
+import type { SlidePage, VectorScene } from '@workspace/lib/vector';
 import * as Y from 'yjs';
 import type { DocumentExportFormat } from '../../lib/document/transform/protocol';
 import type { CanvasPage } from '../../lib/export/canvas/render';
@@ -54,31 +54,28 @@ describe('canvasHtmlDocument', () => {
         expect(html).not.toContain('transform:scale');
         expect(html).toContain('@page { size: 1920px 1080px; margin: 0; }');
     });
-
-    test('a PDF page sized from far-out artwork is capped at the PDF page limit', () => {
-        const page: CanvasPage = { ...FRAME_PAGE, width: 1e9, height: 30_000 };
-        const html = canvasHtmlDocument({ title: 'Drawing', pages: [page], mode: 'pdf' });
-        expect(html).toContain('@page { size: 19200px 19200px; margin: 0; }');
-    });
 });
+
+// Google's 10 in deck.
+const GOOGLE_WIDE: SlidePage = { slideWidth: 720, slideHeight: 405 };
 
 // A rich-text box is a schemaless collaborator string, and a <style> element in it is document-wide
 // CSS in whatever embeds the body — the downloaded .html and the sheet WeasyPrint prints.
 async function deckExportHtml(
     format: DocumentExportFormat,
     html: string,
-    slideSize: SlideSize = '16:9',
+    page: SlidePage = GOOGLE_WIDE,
 ): Promise<string> {
-    return new TextDecoder().decode((await deckExport(format, html, slideSize)).data);
+    return new TextDecoder().decode((await deckExport(format, html, page)).data);
 }
 
-function deckExport(format: DocumentExportFormat, html: string, slideSize: SlideSize, slideWidth = 720) {
+function deckExport(format: DocumentExportFormat, html: string, page: SlidePage) {
     const scene = buildGoldenDeckScene();
     const doc = new Y.Doc();
     seedDeckDoc(doc, {
         ...scene,
         elements: scene.elements.map((el) => ('html' in el ? { ...el, html } : el)),
-        meta: { ...scene.meta, slideSize, slideWidth },
+        meta: { ...scene.meta, ...page },
     });
     return renderEigenslidesHtml(doc, format, 'Deck', async () => []);
 }
@@ -99,25 +96,35 @@ describe('renderEigenslidesHtml', () => {
     // so a 16:9 sheet is 254 x 142.875 mm and a 4:3 one 254 x 190.5 mm, Google's PDF sizes (canvas-pdf.test.ts
     // measures them). Every page of the download takes the deck's shape too.
     test.each([
-        ['16:9', 540],
-        ['4:3', 720],
-    ] as const)('a %s deck prints on its own sheet, and the download pages follow', async (slideSize, height) => {
-        expect(await deckExportHtml('pdf-html', '<p>hi</p>', slideSize)).toContain(
+        ['16:9', 405, 540],
+        ['4:3', 540, 720],
+        ['portrait', 1080, 1440],
+    ])('a %s deck prints on its own sheet, and the download pages follow', async (_shape, slideHeight, height) => {
+        const page = { slideWidth: 720, slideHeight };
+        expect(await deckExportHtml('pdf-html', '<p>hi</p>', page)).toContain(
             `@page { size: 1920px ${height * 2}px; margin: 0; }`,
         );
-        const screen = await deckExportHtml('html', '<p>hi</p>', slideSize);
+        const screen = await deckExportHtml('html', '<p>hi</p>', page);
         const pages = screen.match(/<div class="page-fit" style="[^"]*">/g) ?? [];
         expect(pages.length).toBe(buildGoldenDeckScene().frames.length);
-        for (const page of pages) expect(page).toContain(`--page-ar:960/${height}`);
+        for (const box of pages) expect(box).toContain(`--page-ar:960/${height}`);
     });
 
-    // A PowerPoint widescreen deck is 960 pt, 1280 px at 96 dpi, wide: the PDF's zoom and the download's pages follow it.
+    // 4 by 56 in: 26,880 px, past the 19,200 a PDF page may take, which the zoom brings back to 4,032 pt.
+    test('a deck taller than ten times its width prints whole', async () => {
+        const { data, zoom } = await deckExport('pdf-html', '<p>hi</p>', { slideWidth: 288, slideHeight: 4032 });
+        expect(new TextDecoder().decode(data)).toContain('@page { size: 1920px 26880px; margin: 0; }');
+        expect(zoom).toBe(0.2);
+    });
+
+    // A PowerPoint widescreen deck is 960 pt wide, 1280 px at 96 dpi: the PDF's zoom and the download follow it.
     test.each([
         [720, 0.5, 960],
         [960, 2 / 3, 1280],
     ])('a %s pt wide deck prints and shows at its own width', async (slideWidth, zoom, width) => {
-        expect((await deckExport('pdf-html', '<p>hi</p>', '16:9', slideWidth)).zoom).toBe(zoom);
-        const screen = new TextDecoder().decode((await deckExport('html', '<p>hi</p>', '16:9', slideWidth)).data);
+        const page = { slideWidth, slideHeight: 540 };
+        expect((await deckExport('pdf-html', '<p>hi</p>', page)).zoom).toBe(zoom);
+        const screen = new TextDecoder().decode((await deckExport('html', '<p>hi</p>', page)).data);
         expect(screen).toContain(`--page-w:${width}px`);
     });
 });

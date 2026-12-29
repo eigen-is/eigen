@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MAX_SLIDE_WIDTH } from '@workspace/lib/vector';
+import { MAX_SLIDE_SIDE, slideExtent } from '@workspace/lib/vector';
 import { importToSlidesUpdate } from '../../../../lib/import/slides/transform';
 import { buildOdt } from '../../../fixtures/odf';
 import { at, buildOdp, graphic, masterPage, p, page, readParts } from '../../../fixtures/odp';
@@ -26,24 +26,41 @@ describe('the slides', () => {
     });
 
     test.each([
-        ['16:9', 'fo:page-width="28cm" fo:page-height="15.75cm"', '16:9', 793.7],
-        ['4:3', 'fo:page-width="10in" fo:page-height="7.5in"', '4:3', 720],
-        ['no size, which is 4:3', '', '4:3', 793.7],
-        ['a size that is none', 'fo:page-width="0cm" fo:page-height="NaNcm"', '4:3', 793.7],
-    ] as const)('of %s make a deck of that shape', (_name, size, slideSize, slideWidth) => {
+        ['16:9', 'fo:page-width="28cm" fo:page-height="15.75cm"', 793.7, 446.46, 1080],
+        ['4:3', 'fo:page-width="10in" fo:page-height="7.5in"', 720, 540, 1440],
+        ['A4 upright', 'fo:page-width="21cm" fo:page-height="29.7cm"', 595.28, 841.89, 2715.43],
+        ['no size, which is 4:3', '', 793.7, 595.28, 1440],
+        ['a size that is none', 'fo:page-width="0cm" fo:page-height="NaNcm"', 793.7, 595.28, 1440],
+    ])('of %s make a deck of that page', (_name, size, slideWidth, slideHeight, height) => {
         const { page } = readParts({ size });
-        expect(page.slideSize).toBe(slideSize);
-        expect(page.slideWidth).toBeCloseTo(slideWidth, 0);
+        expect(page.slideWidth).toBeCloseTo(slideWidth, 1);
+        expect(page.slideHeight).toBeCloseTo(slideHeight, 1);
+        expect(slideExtent(page).height).toBe(height);
     });
 
-    test('of a mile are as large as a slide can be, with their shapes in its corner', () => {
+    // 85 by 200 cm, a roll-up banner, and a mile, the first with a side that a deck could take.
+    test.each([
+        ['a banner', 2409.45, 5669.29],
+        ['a mile', 4_561_920, 4_561_920],
+    ])('of %s are made smaller as a whole, and keep all that is on them', (_name, width, height) => {
         const { page, slides } = readParts({
-            shapes: rect(),
+            shapes: [0, 0.4, 0.8]
+                .map((down) => `<draw:rect draw:style-name="Red" ${at(0, height * down, width, height / 5)}/>`)
+                .join(''),
             automatic: RED,
-            size: 'fo:page-width="63360in" fo:page-height="63360in"',
+            size: `fo:page-width="${width}pt" fo:page-height="${height}pt"`,
         });
-        expect(page).toEqual({ slideSize: '4:3', slideWidth: MAX_SLIDE_WIDTH });
-        expect(slides[0].elements[0].x).toBeCloseTo((10 * 1920) / MAX_SLIDE_WIDTH, 6);
+        expect(page.slideHeight).toBeCloseTo(MAX_SLIDE_SIDE, 6);
+        expect(page.slideWidth).toBeCloseTo((MAX_SLIDE_SIDE * width) / height, 6);
+        const frame = slideExtent(page).height;
+        expect(slides[0].elements).toMatchObject(
+            [0, 0.4, 0.8].map((down) => ({
+                x: 0,
+                y: expect.closeTo(frame * down, 1),
+                width: 1920,
+                height: expect.closeTo(frame / 5, 1),
+            })),
+        );
     });
 
     test('in a deck that is open fill its frame', () => {
@@ -52,7 +69,7 @@ describe('the slides', () => {
                 shapes: `<draw:rect draw:style-name="Red" ${at(0, 0, 960, 540)}/>`,
                 automatic: RED,
             },
-            { slideSize: '4:3', slideWidth: 720 },
+            { slideWidth: 720, slideHeight: 540 },
         );
         // Between bands, as 16:9 is wider than the frame.
         expect(slides[0].elements).toMatchObject([{ x: 0, y: 180, width: 1920, height: 1080 }]);

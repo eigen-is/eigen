@@ -10,7 +10,7 @@ import {
     orderByFractionalIndex,
     parseBackgroundFill,
     readVectorFromDoc,
-    SLIDE_SIZES,
+    slideExtent,
 } from '@workspace/lib/vector';
 import type * as Y from 'yjs';
 import type { TransformWarning } from '../document/transform/protocol';
@@ -30,9 +30,8 @@ export function renderEigenslidesPreviewBody(
     const resolveMedia: MediaResolver = (mediaName) => mediaUrls.get(mediaName) ?? null;
     const full = readVectorFromDoc(doc);
     const warnings: TransformWarning[] = [];
-    // Sliced BEFORE composing: framePages renders every frame's layers, so a 200-slide deck would pay
-    // for 200 pages to serve 8 of them. The shown frames' elements then go through the budget the
-    // drawing preview shares, so one crowded slide cannot cost what 200 slides were refused.
+    // Sliced before composing, so a long deck pays only for the pages it shows. Their elements go through the budget a
+    // drawing's preview has, so one crowded slide can't cost what many slides were refused.
     const frames = orderByFractionalIndex(full.frames).slice(0, PREVIEW_MAX_SLIDES);
     const shown = new Set(frames.map((frame) => frame.id));
     const capped = capPreviewElements({
@@ -43,10 +42,10 @@ export function renderEigenslidesPreviewBody(
     const scene = sanitizeSceneHtml({ ...full, frames, elements: capped.elements });
     const pages = framePages(scene, resolveMedia);
     const scale = CANVAS_PREVIEW_WIDTH / FRAME_WIDTH;
-    // A deck with no frames still previews as one blank slide of its size: getOrCacheText caches only a
+    // A deck with no frames still previews as one blank page: getOrCacheText caches only a
     // non-empty body, so an empty one would re-run the whole document transform on every request, forever.
     if (pages.length === 0) {
-        const { width, height } = SLIDE_SIZES[full.meta.slideSize];
+        const { width, height } = slideExtent(full.meta);
         const blank = emptyPage(parseBackgroundFill(DEFAULT_FRAME_BACKGROUND), width, height);
         return { body: renderFittedPage(blank, scale), warnings };
     }

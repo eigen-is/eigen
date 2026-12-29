@@ -24,7 +24,7 @@ Open Slides from the app switcher. Your presentations are stored in Drive, so th
 ## The editor layout
 
 - **Slide panel** on the left: thumbnails of every slide in order. Click one to work on that slide.
-- **Canvas** in the center: the slide you're editing. A presentation is widescreen 16:9 or standard 4:3: see [Change the slide size](/support/slides/create-and-edit#change-the-slide-size).
+- **Canvas** in the center: the slide you're editing. A new presentation is widescreen 16:9. For another size, such as a poster, see [Change the slide size](/support/slides/create-and-edit#change-the-slide-size).
 - **Properties panel** on the right: the options for whatever you've selected. With nothing selected, it shows the slide background.
 
 ## Add content to a slide

@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
-import { DEFAULT_FRAME_BACKGROUND, SLIDE_SIZES } from '../../vector/frames';
+import { DEFAULT_FRAME_BACKGROUND, slideExtent } from '../../vector/frames';
 import { ELEMENT_KINDS, SLIDES_STYLE_DEFAULTS, VECTOR_STYLE_DEFAULTS } from '../../vector/kinds';
 import { readVectorFromDoc } from '../../vector/read-vector';
-import { serializeBinding } from '../../vector/types';
+import { DEFAULT_SCENE_META, serializeBinding } from '../../vector/types';
 import {
     frameKeysAfter,
     newElementId,
@@ -130,12 +130,12 @@ describe('writeFrameInDoc', () => {
         writeFrameInDoc(doc, { id: 'f1', index: 'a0', name: 'Intro', background: '' });
         writeFrameInDoc(doc, { id: 'f2', index: 'a1' });
         expect(readVectorFromDoc(doc).frames).toEqual([
-            { id: 'f1', index: 'a0', name: 'Intro', ...SLIDE_SIZES['16:9'], background: '', notes: '' },
+            { id: 'f1', index: 'a0', name: 'Intro', ...slideExtent(DEFAULT_SCENE_META), background: '', notes: '' },
             {
                 id: 'f2',
                 index: 'a1',
                 name: '',
-                ...SLIDE_SIZES['16:9'],
+                ...slideExtent(DEFAULT_SCENE_META),
                 background: DEFAULT_FRAME_BACKGROUND,
                 notes: '',
             },

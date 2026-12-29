@@ -66,12 +66,20 @@ export function FrameView({ frame, elements, resolveMedia, interactive, classNam
     );
 }
 
+// The width of a frame's tile in its column, so a tall page, such as a poster, is held to `tallest`, a share of the
+// column's width, and gets narrower instead.
+export function frameTileWidth({ width, height }: VectorFrame, tallest = 1): string {
+    return `${Math.min(1, (tallest * width) / height) * 100}%`;
+}
+
 type FrameThumbnailProps = {
     frame: VectorFrame;
     elements: readonly VectorElement[];
     index: number;
     active: boolean;
     matched?: boolean;
+    // The tallest a tile gets, as a share of the width it has.
+    tallest?: number;
     // It takes the frame's id rather than closing over it. So the rail hands every tile the same handler, and a new
     // closure on each render doesn't defeat the memo.
     onSelect: (frameId: string) => void;
@@ -81,7 +89,7 @@ type FrameThumbnailProps = {
 // again. An add, a delete or a reorder gives every element a new one, and renders every tile.
 export function sameThumbnail(prev: FrameThumbnailProps, next: FrameThumbnailProps): boolean {
     if (prev.index !== next.index || prev.active !== next.active || prev.matched !== next.matched) return false;
-    if (prev.onSelect !== next.onSelect) return false;
+    if (prev.tallest !== next.tallest || prev.onSelect !== next.onSelect) return false;
     if (prev.frame.id !== next.frame.id || prev.frame.background !== next.frame.background) return false;
     if (prev.frame.width !== next.frame.width || prev.frame.height !== next.frame.height) return false;
     if (prev.elements.length !== next.elements.length) return false;
@@ -94,6 +102,7 @@ export const FrameThumbnail = memo(function FrameThumbnail({
     index,
     active,
     matched,
+    tallest,
     onSelect,
 }: FrameThumbnailProps) {
     // A tile draws each picture from its still thumbnail, so the rail doesn't play every GIF in the deck at once.
@@ -112,16 +121,20 @@ export const FrameThumbnail = memo(function FrameThumbnail({
             )}
         >
             <span className="mt-1 w-4 flex-shrink-0 text-right text-2xs text-muted-foreground">{index + 1}</span>
-            <FrameView
-                frame={frame}
-                elements={elements}
-                resolveMedia={resolveMediaThumbnailUrl}
-                className={cn(
-                    'min-w-0 flex-1 rounded border',
-                    active ? 'border-selection-handle shadow-sm' : 'border-border',
-                    matched && 'eigen-search-ring',
-                )}
-            />
+            <div className="min-w-0 flex-1">
+                <div className="mx-auto" style={{ width: frameTileWidth(frame, tallest) }}>
+                    <FrameView
+                        frame={frame}
+                        elements={elements}
+                        resolveMedia={resolveMediaThumbnailUrl}
+                        className={cn(
+                            'rounded border',
+                            active ? 'border-selection-handle shadow-sm' : 'border-border',
+                            matched && 'eigen-search-ring',
+                        )}
+                    />
+                </div>
+            </div>
         </button>
     );
 }, sameThumbnail);

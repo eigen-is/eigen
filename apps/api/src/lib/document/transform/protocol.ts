@@ -125,7 +125,7 @@ export type SlidesImportJob = {
     sourceFormat: ImportFormat<'eigenslides'>;
     targetType: 'eigenslides';
     // The open deck's page, which an inserting Import… fits a file of another size into, letterboxed. A Convert and a
-    // replace pass none: the deck takes the slide size nearest the file's, and the file's width.
+    // replace pass none: the deck takes the file's own page.
     deck?: SlidePage;
     maxMediaBytes: number;
 };
@@ -221,7 +221,7 @@ export type TransformWarning =
     | { code: CountedWarningCode; count: number };
 
 export type LossCounter = {
-    // One loss of this kind; with a source, once per source, so a master's fill is one loss however many slides show it.
+    // One loss of this kind; with a source, once per source, so a master's fill is one loss on however many slides.
     lost(code: CountedWarningCode, source?: object): void;
     // The counts, in the order their codes were first met.
     warnings(): TransformWarning[];
@@ -290,7 +290,7 @@ export type DocImportTransformResult = {
 };
 // The same with the warnings the reader counted, which the import's summary phrases.
 export type DocImportResult = DocImportTransformResult & { warnings: TransformWarning[] };
-// A pptx's update plus its pictures: the main thread only applies the update and writes the media through Mount.
+// A deck's update plus its pictures: the main thread only applies the update and writes the media through Mount.
 export type SlidesImportTransformResult = { update: ArrayBuffer; images: TransformMedia[] };
 // The new snapshot's text as UTF-8 bytes, and how many of the log's first entries it holds.
 export type SheetsCompactionResult = { snapshot: ArrayBuffer; folded: number };

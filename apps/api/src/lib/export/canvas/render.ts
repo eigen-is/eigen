@@ -47,9 +47,7 @@ export function drawingPage(scene: VectorScene, resolveMedia: MediaResolver): Ca
     };
 }
 
-// One page per frame, in deck order. A frame is the page, 0,0-based and the deck's size, so unlike a
-// drawing there is no content-bounds arithmetic and no origin offset; an element that overhangs is
-// clipped by the page box, exactly as the live canvas clips it.
+// One page per frame, in deck order. The page box clips an element that overhangs, as the live canvas does.
 export function framePages(scene: VectorScene, resolveMedia: MediaResolver): CanvasPage[] {
     // One map for the whole deck: it spans every element whatever page is being composed, so building
     // it per frame would cost the deck's element count once per slide.
@@ -64,10 +62,8 @@ export function framePages(scene: VectorScene, resolveMedia: MediaResolver): Can
     }));
 }
 
-// A page of the given box with nothing on it, for a caller that must produce a page even when the
-// document has no content to size one from (the preview cache stores only a non-empty body, so an
-// emptied document would otherwise keep serving the preview it had when it still had content). The
-// background is the caller's: a drawing paints its scene color, a deck the frame default.
+// A page with nothing on it, for a preview of an empty document: the preview cache stores only a non-empty body, so
+// without one it would go on serving what the document held before.
 export function emptyPage(background: BackgroundFill | null, width: number, height: number): CanvasPage {
     return { width, height, originX: 0, originY: 0, background, layers: [] };
 }
@@ -78,9 +74,8 @@ export function sceneBackground(scene: VectorScene): BackgroundFill | null {
     return isTransparentColor(scene.meta.background) ? null : { type: 'solid', color: scene.meta.background };
 }
 
-// One page on screen: a clipped box at `scale`, holding the scene at 1:1 with the whole thing scaled
-// once. The resolver is only for a frame's image background. A drawing's background is a color token,
-// so those callers pass nothing.
+// One page on screen: a clipped box at `scale`, holding the scene at 1:1 with the whole thing scaled once. The resolver
+// is only for a frame's image background.
 export function renderCanvasPage(page: CanvasPage, scale: number, resolveMedia?: MediaResolver): string {
     // scale first, then translate: the shift is expressed in scene units and rides the scale.
     const sceneStyle = [
@@ -100,10 +95,8 @@ export function renderCanvasPage(page: CanvasPage, scale: number, resolveMedia?:
     return `<div class="canvas-page" style="${style(pageStyle(page, scale, resolveMedia))}"><div style="${style(sceneStyle)}">${body}</div></div>`;
 }
 
-// One page for WeasyPrint, at 1:1 (htmlToPdf's zoom scales a deck onto its sheet) and with no transform
-// above a layer: WeasyPrint lays a page out ignoring transforms and cuts every line whose layout box
-// passes the @page height, and clips a translucent layer to the page as its parent's transform maps it.
-// So every layer is laid out where it prints (layerPrintCss), straight in the page box.
+// One page for WeasyPrint, at 1:1, as htmlToPdf's zoom scales a deck onto its sheet. No transform sits above a layer,
+// because WeasyPrint cuts lines and clips a translucent layer as if there were none.
 export function renderPrintPage(page: CanvasPage, resolveMedia?: MediaResolver): string {
     const origin = { x: page.originX, y: page.originY };
     const body = page.layers.map((layer) => renderLayer(layer, layerPrintCss(layer, origin))).join('');
@@ -120,10 +113,8 @@ function pageStyle(page: CanvasPage, scale: number, resolveMedia?: MediaResolver
     ];
 }
 
-// The same page in the fit box every screen consumer scales it in, such as the HTML export document, the
-// lightbox and the drive hero. The box carries the page's composed size as custom properties. That way the
-// app's `.page-fit` rules, which the export document copies, fit a slide of either size and a drawing of any
-// ratio the same way.
+// The same page in the fit box a screen scales it in. The box carries the page's composed size as custom properties, so
+// the app's `.page-fit` rules fit a page of any ratio.
 export function renderFittedPage(page: CanvasPage, scale: number, resolveMedia?: MediaResolver): string {
     const width = round(page.width * scale);
     const height = round(page.height * scale);
@@ -132,9 +123,7 @@ export function renderFittedPage(page: CanvasPage, scale: number, resolveMedia?:
 
 function renderLayer(layer: Layer, box: Record<string, string>): string {
     const layerStyle = ['position:absolute', ...Object.entries(box).map(([property, value]) => `${property}:${value}`)];
-    // layerInnerHtml is the whole body, the same string the live canvas mounts. It deliberately omits
-    // the <p> margin reset a standalone SVG carries: the PDF wrapper's `* { margin: 0 }` and the app's
-    // Tailwind preflight each already supply one.
+    // No <p> margin reset, which a standalone SVG carries: the PDF's stylesheet and the app's preflight each have one.
     return `<div style="${style(layerStyle)}">${layerInnerHtml(layer.content)}</div>`;
 }
 

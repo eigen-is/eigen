@@ -11,6 +11,7 @@ import { toTransferableText } from '../../document/transform/protocol';
 import { drawingPage } from '../canvas/render';
 import { canvasHtmlDocument } from '../canvas/transform';
 import { sanitizeSceneHtml } from '../sanitize';
+import { MAX_PDF_PAGE_PX } from '../weasyprint';
 
 // A transparent drawing exports as white paper for PDF: WeasyPrint has no canvas behind the page.
 const PDF_PAPER = '#ffffff';
@@ -28,6 +29,12 @@ export async function renderEigenvectorExport(
     const page = drawingPage(paperScene, (mediaName) => dataUriMap.get(mediaName) ?? null);
     // Nothing to print, and nothing to size a page from.
     if (!page) throw new ApiError(400, 'The drawing is empty');
-    const html = canvasHtmlDocument({ title, pages: [page], mode: 'pdf' });
+    // As large as the artwork, which has no bound of its own, up to what a PDF page may be.
+    const sheet = {
+        ...page,
+        width: Math.min(page.width, MAX_PDF_PAGE_PX),
+        height: Math.min(page.height, MAX_PDF_PAGE_PX),
+    };
+    const html = canvasHtmlDocument({ title, pages: [sheet], mode: 'pdf' });
     return { data: toTransferableText(html), warnings: [] };
 }

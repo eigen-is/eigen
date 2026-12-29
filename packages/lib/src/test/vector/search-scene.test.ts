@@ -1,16 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import type { VectorFrame } from '../../vector/frames';
-import { SLIDE_SIZES } from '../../vector/frames';
+import { slideExtent } from '../../vector/frames';
 import { readElementFromFields } from '../../vector/read-vector';
 import { searchScene } from '../../vector/search-scene';
 import type { VectorScene } from '../../vector/types';
+import { DEFAULT_SCENE_META } from '../../vector/types';
 import { arrow, ellipse, path, pie, scene, shape, textBox } from './element-factories';
 
 const frame = (id: string, index: string): VectorFrame => ({
     id,
     index,
     name: id,
-    ...SLIDE_SIZES['16:9'],
+    ...slideExtent(DEFAULT_SCENE_META),
     background: '',
     notes: '',
 });

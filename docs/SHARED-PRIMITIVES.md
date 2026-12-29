@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2976 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2977 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (363)
+## Components (365)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -67,6 +67,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `ChatPlayerSuggest` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-player-suggest.tsx |
 | `ChatSlashSuggest` | `@workspace/ui/components/chat` | packages/ui/src/components/chat/chat-slash-suggest.tsx |
 | `Checkbox` | `@workspace/ui/components/checkbox` | packages/ui/src/components/checkbox.tsx |
+| `CmInput` | `@workspace/ui/components/cm-input` | packages/ui/src/components/cm-input.tsx |
 | `CodeBlock` | `@workspace/ui/components/code-block` | packages/ui/src/components/code-block.tsx |
 | `CodeBlockActions` | `@workspace/ui/components/code-block` | packages/ui/src/components/code-block.tsx |
 | `CodeBlockContent` | `@workspace/ui/components/code-block` | packages/ui/src/components/code-block.tsx |
@@ -285,6 +286,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `NavigationMenuTrigger` | `@workspace/ui/components/navigation-menu` | packages/ui/src/components/navigation-menu.tsx |
 | `NumberField` | `@workspace/ui/components/number-field` | packages/ui/src/components/number-field.tsx |
 | `OptionSelect` | `@workspace/ui/components/option-select` | packages/ui/src/components/option-select.tsx |
+| `PageSizeFields` | `@workspace/ui/components/page-size-fields` | packages/ui/src/components/page-size-fields.tsx |
 | `Popover` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
 | `PopoverAnchor` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
 | `PopoverContent` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
@@ -793,7 +795,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (575)
+## Types (574)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1272,7 +1274,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `Roundness` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
 | `SeriesFillStyle` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
 | `SlidePage` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
-| `SlideSize` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `SnapLine` | `@workspace/lib/vector` | packages/lib/src/vector/snap.ts |
 | `SnapTargets` | `@workspace/lib/vector` | packages/lib/src/vector/snap.ts |
 | `Stroke` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
@@ -2052,12 +2053,12 @@ rather than inlining `queryClient.invalidateQueries`.
 | `linkCardAnchor` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/link-click.ts |
 | `linkHref` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/link-click.ts |
 | `listTypeOfStyle` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/ordered-list.ts |
-| `matchPaperSize` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
 | `mathAsText` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/equation-paste.ts |
 | `MAX_HEADING_LEVEL` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/heading.ts |
 | `MAX_PAPER_MM` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
 | `MAX_PAPER_PX` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
 | `MAX_TEXT_BOX_PADDING` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/nodes/text-box.ts |
+| `MIN_PAPER_MM` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
 | `MIN_TABLE_COLUMN_PX` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/table.ts |
 | `MIN_TEXT_MM` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
 | `mmToPt` | `@workspace/lib/docs/eigendoc` | packages/lib/src/docs/eigendoc/page.ts |
@@ -2708,18 +2709,17 @@ rather than inlining `queryClient.invalidateQueries`.
 | `MAX_HTML_BYTES` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/read-fields.ts |
 | `MAX_PATH_BYTES` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/read-fields.ts |
 | `MAX_PATH_COMMANDS` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/read-fields.ts |
-| `MAX_SLIDE_WIDTH` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
+| `MAX_SLIDE_SIDE` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `MAX_ZOOM` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `measureLabel` | `@workspace/lib/vector` | packages/lib/src/vector/text-width.ts |
 | `MIN_CROP_SIDE` | `@workspace/lib/vector` | packages/lib/src/vector/image-crop.ts |
 | `MIN_FONT_SIZE_PX` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
-| `MIN_SLIDE_WIDTH` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
+| `MIN_SLIDE_SIDE` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `MIN_ZOOM` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `moveEndpoints` | `@workspace/lib/vector` | packages/lib/src/vector/elbow-pins.ts |
 | `moveSegment` | `@workspace/lib/vector` | packages/lib/src/vector/elbow-pins.ts |
 | `nearestFrameId` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `nearestPoint` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
-| `nearestSlideSize` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `NEW_TEXT_BOX_SIZE` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/kind.ts |
 | `newElementId` | `@workspace/lib/vector` | packages/lib/src/vector/write-vector.ts |
 | `newFrameId` | `@workspace/lib/vector` | packages/lib/src/vector/write-vector.ts |
@@ -2810,8 +2810,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SERIES_FILL_STYLES` | `@workspace/lib/vector` | packages/lib/src/vector/types.ts |
 | `shapeAnchorPoints` | `@workspace/lib/vector` | packages/lib/src/vector/binding.ts |
 | `sharpDiamondOffset` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
-| `SLIDE_SIZE_KEYS` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
-| `SLIDE_SIZES` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
+| `slideExtent` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `slideFontSize` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `slidePtToPx` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `slidePxToPt` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
@@ -2922,6 +2921,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `readImageSizeFromUrl` | `@workspace/ui/components/media` | packages/ui/src/components/media/read-image-size.ts |
 | `focusLeftToEditor` | `@workspace/ui/components/menubar` | packages/ui/src/components/menubar.tsx |
 | `pressClosesMenu` | `@workspace/ui/components/menubar` | packages/ui/src/components/menubar.tsx |
+| `isPageSizeInRange` | `@workspace/ui/components/page-size-fields` | packages/ui/src/components/page-size-fields.tsx |
 | `PREVIEW_BODY_MAX_HEIGHT` | `@workspace/ui/components/preview-lightbox` | packages/ui/src/components/preview-lightbox.tsx |
 | `previewFitStyle` | `@workspace/ui/components/preview-lightbox` | packages/ui/src/components/preview-lightbox.tsx |
 | `FILL_STYLE_OPTIONS` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/paint-sections.tsx |
@@ -2938,6 +2938,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `NO_AUTOFILL` | `@workspace/ui/components/text-field` | packages/ui/src/components/text-field.tsx |
 | `toggleVariants` | `@workspace/ui/components/toggle` | packages/ui/src/components/toggle.tsx |
 | `USER_ITEM_AVATAR_SIZE` | `@workspace/ui/components/user` | packages/ui/src/components/user/user-item.tsx |
+| `frameTileWidth` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/frame-view.tsx |
 | `isVectorFontLoaded` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/text-measure.ts |
 | `loadVectorFont` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/text-measure.ts |
 | `measureVectorText` | `@workspace/ui/components/vector` | packages/ui/src/components/vector/text-measure.ts |

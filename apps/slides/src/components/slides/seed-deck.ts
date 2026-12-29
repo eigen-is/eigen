@@ -26,8 +26,7 @@ const SEED_ELEMENT_ID = 'el-deck-seed';
 // with +, is painted with the shared DEFAULT_FRAME_BACKGROUND by writeFrame.
 const SEED_BACKGROUND_COLOR = EIGEN_ACCENT_COLORS_SHUFFLED[0].value;
 
-// The centered title band a new deck opens with, in 16:9 frame coordinates (0,0 → 1920,1080):
-// a new deck is 16:9.
+// The centered title band a new deck opens with, on its 1920 by 1080 frame.
 const WELCOME: VectorElementPatch = {
     x: 192,
     y: 378,
@@ -52,8 +51,11 @@ export function seedDeck(doc: Y.Doc): void {
         const index = generateKeyBetween(null, null);
         const background = serializeBackgroundFill({ type: 'solid', color: SEED_BACKGROUND_COLOR });
         writeFrameInDoc(doc, { id: SEED_FRAME_ID, index, background });
-        // A pptx with no slides imported its width.
-        if (!doc.getMap('meta').has('slideWidth')) updateMetaInDoc(doc, { slideWidth: DEFAULT_SCENE_META.slideWidth });
+        // A file with no slides imported its page.
+        if (!doc.getMap('meta').has('slideWidth')) {
+            const { slideWidth, slideHeight } = DEFAULT_SCENE_META;
+            updateMetaInDoc(doc, { slideWidth, slideHeight });
+        }
         writeElementInDoc(
             doc,
             { type: 'rectangle', autoFit: true, frameId: SEED_FRAME_ID, ...WELCOME },

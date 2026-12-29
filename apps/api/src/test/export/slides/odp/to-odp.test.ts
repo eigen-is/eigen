@@ -134,8 +134,26 @@ test.each([
     expect(names.map((name) => odfAttr(page, name))).toEqual([...placed]);
 });
 
+// The notes page is 540 pt wide, and its text 432.
+test.each([
+    [595.28, 841.89, ['595.28pt', '841.89pt', 'portrait'], ['184.09pt', '90pt', '171.819pt', '243pt']],
+    [1152, 288, ['1152pt', '288pt', 'landscape'], ['54pt', '90pt', '432pt', '108pt']],
+])(
+    'a %s by %s pt deck writes its own page, its picture held to the notes page',
+    (slideWidth, slideHeight, page, box) => {
+        const { odp } = writtenDeck([[]], [], { slideWidth, slideHeight }, [{ notes: '<p>Say</p>' }]);
+        const zip = openZip(Buffer.from(odp));
+        const layout = only(parsed(zip.read('styles.xml')), 'style:page-layout-properties');
+        const sides = ['fo:page-width', 'fo:page-height', 'style:print-orientation'] as const;
+        expect(sides.map((name) => odfAttr(layout, name))).toEqual(page);
+        const picture = only(parsed(zip.read('content.xml')), 'draw:page-thumbnail');
+        const placed = ['svg:x', 'svg:y', 'svg:width', 'svg:height'] as const;
+        expect(placed.map((name) => odfAttr(picture, name))).toEqual(box);
+    },
+);
+
 test('a slide with speaker notes has a page of them in it, with its picture and the text', () => {
-    const { odp, lost } = writtenDeck([[], [], []], [], 720, [
+    const { odp, lost } = writtenDeck([[], [], []], [], { slideWidth: 720 }, [
         {},
         { notes: '<p>Say <strong>hi</strong></p><ul><li><p>one</p></li></ul>' },
     ]);

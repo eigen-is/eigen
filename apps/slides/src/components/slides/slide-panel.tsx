@@ -12,12 +12,15 @@ import { useMediaResolver } from '@workspace/lib/drive';
 import type { VectorElement, VectorFrame } from '@workspace/lib/vector';
 import { parseBackgroundFill } from '@workspace/lib/vector';
 import type { useContextMenu } from '@workspace/ui/components/context-menu';
-import { FrameThumbnail } from '@workspace/ui/components/vector';
+import { FrameThumbnail, frameTileWidth } from '@workspace/ui/components/vector';
 import { useMemo } from 'react';
 import { useSlideDnd } from './hooks/use-slide-dnd';
 
 // A stable empty list, so a slide with no elements does not hand the thumbnail's memo a fresh array.
 const EMPTY_ELEMENTS: VectorElement[] = [];
+
+// A strip tile is at most as tall as a 4:3 slide's, so a tall page leaves the slide above it its room.
+const STRIP_TALLEST = 3 / 4;
 
 // A swipe on the deck can page past the strip's visible part. A ref only the current slide's row holds
 // runs each time another row becomes current, so the strip follows the deck.
@@ -105,13 +108,17 @@ export function SlidePanel({
                     </SortableContext>
                     <DragOverlay>
                         {dragged ? (
-                            <div
-                                className="w-36 rounded border border-primary overflow-hidden shadow-lg"
-                                style={{
-                                    aspectRatio: `${dragged.width}/${dragged.height}`,
-                                    ...getBackgroundStyle(parseBackgroundFill(dragged.background), resolveMediaUrl),
-                                }}
-                            />
+                            // Inset as a FrameThumbnail's picture is in its row, so the card lifts off its own tile.
+                            <div className="py-1 pr-1 pl-7">
+                                <div
+                                    className="mx-auto rounded border border-primary overflow-hidden shadow-lg"
+                                    style={{
+                                        width: frameTileWidth(dragged),
+                                        aspectRatio: `${dragged.width}/${dragged.height}`,
+                                        ...getBackgroundStyle(parseBackgroundFill(dragged.background), resolveMediaUrl),
+                                    }}
+                                />
+                            </div>
                         ) : null}
                     </DragOverlay>
                 </DndContext>
@@ -146,6 +153,7 @@ export function SlideStrip({ frames, elements, activeFrameId, onSelectFrame, mat
                             index={index}
                             active={frame.id === activeFrameId}
                             matched={matchedFrameIds?.has(frame.id)}
+                            tallest={STRIP_TALLEST}
                             onSelect={onSelectFrame}
                         />
                     </div>

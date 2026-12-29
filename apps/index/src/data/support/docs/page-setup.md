@@ -6,7 +6,7 @@ category: Basics
 tags: [docs, page-setup, paper, margins, orientation, layout]
 related: [docs/page-less, docs/print, docs/headers-and-footers, docs/import-word]
 order: 110
-updated: 2026-12-13
+updated: 2026-12-28
 ---
 
 Change the paper, the way it's turned, and the margins for the whole document. A new document is A4, portrait, with 2 cm margins on every side.
@@ -15,7 +15,7 @@ Change the paper, the way it's turned, and the margins for the whole document. A
 
 1. Click **File** in the toolbar and choose **Page setup…**.
 2. On the **Pages** tab, under **Orientation**, pick **Portrait** or **Landscape**.
-3. In **Paper size**, pick a paper, such as **A4** or **Letter**. Each shows its size in centimeters.
+3. In **Paper size**, pick a paper, such as **A4** or **Letter**. Each shows its size in centimeters. For any other size, pick **Custom** and type the **Width** and **Height**.
 4. Under **Margins (centimeters)**, type the **Top**, **Bottom**, **Left**, and **Right** margin.
 5. Click **Apply**.
 
