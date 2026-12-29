@@ -2,7 +2,7 @@
 // databases, which a rollback also runs on the data in place. The restores use it, such as ./eigen restore, whose stage
 // runs beside a live API. So nothing imported here opens a file on load.
 
-import { Database } from 'bun:sqlite';
+import type { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
@@ -14,7 +14,7 @@ import { PATHS } from '../config/paths';
 import { ApiError } from '../core/errors';
 import { isGone } from '../core/local-filesystem';
 import type { DatabaseConfig, SchemaType } from '../core/managed-database';
-import { openToCheck } from '../core/managed-database';
+import { openDatabaseFile } from '../core/managed-database';
 import { eventLoopTurn } from '../core/stream';
 import { MOUNT_DB_CONFIG } from '../mount/db-config';
 import { buildStorageKey } from '../mount/names';
@@ -54,7 +54,7 @@ export async function materializeMount(
     const isPathBased = summary.storageType === 'local';
     const isRemote = summary.storageType === 's3';
 
-    const db = new Database(metadataPath);
+    const db = openDatabaseFile(metadataPath);
     try {
         const orm = drizzle(db);
         const rows = readMountPathRows(db);
@@ -159,7 +159,7 @@ export function newerSchema(db: Database, config: DatabaseConfig<SchemaType>): s
 
 // The schema stamp of a database file, read with no migration.
 export function schemaVersionOf(filePath: string): number {
-    const db = openToCheck(filePath);
+    const db = openDatabaseFile(filePath);
     try {
         return readSchemaVersion(db);
     } finally {
@@ -177,7 +177,7 @@ export function redateTrash(homeDir: string, mountIds: readonly string[], now: n
     for (const mountId of mountIds) {
         const metadataPath = path.join(homeDir, PATHS.DRIVE.ROOT, mountId, PATHS.DRIVE.METADATA_DB);
         if (isGone(metadataPath)) continue;
-        const db = openToCheck(metadataPath);
+        const db = openDatabaseFile(metadataPath);
         try {
             db.run('UPDATE paths SET trashedAt = ? WHERE trashedAt IS NOT NULL', [now]);
         } finally {
@@ -205,7 +205,7 @@ export function containerDatabasesIn(homeDir: string, mountIds: readonly string[
         const dataDir = path.join(mountDir, PATHS.DRIVE.DATA_DIR);
         const metadataPath = path.join(mountDir, PATHS.DRIVE.METADATA_DB);
         if (isGone(metadataPath)) continue;
-        const db = openToCheck(metadataPath);
+        const db = openDatabaseFile(metadataPath);
         try {
             const rows = readMountPathRows(db);
             // A path-based mount's folder rows carry their own name as `file`, a flat-key one's carry none.
@@ -233,7 +233,7 @@ export function movePath(from: string, to: string): void {
 function readToJudge(filePath: string, read: (db: Database) => string): string {
     let db: Database | undefined;
     try {
-        db = openToCheck(filePath);
+        db = openDatabaseFile(filePath);
         return read(db);
     } catch (error) {
         const code = errnoOf(error) ?? '';

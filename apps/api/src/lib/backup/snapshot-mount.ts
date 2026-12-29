@@ -6,7 +6,7 @@ import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { BackupEntry, BackupProgress } from '@workspace/lib/types/backup';
-import { ApiError, eventLoopTurn, isGone } from '../core';
+import { ApiError, eventLoopTurn, isGone, openDatabaseFile } from '../core';
 import { withDocumentDb } from '../mount/document-db';
 import type { Mount } from '../mount/mount';
 import { paths } from '../mount/schema';
@@ -33,7 +33,7 @@ export async function flushOpenDocumentDbs(mount: Mount): Promise<void> {
 // Rows whose parent chain breaks or cycles have no path, so the archive's copy drops them with a warning per kind.
 // The live table is never touched.
 export function pruneUnreachableRows(mountId: string, metadataPath: string): string[] {
-    const db = new Database(metadataPath, { readwrite: true, create: false });
+    const db = openDatabaseFile(metadataPath);
     try {
         const rows = readMountPathRows(db);
         const { orphaned, unusable } = unreachableRows(rows);
@@ -188,7 +188,7 @@ export async function snapshotMountData(
     const staleAbove = (id: string) => {
         for (let up = byId.get(id)?.parentId; up && !stale.has(up); up = byId.get(up)?.parentId) stale.add(up);
     };
-    const db = new Database(metadataPath, { readwrite: true, create: false });
+    const db = openDatabaseFile(metadataPath);
     try {
         db.run('PRAGMA foreign_keys = ON');
         db.transaction(() => {
@@ -279,7 +279,7 @@ export async function snapshotMountThumbs(
 // journal mode is rewritten. A failure keeps the copied bytes for verify's quick_check to flag.
 function normalizeArchiveDatabase(destPath: string): void {
     try {
-        const db = new Database(destPath, { readwrite: true, create: false });
+        const db = openDatabaseFile(destPath);
         try {
             db.run('PRAGMA journal_mode = DELETE');
         } finally {

@@ -28,7 +28,7 @@ import {
 import { changedMailDomain, getMailDomain, isMemberDomainAddress } from '../config/server-config';
 import { isGone } from '../core/local-filesystem';
 import type { DatabaseConfig, SchemaType } from '../core/managed-database';
-import { openLocalDatabase, openToCheck } from '../core/managed-database';
+import { openDatabaseFile, openLocalDatabase } from '../core/managed-database';
 import { mountDbConfig } from '../mount/db-config';
 import { oldSheets, paths } from '../mount/schema';
 import { notificationCenterDbConfig } from '../notification-center/db-config';
@@ -209,7 +209,7 @@ function ranNewMigration(database: PersonDatabase): boolean {
 
 // Every account that is not a guest, read from the file as the backup's home list reads it.
 function loadMembers(): { id: string; email: string }[] {
-    const sqlite = openToCheck(getServerDataPath(SERVER_DATABASES.users));
+    const sqlite = openDatabaseFile(getServerDataPath(SERVER_DATABASES.users));
     try {
         return drizzle(sqlite)
             .select({ id: user.id, email: user.email, role: user.role })
