@@ -68,7 +68,7 @@ export function ColumnSettingsDialog({
 
     return (
         <>
-            <FormDialog open={open} onOpenChange={onOpenChange} title="Column settings">
+            <FormDialog open={open} onOpenChange={onOpenChange} title="Edit column">
                 <ColumnSettingsForm
                     columnId={columnId}
                     columnTitle={columnTitle}

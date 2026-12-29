@@ -3,6 +3,7 @@ export * from './auth';
 export * from './backup';
 export * from './bulk';
 export * from './calendar';
+export * from './card';
 export * from './collab';
 export * from './colors';
 export * from './comment-indicator';

@@ -1,20 +1,22 @@
 // A backup of the whole server is restored in a terminal, so its Restore shows the commands with that backup's name
 // filled in. A backup still being made, one that wrote no file and one that failed its check offer none. The users and
-// teams a backup lacks stay folded under it until they are opened.
+// teams a backup lacks stay folded under it until they are opened. The line that a backup was made goes with that backup,
+// and the line of its upload stays.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
-import type { ServerArchive } from '@workspace/lib/types/backup';
+import type { BackupJob, ServerArchive } from '@workspace/lib/types/backup';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
 
 let archives: ServerArchive[] | undefined = [];
+let jobs: BackupJob[] = [];
 const mutation = { isPending: false, mutate: () => {}, mutateAsync: async () => {} };
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useServerArchives: () => ({ data: archives && { archives, hasS3Mounts: false }, error: null }),
-    useServerBackupJobs: () => ({ data: [], isError: false }),
+    useServerBackupJobs: () => ({ data: jobs, isError: false }),
     useStartServerBackup: () => mutation,
     useUploadServerArchive: () => mutation,
     useDeleteServerArchive: () => mutation,
@@ -44,7 +46,10 @@ const archive = (patch: Partial<ServerArchive> = {}): ServerArchive => ({
 });
 
 let unmount = async () => {};
-afterEach(() => unmount());
+afterEach(async () => {
+    await unmount();
+    jobs = [];
+});
 async function render(shown?: ServerArchive) {
     archives = shown && [shown];
     ({ unmount } = await renderInDocument(createElement(ServerArchivesSection, { uploadSaved: false })));
@@ -86,4 +91,18 @@ test('the users a backup lacks open from one line', async () => {
     expect(document.body.textContent).not.toContain('Ada: its disk is gone');
     await act(async () => button('Not in this backup (1)')?.click());
     expect(document.body.textContent).toContain('Ada: its disk is gone');
+});
+
+test('a deleted backup takes its line along, and the line of its upload stays', async () => {
+    const job = { ownerId: 'org', state: 'done', progress: { step: '', done: 1, total: 1 }, artifact: NAME } as const;
+    jobs = [
+        { ...job, id: 'job-2', kind: 'upload', startedAt: AT },
+        { ...job, id: 'job-1', kind: 'server-backup', startedAt: AT },
+    ];
+    await render(archive());
+    expect(document.body.textContent).toContain(`Server backed up · ${NAME}`);
+    await unmount();
+    await render(archive({ name: 'server-manual-full-20261102-120000.tar' }));
+    expect(document.body.textContent).not.toContain('Server backed up');
+    expect(document.body.textContent).toContain(`Server backup uploaded · ${NAME}`);
 });

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { CARD_DESCRIPTION_CLASS } from '@workspace/lib/constants/card';
 import { COLOR_SURFACE_CLASS, EIGEN_STICKIES_COLORS, softFill, softMark } from '@workspace/lib/constants/colors';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
 import { JSDOM } from 'jsdom';
@@ -193,6 +194,7 @@ describe('a card in the preview', () => {
                 '<p><strong>Bold</strong> <a target="_blank" rel="noopener" href="https://eigen.is">link</a></p><ol><li><p>One</p></li></ol>',
         });
         const description = document.querySelector(DESCRIPTION);
+        expect(description?.className).toBe(CARD_DESCRIPTION_CLASS);
         expect(description?.hasAttribute('inert')).toBe(false);
         expect(description?.innerHTML).toBe('<p><strong>Bold</strong> <a>link</a></p><ol><li><p>One</p></li></ol>');
     });

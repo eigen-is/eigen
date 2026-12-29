@@ -5,14 +5,14 @@ type: how-to
 tags: [stickies, kanban, columns]
 related: [stickies/get-started, stickies/create-board]
 order: 50
-updated: 2026-12-13
+updated: 2026-12-29
 ---
 
-Rename a column on a board, or delete one you no longer need, from its **Column settings**. You need write access to the board.
+Rename a column on a board, or delete one you no longer need. You need write access to the board.
 
 ## Rename a column
 
-1. Click the pencil icon in the column header. **Column settings** opens.
+1. Click the pencil icon in the column header. **Edit column** opens.
 2. Edit the text in **Title**.
 3. Click **Save**.
 
