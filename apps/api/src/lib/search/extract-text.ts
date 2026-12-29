@@ -28,10 +28,7 @@ export async function extractText(mount: Mount, path: DrivePath): Promise<string
     // eigen mime would fail its loader on every drain.
     const containerMime = isDocumentType(path.type) ? path.mimeType : '';
     const documentType = COLLAB_DOCUMENT_TYPES.get(containerMime);
-    if (documentType === 'eigenstickies') {
-        const content = await readStickiesContent(mount, path);
-        return collectStickiesText(content, CONTENT_INDEX_MAX_BYTES);
-    }
+    if (documentType === 'eigenstickies') return collectStickiesText(await readStickiesContent(mount, path));
     if (documentType) {
         // A document too large for the transform's memory indexes as nothing, as a vCard the decoder refuses does.
         try {
@@ -46,7 +43,7 @@ export async function extractText(mount: Mount, path: DrivePath): Promise<string
             throw err;
         }
     }
-    if (containerMime === DRIVE_MIME_CHAT) return readChatContent(mount, path, CONTENT_INDEX_MAX_BYTES);
+    if (containerMime === DRIVE_MIME_CHAT) return readChatContent(mount, path);
     if (!isSearchableTextFile(path.mimeType, path.name)) return '';
     if (isVCardFile(path.mimeType, path.name)) return extractVCardText(mount, path);
     const bytes = await mount.readBytes(path.id, CONTENT_INDEX_MAX_BYTES);
@@ -54,9 +51,9 @@ export async function extractText(mount: Mount, path: DrivePath): Promise<string
     return bytes ? new TextDecoder().decode(bytes, { stream: true }) : '';
 }
 
-export function collectStickiesText(content: StickiesContent, cap: number): string {
+export function collectStickiesText(content: StickiesContent): string {
     const out: CappedText = { parts: [], bytes: 0 };
-    const push = (text: string) => text === '' || appendCapped(out, text, cap);
+    const push = (text: string) => text === '' || appendCapped(out, text);
     for (const column of content.columns) push(column.title);
     for (const task of content.tasks) {
         if (!push(task.title) || !push(stripTagsServer(task.description))) break;
@@ -88,7 +85,7 @@ async function extractVCardText(mount: Mount, path: DrivePath): Promise<string> 
         const line = [contactFullName(contact), ...contact.email.map(cleanAddress), contact.company, contact.jobTitle]
             .filter(Boolean)
             .join(' ');
-        if (!appendCapped(out, line, CONTENT_INDEX_MAX_BYTES)) break;
+        if (!appendCapped(out, line)) break;
     }
     return out.parts.join(' ');
 }

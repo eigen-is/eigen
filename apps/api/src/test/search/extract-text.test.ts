@@ -19,7 +19,7 @@ describe('content collectors', () => {
                 { title: 'Past the cap', description: '' },
             ],
         };
-        const text = collectStickiesText(content, CONTENT_INDEX_MAX_BYTES);
+        const text = collectStickiesText(content);
         expect(text).toStartWith('Plans Long 漢');
         expect(Buffer.byteLength(text)).toBeLessThanOrEqual(CONTENT_INDEX_MAX_BYTES);
         expect(Buffer.byteLength(text)).toBeGreaterThan(CONTENT_INDEX_MAX_BYTES - 3);

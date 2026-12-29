@@ -341,7 +341,7 @@ describe('The search text names each token', () => {
 
         const { drive } = await getHome(alice().id);
         const mount = findOrFail(drive.getMounts(), (m) => m.id === mountId);
-        const text = await readChatContent(mount, thread, 10_000);
+        const text = await readChatContent(mount, thread);
         expect(text).toContain(`${alice().name}: ask @Anna Quist about it`);
         expect(text).not.toContain(anna.email);
     });
@@ -355,7 +355,7 @@ describe('The search text names each token', () => {
 
         const { drive } = await getHome(alice().id);
         const mount = findOrFail(drive.getMounts(), (m) => m.id === mountId);
-        const text = await readChatContent(mount, chat, 10_000);
+        const text = await readChatContent(mount, chat);
         expect(text).toContain('bye @Lea Ver (deleted)');
         expect(text).toContain(`Lea Ver (deleted): @Lea Ver (deleted) waves at @${alice().name}.`);
         expect(text).not.toContain(leaver.email);

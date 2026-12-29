@@ -5,6 +5,7 @@ import { messages } from '../../lib/chat/schema';
 import { readChatContent } from '../../lib/document/chat';
 import { getHome } from '../../lib/home';
 import type { Mount } from '../../lib/mount';
+import { CONTENT_INDEX_MAX_BYTES } from '../../lib/search/limits';
 import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
@@ -49,16 +50,16 @@ test('the search text of a chat keeps every message of a second that spans a pag
     const contents = Array.from({ length: 600 }, (_, i) => `message ${i}`);
     const { mount, path } = await chatWith('Busy Second Chat', contents);
 
-    const text = await readChatContent(mount, path, 1_000_000);
+    const text = await readChatContent(mount, path);
     expect(text.split('\n')).toHaveLength(600);
 });
 
 test('the search text of a chat is cut to its limit in bytes, newest message first', async () => {
-    const { mount, path } = await chatWith('Chinese Chat', ['旧'.repeat(300), '新'.repeat(300)]);
+    const { mount, path } = await chatWith('Chinese Chat', ['旧'.repeat(20_000), '新'.repeat(20_000)]);
 
-    const text = await readChatContent(mount, path, 1_200);
+    const text = await readChatContent(mount, path);
     // The cut falls between two characters of three bytes, so up to two bytes stay unused.
-    expect(Buffer.byteLength(text)).toBeWithin(1_198, 1_201);
-    expect(text.match(/新/g)).toHaveLength(300);
+    expect(Buffer.byteLength(text)).toBeWithin(CONTENT_INDEX_MAX_BYTES - 2, CONTENT_INDEX_MAX_BYTES + 1);
+    expect(text.match(/新/g)).toHaveLength(20_000);
     expect(text).toEndWith('旧');
 });
