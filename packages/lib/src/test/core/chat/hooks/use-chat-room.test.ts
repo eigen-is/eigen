@@ -255,7 +255,7 @@ test('a post that succeeds leaves the drive attachments gone', async () => {
 
 const staged = [new File(['x'], 'photo.png', { type: 'image/png' })];
 
-// Nobody has whispered to the viewer here, so a /reply has no reader.
+// The room's messages never load here, so a /reply finds no reader.
 test.each<[string, SendOutcome]>([
     ['/help', 'ran'],
     ['/whoami', 'ran'],
@@ -513,6 +513,25 @@ test('a /reply goes to whoever whispered last, also after a reply to somebody el
     expect(await replyIn(chat, [fromBob])).toMatchObject({ content: 'ok', type: 'whisper', whisperTo: BOB });
     expect(await replyIn(chat, [fromBob, fromJan])).toMatchObject({ content: 'ok', type: 'whisper', whisperTo: JAN });
     await chat.unmount();
+});
+
+test('a /reply says nobody whispered only once the messages are there', async () => {
+    answerPostsWith(200);
+    const { room, queryClient, unmount } = await renderRoom();
+    await waitUntil(() => room().messagesError !== null, 'the messages to fail');
+    await act(async () => room().handleSendMessage('/reply ok'));
+    expect(room().messages.at(-1)?.content).toBe("The messages aren't loaded yet.");
+    await act(async () =>
+        queryClient.setQueryData(chatKeys.messages('owner-1', 'm1', 'chat-1'), {
+            pages: [[]],
+            pageParams: [undefined],
+        }),
+    );
+    await waitUntil(() => room().messagesError === null, 'the messages');
+    await act(async () => room().handleSendMessage('/reply ok'));
+    expect(room().messages.at(-1)?.content).toBe('No one has whispered to you yet.');
+    expect(posts).toEqual([]);
+    await unmount();
 });
 
 test('a /reply passes over a newer whisper that was not to the viewer', async () => {
