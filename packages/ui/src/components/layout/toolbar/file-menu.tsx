@@ -17,17 +17,14 @@ import {
     useRecentPaths,
     useWritesByName,
 } from '@workspace/lib/drive';
+import { EIGEN_DOC_ICONS } from '@workspace/lib/eigendoc-icons';
 import { useMailAccount } from '@workspace/lib/mail';
 import type { DrivePath, EigenDocType, ExportFormat } from '@workspace/lib/types/drive';
 import {
-    DRIVE_MIME_CHAT,
-    DRIVE_MIME_DOC,
-    DRIVE_MIME_SHEETS,
-    DRIVE_MIME_SLIDES,
-    DRIVE_MIME_STICKIES,
-    DRIVE_MIME_VECTOR,
     DRIVE_ROOT_ALIAS,
+    EIGEN_DOC_TYPE_INFO,
     exportFormatsFor,
+    newDocumentLabel,
     stripEigenExtension,
 } from '@workspace/lib/types/drive';
 import type { DriveActionId } from '@workspace/lib/types/drive-actions';
@@ -41,8 +38,7 @@ import {
     DropdownMenuSubTrigger,
 } from '@workspace/ui/components/dropdown-menu';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
-import type { LucideIcon } from 'lucide-react';
-import { Clock, CopyPlus, Download, FileText, Folder, Upload } from 'lucide-react';
+import { Clock, CopyPlus, Download, Folder, Upload } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { DriveActionMenuItem } from '../../drive/drive-action-menu-item';
@@ -56,15 +52,6 @@ import { getFileIcon } from '../../drive/file-presentation';
 import { AppBarMenu } from './app-bar-menu';
 import { DeleteHistoryDialog, RestoreVersionDialog, VersionHistoryMenu } from './version-history-menu';
 
-const OPEN_LABELS: Record<EigenDocType, { mime: string; title: string }> = {
-    doc: { mime: DRIVE_MIME_DOC, title: 'Open doc' },
-    stickies: { mime: DRIVE_MIME_STICKIES, title: 'Open stickies' },
-    slides: { mime: DRIVE_MIME_SLIDES, title: 'Open slides' },
-    sheets: { mime: DRIVE_MIME_SHEETS, title: 'Open sheet' },
-    chat: { mime: DRIVE_MIME_CHAT, title: 'Open chat' },
-    vector: { mime: DRIVE_MIME_VECTOR, title: 'Open vector' },
-};
-
 const RECENT_LIMIT = 8;
 
 type FileMenuProps = {
@@ -75,8 +62,6 @@ type FileMenuProps = {
     onExport?: (format: ExportFormat) => void;
     // A drawing's SVG, which the open editor writes rather than the export route.
     onDownloadSvg?: () => void;
-    createLabel: string;
-    createIcon?: LucideIcon;
     createType: EigenDocType;
     children?: ReactNode;
     // An editor that takes focus back once the menu closes passes its keep-focus handler.
@@ -90,8 +75,6 @@ export function FileMenu({
     onImport,
     onExport,
     onDownloadSvg,
-    createLabel,
-    createIcon: CreateIcon = FileText,
     createType,
     children,
     onCloseAutoFocus,
@@ -106,7 +89,8 @@ export function FileMenu({
     // The version dialogs' state lives here, because the menu unmounts VersionHistoryMenu when it closes.
     const restoreDialog = useDialogValue<Snapshot>();
     const deleteHistoryDialog = useDialogValue<number>();
-    const openConfig = OPEN_LABELS[createType];
+    const { mime, label } = EIGEN_DOC_TYPE_INFO[createType];
+    const CreateIcon = EIGEN_DOC_ICONS[createType];
     const downloadFormats = exportFormatsFor(createType);
     const canExport = !!onExport && downloadFormats.length > 0;
     const canDownload = canExport || !!onDownloadSvg;
@@ -167,12 +151,12 @@ export function FileMenu({
         <>
             <AppBarMenu label="File" onCloseAutoFocus={onCloseAutoFocus}>
                 <DropdownMenuItem onClick={() => setCreateOpen(true)}>
-                    <CreateIcon className="h-4 w-4" /> {createLabel}
+                    <CreateIcon className="h-4 w-4" /> {newDocumentLabel(createType)}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setOpenPickerOpen(true)}>
                     <Folder className="h-4 w-4" /> Open…
                 </DropdownMenuItem>
-                <OpenRecentMenu path={path} mime={openConfig.mime} />
+                <OpenRecentMenu path={path} mime={mime} />
                 {canWrite && onImport && (
                     <DropdownMenuItem onClick={onImport}>
                         <Upload className="h-4 w-4" /> Import…
@@ -236,8 +220,8 @@ export function FileMenu({
             <DriveFilePicker
                 open={openPickerOpen}
                 onOpenChange={setOpenPickerOpen}
-                title={openConfig.title}
-                canPick={(item) => item.mimeType === openConfig.mime}
+                title={`Open ${label.toLowerCase()}`}
+                canPick={(item) => item.mimeType === mime}
                 onSelect={(paths) => {
                     const picked = paths[0];
                     if (picked) openDocument(picked);

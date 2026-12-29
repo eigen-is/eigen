@@ -6,7 +6,7 @@ category: Basics
 tags: [search, command-palette, navigation, getting-started]
 related: [getting-started/your-first-steps, account/light-and-dark-theme, drive/get-started]
 order: 3
-updated: 2026-12-24
+updated: 2026-12-29
 ---
 
 The command palette is one box that searches your files and email, jumps to any app, and runs quick actions. You reach it from every Eigen app.
@@ -56,7 +56,7 @@ So `mail: invoice` searches only your email. You can also press **Tab** to cycle
 Type the name of what you want and pick it from the **Actions** group:
 
 - **Go to Mail**, **Go to Drive**, **Go to Calendar**, and the same for every other app.
-- **New doc**, **New sheet**, **New slide**, and **New folder**, which create the item in Drive.
+- **New doc**, **New sheet**, **New slides**, and **New folder**, which create the item in Drive.
 - **Toggle theme**, to switch between the light and dark look. See [Switch between light and dark theme](/support/account/light-and-dark-theme).
 
 ## Act on a file

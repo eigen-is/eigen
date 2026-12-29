@@ -4,16 +4,8 @@
 import { openDocument } from '@workspace/lib/api';
 import { useCreateDriveItem } from '@workspace/lib/drive';
 import type { EigenDocType } from '@workspace/lib/types/drive';
+import { EIGEN_DOC_TYPE_INFO, newDocumentLabel } from '@workspace/lib/types/drive';
 import { DriveLocationPicker } from './drive-location-picker';
-
-const LABELS: Record<EigenDocType, { title: string; nameLabel: string }> = {
-    doc: { title: 'New doc', nameLabel: 'Doc name' },
-    stickies: { title: 'New stickies', nameLabel: 'Stickies name' },
-    slides: { title: 'New slide', nameLabel: 'Slide name' },
-    sheets: { title: 'New sheet', nameLabel: 'Sheet name' },
-    chat: { title: 'New chat', nameLabel: 'Chat name' },
-    vector: { title: 'New vector', nameLabel: 'Vector name' },
-};
 
 type DriveCreateEigenDocProps = {
     open: boolean;
@@ -33,7 +25,6 @@ export function DriveCreateEigenDoc({
     defaultMountId,
 }: DriveCreateEigenDocProps) {
     const createMutation = useCreateDriveItem(type);
-    const labels = LABELS[type];
 
     const handleConfirm = async (location: { ownerId: string; mountId: string; folderId: string; name?: string }) => {
         if (!location.name) return;
@@ -52,8 +43,8 @@ export function DriveCreateEigenDoc({
             onOpenChange={onOpenChange}
             mode="create"
             onConfirm={handleConfirm}
-            title={labels.title}
-            nameLabel={labels.nameLabel}
+            title={newDocumentLabel(type)}
+            nameLabel={`${EIGEN_DOC_TYPE_INFO[type].label} name`}
             confirmLabel="Create"
             defaultOwnerId={defaultOwnerId}
             defaultMountId={defaultMountId}

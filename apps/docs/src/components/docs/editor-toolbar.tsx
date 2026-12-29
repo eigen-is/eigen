@@ -223,7 +223,6 @@ export const EditorToolbar = ({
                             onAccessDialogOpen={onAccessDialogOpen}
                             onExport={(format) => exportPath(path, format)}
                             onImport={() => setImportPickerOpen(true)}
-                            createLabel="New doc"
                             createType="doc"
                             onCloseAutoFocus={keepActiveEditorFocus}
                         >

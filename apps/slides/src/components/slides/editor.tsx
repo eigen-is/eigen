@@ -346,8 +346,6 @@ export function SlideEditor({
                     onAddComment={addComment}
                     canvasRef={canvasRef}
                     onAccessDialogOpen={onAccessDialogOpen}
-                    createLabel="New slides"
-                    createIcon={Presentation}
                     createType="slides"
                     onImport={() => setImportPickerOpen(true)}
                     fileItems={

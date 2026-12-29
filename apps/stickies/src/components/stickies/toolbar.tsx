@@ -17,7 +17,7 @@ import {
     FileMenu,
 } from '@workspace/ui/components/layout/toolbar';
 import { Menubar } from '@workspace/ui/components/menubar';
-import { Plus, SquareKanban } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import type * as Y from 'yjs';
 
@@ -63,8 +63,6 @@ export function Toolbar({
                         path={path}
                         canWrite={canWrite}
                         onAccessDialogOpen={onAccessDialogOpen}
-                        createLabel="New stickies"
-                        createIcon={SquareKanban}
                         createType="stickies"
                     />
                     <EditMenu canEdit={canWrite} canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo} />

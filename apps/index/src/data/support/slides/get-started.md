@@ -7,7 +7,7 @@ tags: [slides, getting-started, presentation, canvas]
 related: [slides/create-and-edit, slides/draw-shapes-and-arrows, slides/present, slides/share-and-comment]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 Slides is where you build presentations in Eigen. You fill slides with text, shapes, and images, and present the deck in full screen from the browser.
@@ -19,7 +19,7 @@ An open presentation has the slides as thumbnails on the left, the slide you edi
 
 ## Create a presentation
 
-Open Slides from the app switcher. Your presentations are stored in Drive, so the main view shows your existing files. Click **New slide**, give the presentation a name, and click **Create**. It opens straight away. See [Create and edit a presentation](/support/slides/create-and-edit).
+Open Slides from the app switcher. Your presentations are stored in Drive, so the main view shows your existing files. Click **New slides**, give the presentation a name, and click **Create**. It opens straight away. See [Create and edit a presentation](/support/slides/create-and-edit).
 
 ## The editor layout
 

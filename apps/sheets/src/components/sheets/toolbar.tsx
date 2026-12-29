@@ -6,7 +6,6 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { useCellEditorRefocus } from '@workspace/sheet';
 import { DocumentImportPicker, ExportProgressDialog, useDocumentExport } from '@workspace/ui/components/drive';
 import { FileMenu } from '@workspace/ui/components/layout/toolbar';
-import { Sheet } from 'lucide-react';
 import { useState } from 'react';
 
 type ToolbarLeftProps = {
@@ -28,8 +27,6 @@ export function ToolbarLeftItems({ path, onAccessDialogOpen, canWrite }: Toolbar
                 onAccessDialogOpen={onAccessDialogOpen}
                 onImport={() => setImportPickerOpen(true)}
                 onExport={(format) => exportPath(path, format)}
-                createLabel="New sheet"
-                createIcon={Sheet}
                 createType="sheets"
                 onCloseAutoFocus={refocusCellEditor}
             />

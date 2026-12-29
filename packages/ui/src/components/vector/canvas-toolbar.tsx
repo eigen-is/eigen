@@ -7,7 +7,6 @@
 import { useYjsUndoState } from '@workspace/lib/collab';
 import { useIsCompactToolbar } from '@workspace/lib/media';
 import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
-import type { LucideIcon } from 'lucide-react';
 import { ImagePlus, MessageSquarePlus, Pin } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 import type * as Y from 'yjs';
@@ -67,9 +66,7 @@ type CanvasToolbarProps = {
     assignedCommentCount: number;
     onToggleActivity?: () => void;
     activityOpen: boolean;
-    // The File menu's per-app identity.
-    createLabel: string;
-    createIcon: LucideIcon;
+    // What the File menu makes and opens.
     createType: EigenDocType;
     // The deck's File → Import…; the host draws the picker it opens.
     onImport?: () => void;
@@ -103,8 +100,6 @@ export function CanvasToolbar({
     assignedCommentCount,
     onToggleActivity,
     activityOpen,
-    createLabel,
-    createIcon,
     createType,
     onImport,
     fileItems,
@@ -132,8 +127,6 @@ export function CanvasToolbar({
                             onDownloadSvg={
                                 createType === 'vector' ? () => canvasRef.current?.downloadDrawing() : undefined
                             }
-                            createLabel={createLabel}
-                            createIcon={createIcon}
                             createType={createType}
                         >
                             {fileItems}
