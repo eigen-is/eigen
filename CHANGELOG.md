@@ -4,6 +4,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-29
+
+You can now see who else has a document open, and one click shows you the part they are looking at. You can also crop pictures, choose exactly how an event repeats, make your own folders in Mail and give a shared link an end date. We fixed many bugs, mostly in Sheets, Docs and Calendar, and several security problems, so update soon. Do you run a server? Then first read the two lines marked "breaking", about spreadsheets and about signing in through your organization.
+
 ### Added
 
 - **See who is in a document** — the top bar of Docs, Sheets, Slides, Vector and Stickies shows who has it open. Click someone's picture to see the same part they see
@@ -24,7 +28,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Changed
 
-- **Spreadsheets (breaking)** — spreadsheets get a new format. A recent edit from before the update is lost if it changed a rule or a link, also in an older version you restore
+- **Spreadsheets (breaking)** — spreadsheets get a new format. A recent edit from before the update is lost if it changed a rule or a link, also in an older version you restore. If you run a server: have everyone close their spreadsheets two minutes before you update
 - **No Eigen password with SSO (breaking)** — members who sign in through your organization's login system (SSO) lose their Eigen password and 2FA, and the update signs them out once. If you run a server: delete a login system nobody uses before you update, or its members need a new password. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Speed** — big spreadsheets, long chats, big folders, big drawings and long documents work more smoothly
 - **Theme** — Eigen follows your computer's light or dark setting until you pick a theme. To keep it light, click your picture, then **Theme**, and choose **Light**

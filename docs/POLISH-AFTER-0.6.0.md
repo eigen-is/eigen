@@ -1,6 +1,10 @@
 # Polish right after 0.6.0
 
-What the audits of 28 December 2026 found and what can wait until 0.6.0 is out: rebuilds of places we patched too often, small things to see, clean-ups without a visible effect, and slow or weak tests. What comes first is in [POLISH-0.6.0.md](POLISH-0.6.0.md), which also says what *run* and *read* mean and how a round works. A finished row goes in the commit that finishes it, and the file goes when it is empty.
+What the audits of 28 December 2026 found and could wait until 0.6.0 was out: rebuilds of places we patched too often, small things to see, clean-ups without a visible effect, and slow or weak tests.
+
+**One round is one subject**: a branch of its own, all reviews of the [orchestrate skill](../.claude/skills/orchestrate/SKILL.md), and the owner's yes before it lands, so `develop` can ship at any moment. A finished row goes in the commit that finishes it, and the file goes when it is empty.
+
+**How sure a row is** stands in it. *Run* means it was reproduced against the real code, *read* means nobody ran it, so reproduce it first. A fix named here is a hint, not a spec. Line counts are estimates. Effort is XS / S / M / L.
 
 ## Rebuild where patches pile up
 
