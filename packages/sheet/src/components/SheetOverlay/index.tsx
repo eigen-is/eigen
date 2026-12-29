@@ -233,8 +233,9 @@ export const SheetOverlay: React.FC = () => {
         (nativeEvent: MouseEvent) => {
             // A click or a text selection in an open editor ends no drag, and the caret there stays put.
             if (!getContext().dragging) return;
-            // The last move can wait for a frame that comes after the release.
-            landMove();
+            // The drag's last move can wait for a frame that comes after the release. One made before the press, as a
+            // tap's is, has no button down.
+            if (pendingMouseMoveRef.current?.buttons) landMove();
             setContext((draftCtx, apply) => {
                 const cellArea = cellAreaRef.current;
                 const container = containerRef.current;

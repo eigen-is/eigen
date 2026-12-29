@@ -95,11 +95,24 @@ test.each([
     const frame = spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
     act(() => {
         for (const type of ['mousemove', 'mouseup']) {
-            grid.find(CELLS).dispatchEvent(new MouseEvent(type, { bubbles: true, ...grid.at(4, 2) }));
+            grid.find(CELLS).dispatchEvent(new MouseEvent(type, { bubbles: true, buttons: 1, ...grid.at(4, 2) }));
         }
     });
     frame.mockRestore();
     expect(read(grid)).toBe(held);
+});
+
+// A tap sends its move, its press and its release in one frame, and a drag this close to the edge scrolls the grid.
+test('a tap at the edge of the grid selects one cell and scrolls nothing', async () => {
+    const grid = await mount();
+    const frame = spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    for (const type of ['mousemove', 'mousedown', 'mouseup']) {
+        act(() => {
+            grid.find(CELLS).dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 895, clientY: 109 }));
+        });
+    }
+    frame.mockRestore();
+    expect([selectionText(grid.context(), 's1', true), grid.find('.sheet-cell-area').scrollLeft]).toEqual(['I6', 0]);
 });
 
 // D5 holds text and is selected; the drop would move, fill or size what a peer's row brings under the drag.
