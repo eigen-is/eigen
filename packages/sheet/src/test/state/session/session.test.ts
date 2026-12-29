@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test';
-import { GRID_ROWS } from '@workspace/formula/text';
+import { GRID_ROWS, toA1 } from '@workspace/formula/text';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
@@ -2247,6 +2247,36 @@ describe('the door: values written past the last line laid out', () => {
         land();
         const landed = counted.map((_, at) => (axis === 'column' ? sheet().value(at, 2) : sheet().value(2, at)));
         expect(landed).toEqual(counted);
+    });
+
+    test.each<[string, Axis, string, (ctx: Context) => void, boolean]>([
+        ['copied', 'column', 'T', handleCopy, false],
+        ['copied, values only,', 'column', 'T', handleCopy, true],
+        ['cut', 'column', 'T', handleCut, false],
+        ['copied', 'row', 'T', handleCopy, false],
+        ['cut', 'row', 'T', handleCut, false],
+        ['copied', 'column', 'S', handleCopy, false],
+        ['cut', 'column', 'S', handleCut, false],
+    ])('a %s whole %s empties a longer one on sheet %s past its own end', (_, axis, onto, take, valuesOnly) => {
+        const place = (at: number): [row: number, column: number] => (axis === 'column' ? [at, 2] : [2, at]);
+        const longer = Object.fromEntries(counted.map((v, at) => [toA1(...place(at)), v]));
+        const { session, sheet, land } = door([
+            { id: 'S', cells: { A1: 'one', ...(onto === 'S' && longer) } },
+            { id: 'T', cells: longer },
+        ]);
+        session.step((ctx, apply, derive) => {
+            pressHeader(axis)(ctx, apply, derive);
+            take(ctx);
+        });
+        session.step((ctx, apply, derive) => {
+            view.changeSheet(ctx, onto);
+            ctx.selections = [{ row: [2, 2], column: [2, 2] }];
+            extendWholeLines(ctx, axis, 2);
+            pasteCopied(valuesOnly)(ctx, apply, derive);
+        });
+        land();
+        const held = counted.map((_, at) => sheet(onto).value(...place(at)));
+        expect(held.filter((value) => value !== null)).toEqual(['one']);
     });
 
     test("a sort of a column selected before a peer's paste sorts all of it", () => {
