@@ -11,7 +11,7 @@ import { cancelLoaded, inTurns, reportFailed } from '@workspace/lib/bulk';
 import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { Contact, CreateContactInput, UpdateContactInput } from '@workspace/lib/types/contact';
 import { toast } from 'sonner';
-import { AppError, appErrorFrom, onEtagWriteError, onMutationError } from '../../api-error';
+import { AppError, appErrorFrom, fetchServer, onEtagWriteError, onMutationError } from '../../api-error';
 import { contactKeys, invalidateContactList, invalidateContactsChanged } from './keys';
 
 const CONTACTS = { one: 'The contact', many: 'contacts' };
@@ -150,7 +150,7 @@ export function useUploadContactAvatar() {
         mutationFn: async (file: File): Promise<string> => {
             const formData = new FormData();
             formData.append('file', file);
-            const res = await fetch(getContactsAvatarUploadUrl(ownerId), {
+            const res = await fetchServer(getContactsAvatarUploadUrl(ownerId), {
                 method: 'POST',
                 body: formData,
                 credentials: 'include',

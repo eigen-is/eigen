@@ -197,7 +197,7 @@ describe('usePrintPdf', () => {
 
         expect(tab?.closed).toBe(true);
         expect(fallbacks).toBe(1);
-        expect(toasts).toEqual(['info: Printing without headers and footers. Failed to fetch']);
+        expect(toasts).toEqual(["info: Printing without headers and footers. Can't reach the server"]);
     });
 
     test('offline or with unsynced edits it prints in the browser and opens no tab', async () => {

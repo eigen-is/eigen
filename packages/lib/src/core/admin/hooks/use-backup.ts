@@ -10,7 +10,7 @@ import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { BackupArtifact, BackupJob, BackupSafetyCopy } from '@workspace/lib/types/backup';
 import { parseBackupArtifactName } from '@workspace/lib/validation';
 import { useEffect, useRef } from 'react';
-import { AppError, appErrorFrom, onMutationError } from '../../api-error';
+import { AppError, appErrorFrom, fetchServer, onMutationError } from '../../api-error';
 import { useIsGuest } from '../../auth/hooks/use-is-guest';
 import { adminKeys, backupKeys, invalidateBackup } from './keys';
 
@@ -104,7 +104,7 @@ export function useUploadBackup() {
             }
             // Raw body, not JSON, and the name in the query: see getBackupUploadUrl. fetch fills in
             // the Content-Length the route checks the bytes against.
-            const response = await fetch(getBackupUploadUrl(file.name), {
+            const response = await fetchServer(getBackupUploadUrl(file.name), {
                 method: 'POST',
                 body: file,
                 credentials: 'include',

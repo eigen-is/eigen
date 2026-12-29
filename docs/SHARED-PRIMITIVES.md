@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2952 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2955 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1370,7 +1370,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1618)
+## Utilities & constants (1621)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1541,6 +1541,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `appErrorFrom` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
 | `appErrorFromBody` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
 | `authFailure` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
+| `fetchServer` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
 | `getErrorMessage` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
 | `isRefusal` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
 | `isStaleWrite` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
@@ -1549,6 +1550,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `onMutationError` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
 | `rethrowUntoasted` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
 | `retryWhenTransformBusy` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
+| `SERVER_UNREACHABLE` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
+| `unreachableError` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
 | `wasToasted` | `@workspace/lib/api-error` | packages/lib/src/core/api-error.ts |
 | `adminApp` | `@workspace/lib/apps` | packages/lib/src/core/apps.ts |
 | `apps` | `@workspace/lib/apps` | packages/lib/src/core/apps.ts |

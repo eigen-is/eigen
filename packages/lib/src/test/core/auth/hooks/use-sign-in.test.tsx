@@ -120,12 +120,10 @@ for (const [what, failure, toast] of [
 }
 
 test('no connection is a toast', async () => {
-    answer = async () => {
-        throw new TypeError('Failed to fetch');
-    };
+    answer = () => realClientModule.authClient.signIn.email({ email: 'anouk@tuimel.example', password: 'secret' });
     const error = await signIn();
     expect(isRefusedCredentials(error)).toBe(false);
-    expect(toasts).toEqual(['Login failed']);
+    expect(toasts).toEqual(["Can't reach the server"]);
 });
 
 // The SSO start's answer for a sign-in by SSO, from the page at `at`, and where the page went then. A load never

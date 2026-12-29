@@ -5,7 +5,7 @@
 
 import { getDriveFileUploadUrl } from '@workspace/lib/api';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { appErrorFromBody } from '../api-error';
+import { appErrorFromBody, unreachableError } from '../api-error';
 import { reviveTimestamp } from '../revive-timestamp';
 
 export type UploadOptions = { onProgress?: (percent: number) => void; signal?: AbortSignal };
@@ -35,7 +35,7 @@ export function uploadFiles(
             const paths: DrivePath[] = JSON.parse(xhr.responseText, reviveTimestamp);
             resolve(paths);
         };
-        xhr.onerror = () => reject(new Error('Upload failed: the server could not be reached'));
+        xhr.onerror = () => reject(unreachableError());
         xhr.onabort = () => reject(signal?.reason);
         signal?.addEventListener('abort', () => xhr.abort(), { once: true });
         xhr.send(formData);
