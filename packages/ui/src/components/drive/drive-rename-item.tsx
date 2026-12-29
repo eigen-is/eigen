@@ -36,8 +36,6 @@ export function DriveRenameItem({ path, open, onOpenChange, onAfterAction }: Dri
             onOpenChange={onOpenChange}
             onSave={handleRename}
             type={isFolder ? 'Folder' : 'File'}
-            ownerId={path.ownerId}
-            mountId={path.mountId}
             folder={folder}
             title={`Rename ${name}`}
             defaultValue={name}

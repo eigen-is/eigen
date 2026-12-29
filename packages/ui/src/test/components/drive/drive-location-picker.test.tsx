@@ -250,8 +250,6 @@ test('Enter in New folder makes the folder and leaves the picker open', async ()
         onSave,
         type: 'Folder',
         title: 'New folder inside',
-        ownerId: 'owner-1',
-        mountId: 'default',
         folder: [],
     });
     await open('folder');
