@@ -90,7 +90,7 @@ import {
     readPersistedDoc,
 } from '../fixtures/transform-results';
 import { linkRels, OFFICE_COLORS, rowsXml, styleSheet, xlsxFixture } from '../fixtures/xlsx';
-import { seedFile } from '../mount-test-helpers';
+import { seedFile, sha256 } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {
@@ -116,10 +116,6 @@ const GARBAGE = Buffer.from([0xde, 0xad, 0xbe, 0xef, 1, 2, 3, 4, 5, 6, 7, 8]);
 // the route seams.
 const PREVIEW_OPTIONS = { ...TRANSFORM_LIMITS.preview, priority: 'foreground' } as const;
 const EXPORT_OPTIONS = { ...TRANSFORM_LIMITS.export, priority: 'foreground' } as const;
-
-function sha256(data: ArrayBuffer | Buffer | string): string {
-    return new Bun.CryptoHasher('sha256').update(data).digest('hex');
-}
 
 // The runner is a process-wide singleton that background search reindexes also drive, so
 // a bare mock can be consumed by an unrelated extract job. Intercept the FIRST job of the

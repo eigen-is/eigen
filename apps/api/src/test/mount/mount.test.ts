@@ -40,17 +40,20 @@ import { replaceContainerDataDb, snapshotContainerDataDb } from '../../lib/versi
 import { SNAPSHOT_NAME_FORMAT } from '../../lib/versioning/timestamp';
 import { VERSIONS_FOLDER_NAME } from '../../lib/versioning/versions-folder';
 import { createGetLocalDatabase, docSchema, FaultStorage, openMountMetadata } from '../fault-storage-helpers';
-import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR, withFailingWrite } from '../mount-test-helpers';
+import {
+    createTestMountConfig,
+    overwriteFile,
+    seedFile,
+    sha256,
+    TEST_ACTOR,
+    withFailingWrite,
+} from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 import { countLoopTurns, eventually, present } from '../wait-test-helpers';
 
 const TEST_DIR = join(TEST_DATA_DIR, 'mount');
 const OWNER_ID = 'test-owner-id';
-
-function sha256(content: string): string {
-    return new Bun.CryptoHasher('sha256').update(content).digest('hex');
-}
 
 beforeAll(() => {
     mkdirSync(TEST_DIR, { recursive: true });
