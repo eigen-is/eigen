@@ -193,7 +193,7 @@ export function movedRule(
     const start = seriesDay(before);
     const days = daysBetween(from, to);
     const { until, ...options } = wallClockRule(rrule, before.timezone);
-    const { freq, byweekday, bymonthday, byyearday, byweekno, bysetpos } = options;
+    const { freq, byweekday, bymonthday, byyearday, byweekno } = options;
     // An UNTIL earlier in the day than the series starts leaves that day out.
     const wall = before.timezone ? wallClockDate(before.startTime, before.timezone) : before.startTime;
     const clock = wall.getTime() - start.getTime();
@@ -231,8 +231,9 @@ export function movedRule(
     }
 
     const [named, ...others] = [byweekday ?? [], bymonthday ?? [], byyearday ?? [], byweekno ?? []].flat();
-    const turns = named instanceof Weekday && !named.n && !others.length && !bysetpos;
-    const weeks = freq === RRule.WEEKLY ? days - (days % 7) : 0;
+    const isWeekly = freq === RRule.WEEKLY;
+    const turns = (isWeekly || freq === RRule.DAILY) && named instanceof Weekday && !others.length;
+    const weeks = isWeekly ? days - (days % 7) : 0;
     // A date the rule doesn't give, such as an RDATE's, moves alone.
     const along = !isDate ? 0 : turns || named === undefined ? days : weeks;
     const moved = turns ? { ...options, byweekday: new Weekday(wrap(named.weekday + along, 7)) } : options;

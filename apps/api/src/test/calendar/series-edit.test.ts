@@ -584,6 +584,13 @@ describe('A rule kept on a series that moves to another day', () => {
             ['2027-01-04', '2027-01-18', '2027-02-01', '2027-02-15'],
         ],
         [
+            'on every Monday of every second month',
+            'FREQ=MONTHLY;INTERVAL=2;BYDAY=MO;COUNT=4',
+            ['2027-01-04', '2027-01-02'],
+            'all',
+            ['2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25'],
+        ],
+        [
             'on the second Monday of two months together',
             'FREQ=YEARLY;BYMONTH=1,2;BYDAY=MO;BYSETPOS=2',
             ['2027-01-11', '2027-01-13'],
