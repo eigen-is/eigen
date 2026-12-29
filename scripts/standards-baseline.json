@@ -6,30 +6,6 @@
     "apps/api/src/lib/home/home.ts": 1,
     "apps/api/src/lib/mount/document-db.ts": 1,
     "apps/api/src/scripts/demo/author-fixtures.ts": 1,
-    "apps/index/scripts/build-search-index.ts": 2,
-    "apps/index/scripts/prerender.tsx": 1,
-    "apps/index/src/content/manifest.ts": 1,
-    "packages/lib/src/core/deep-merge.ts": 1,
-    "packages/lib/src/core/search/pagefind.ts": 1
-  },
-  "non-null-assertions": {
-    "apps/api/src/lib/calendar/calendar.ts": 2,
-    "apps/api/src/lib/contacts/contacts.ts": 2,
-    "apps/api/src/lib/drive/drive.ts": 1,
-    "apps/api/src/lib/mail/maildir-store.ts": 1,
-    "apps/api/src/lib/notification-center/notification-center.ts": 1,
-    "packages/ui/src/lib/eigenAppRouter.tsx": 1
-  },
-  "interface-decls": 1,
-  "biome-ignore": 10,
-  "jsdoc-blocks": 0,
-  "raw-colors": 0,
-  "list-without-error": {
-    "packages/lib/src/core/comments/hooks/use-comment-lifecycle.ts": 1,
-    "packages/ui/src/components/chat/chat-create-wizard.tsx": 1
-  },
-  "unused-primitive-types": 0,
-  "test-as-casts": {
     "apps/api/src/test/acl/raw-databases.test.ts": 3,
     "apps/api/src/test/auth/sso-sign-in.test.ts": 1,
     "apps/api/src/test/backup/restore.test.ts": 3,
@@ -71,12 +47,17 @@
     "apps/docs/src/test/components/docs/editor.test.tsx": 3,
     "apps/drive/src/test/routes/trash.test.tsx": 1,
     "apps/drive/src/test/routes/visitor.test.tsx": 1,
+    "apps/index/scripts/build-search-index.ts": 2,
+    "apps/index/scripts/prerender.tsx": 1,
+    "apps/index/src/content/manifest.ts": 1,
     "apps/mail/src/test/routes/mail-accounts.test.tsx": 4,
     "apps/mail/src/test/routes/mail-drafts.test.tsx": 1,
     "apps/sheets/src/test/components/sheets/editor.test.tsx": 3,
     "apps/slides/src/test/components/slides/present-mode.test.ts": 1,
     "apps/space/src/test/components/space/profile-editor.test.tsx": 1,
     "apps/stickies/src/test/components/stickies/hooks/use-edge-paging.test.tsx": 1,
+    "packages/lib/src/core/deep-merge.ts": 1,
+    "packages/lib/src/core/search/pagefind.ts": 1,
     "packages/lib/src/test/core/admin/hooks/use-backup.test.ts": 1,
     "packages/lib/src/test/core/admin/hooks/use-server-backup.test.ts": 1,
     "packages/lib/src/test/core/api.test.ts": 1,
@@ -178,7 +159,12 @@
     "packages/ui/src/test/hooks/use-nudge-burst.test.ts": 2,
     "packages/ui/src/test/visitor-server.ts": 1
   },
-  "test-non-null-assertions": {
+  "non-null-assertions": {
+    "apps/api/src/lib/calendar/calendar.ts": 2,
+    "apps/api/src/lib/contacts/contacts.ts": 2,
+    "apps/api/src/lib/drive/drive.ts": 1,
+    "apps/api/src/lib/mail/maildir-store.ts": 1,
+    "apps/api/src/lib/notification-center/notification-center.ts": 1,
     "apps/api/src/test/backup/snapshot.test.ts": 1,
     "apps/api/src/test/calendar/calendar-inbound-request.test.ts": 1,
     "apps/api/src/test/calendar/calendar-invite-cancellation.test.ts": 1,
@@ -213,8 +199,18 @@
     "packages/lib/src/test/core/mail/hooks/use-transfer.test.ts": 2,
     "packages/sheet/src/test/state/events/mouse-cell.test.ts": 2,
     "packages/sheet/src/test/state/modules/cell-glyph.test.ts": 6,
+    "packages/ui/src/lib/eigenAppRouter.tsx": 1,
     "packages/ui/src/test/hooks/use-element-size.test.ts": 1
   },
+  "interface-decls": 1,
+  "biome-ignore": 10,
+  "jsdoc-blocks": 0,
+  "raw-colors": 0,
+  "list-without-error": {
+    "packages/lib/src/core/comments/hooks/use-comment-lifecycle.ts": 1,
+    "packages/ui/src/components/chat/chat-create-wizard.tsx": 1
+  },
+  "unused-primitive-types": 0,
   "test-missing-throw": {
     "apps/admin/src/test/components/admin/hooks/use-page-draft.test.tsx": 1,
     "apps/admin/src/test/components/admin/landing-page-settings.test.tsx": 1,

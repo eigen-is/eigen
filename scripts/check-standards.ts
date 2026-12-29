@@ -297,8 +297,8 @@ type Metric = {
     hardZero: boolean;
     // Ratcheted per file: a file without an allowance is allowed none.
     perFile?: true;
-    // Counted in test files, and only there.
-    tests?: true;
+    // Counted in test files and only there, or with 'too' in the sources and the tests alike.
+    tests?: true | 'too';
     count: (file: SourceFile) => number;
     // What the author does about a hit, printed under the failure.
     fix?: string;
@@ -332,14 +332,18 @@ const METRICS: readonly Metric[] = [
         label: '`as Type` casts',
         hardZero: false,
         perFile: true,
+        tests: 'too',
         count: casts,
+        fix: 'Narrow with instanceof or a type guard, or fix the type at its source. In a test, type the fixture as what it stands for, or parse an answer with assertJson<T>. See docs/CODE-EXAMPLES.md § Standards Gates.',
     },
     {
         id: 'non-null-assertions',
         label: '`!` non-null assertions',
         hardZero: false,
         perFile: true,
+        tests: 'too',
         count: nonNullAssertions,
+        fix: `Narrow the value, or fix the type at its source. In a test: ${PRESENT_FIX}`,
     },
     {
         id: 'interface-decls',
@@ -521,24 +525,6 @@ const METRICS: readonly Metric[] = [
         fix: 'The engine keeps nothing between calls and computes the same on every machine: hold state on the Evaluator or a Frame, take a draw through the RANDOM parameter, and order and show text by rules of its own. See docs/CODE-EXAMPLES.md § Standards Gates.',
     },
     {
-        id: 'test-as-casts',
-        label: '`as Type` casts in tests',
-        hardZero: false,
-        perFile: true,
-        tests: true,
-        count: casts,
-        fix: 'Narrow with instanceof or a type guard, type the fixture as what it stands for, or parse an answer with assertJson<T>. See docs/CODE-EXAMPLES.md § Standards Gates.',
-    },
-    {
-        id: 'test-non-null-assertions',
-        label: '`!` non-null assertions in tests',
-        hardZero: false,
-        perFile: true,
-        tests: true,
-        count: nonNullAssertions,
-        fix: PRESENT_FIX,
-    },
-    {
         id: 'test-missing-throw',
         label: '`if (!x) throw` in tests',
         hardZero: false,
@@ -621,7 +607,7 @@ for (const file of sources) {
     if (!/\.tsx?$/.test(path) || path.endsWith('.d.ts')) continue;
     if (!workspaces.some((dir) => path.startsWith(`${dir}/`))) continue;
     for (const metric of METRICS) {
-        if (isTest(path) !== (metric.tests ?? false)) continue;
+        if (metric.tests !== 'too' && isTest(path) !== (metric.tests ?? false)) continue;
         const hits = metric.count(file);
         if (hits === 0) continue;
         counts.set(metric.id, (counts.get(metric.id) ?? 0) + hits);
