@@ -136,4 +136,3 @@ Calendar does what people do in Google Calendar every day.
 - **Big forms open full screen on a phone** ([FORMS.md](FORMS.md#on-a-phone-a-form-keeps-its-desktop-shell)) (M): New event is a small box over the page now. A long page's Save stays in view.
 - **Dialog cleanup rounds 3 and 4** ([LAYOUT.md](LAYOUT.md#a-dialog-is-wide-unless-it-is-small-and-has-nothing-to-type-in)) (M): One pattern each for confirm texts, pickers, people lists and popovers. Each item needs the owner's go, with screenshots.
 - **Command palette v2** ([proposal](proposals/PROPOSAL_COMMAND_PALETTE.md)) (M): Actions on a result, scopes for events and chats, and paste or drop into the palette.
-- **The owner's text for the About pages** ([HELP-CENTER.md](HELP-CENTER.md#the-about-pages)) (M): The twelve pages are first drafts.
