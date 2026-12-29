@@ -106,6 +106,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **A full or failing disk** — a file, a mail attachment or a copy that doesn't fit on the server's disk fails with an error instead of being saved cut short. Settings the disk can't read for a moment no longer fall back to the defaults. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **A drive that can't open** — the owner of the server gets a notification that names it, at most once a day, and the team's other drives stay in the sidebar. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Backups that miss a file** — a backup that can't read a file on the server fails or names what it left out, where it ended as a success without it
+- **Installing with one line** — `curl -fsSL https://eigen.is/install | sh` runs to its end on Debian and Ubuntu, where it stopped with "Cannot set tty process group"
 - **Restoring a server with S3 drives** — `./eigen restore` no longer puts an older version over a file that finished uploading while the restore was being prepared
 - **Version history** — every version of the last 24 hours stays, where one you saved, or one from before a restore or an import, could be gone within the hour. While you work, Eigen saves one at most every ten minutes
 - **Servers that host no mail** — Eigen no longer gives mail apps its own address as the mail server, which could keep Thunderbird from finding your real provider
