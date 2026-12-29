@@ -23,7 +23,8 @@ afterAll(() => {
 });
 
 // A JPEG only exiftool can read: a real EXIF thumbnail in the given color plus a truncated scan, so sharp's own decode
-// fails and the worker falls through to exiftool, its only path that needs a file on disk. The color makes each conversion's output traceable back to its own input.
+// fails and the worker falls through to exiftool, its only path that needs a file on disk. The color tells which input
+// an output came from.
 async function thumbnailOnlyJpeg(name: string, background: { r: number; g: number; b: number }): Promise<Buffer> {
     fs.mkdirSync(TMP_DIR, { recursive: true });
     const thumbPath = path.join(TMP_DIR, `${name}-thumb.jpg`);
