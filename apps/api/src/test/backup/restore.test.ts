@@ -93,6 +93,7 @@ import {
     getTestContext,
     listenOnPort,
     openMetadataFile,
+    sendJson,
     stopListening,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -1195,7 +1196,7 @@ describe('Backup restore after the user is deleted', () => {
         expect(rows.map((row) => row.targetIdentifier)).not.toContain('Mixed.Case@External.Test');
     });
 
-    test('re-inserts the auth and share rows, and the user can sign in again', async () => {
+    test('re-inserts the auth and share rows, and the user can sign in again once reactivated', async () => {
         const del = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${deleted.id}`, {
             method: 'DELETE',
         });
@@ -1214,6 +1215,10 @@ describe('Backup restore after the user is deleted', () => {
             .all();
         expect(shares.map((row) => row.targetIdentifier)).toEqual([SHARE_TARGET]);
 
+        const reactivated = await sendJson(ctx.alice.user.sessionToken, 'PUT', `/settings/user/${deleted.id}/active`, {
+            active: true,
+        });
+        expect(reactivated.status).toBe(200);
         const signIn = await auth.api.signInEmail({
             returnHeaders: true,
             body: { email: deleted.email, password: PASSWORD },

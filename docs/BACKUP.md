@@ -147,7 +147,7 @@ A per-home restore starts on **Restore**, which asks first, naming the home. The
 5. The home is evicted (`evictHome`). `Home.close` first runs the callbacks of its holders, so the home's event streams end and its collab sockets close with 1013, and only then closes its parts.
 6. Two renames on one disk swap the home: the home folder goes aside as `<id>.pre-restore-<date>-<time>`, dated by the swap (a deleted user has none), and the unpacked home takes its place. The avatar is copied in only when the server has none. Then the home's data epoch rotates.
 7. The mark clears and the home is opened, so a remote mount's queue starts draining at once. The first load runs migrations and reseeds the byte counters.
-8. Only then do the rows step 2 judged go in: the identity rows into `users3.db` and the missing share rows. A missing user is inserted from the archive; a present one is left alone. Nothing takes a row back and nothing rolls the folder back for them. Each write inserts only what is missing, so a failure here ends the job with the home restored, and a retry finishes it.
+8. Only then do the rows step 2 judged go in: the identity rows into `users3.db` and the missing share rows. A missing user is inserted from the archive, deactivated ([A restore never grants privilege](#a-restore-never-grants-privilege)); a present one is left alone. Nothing takes a row back and nothing rolls the folder back for them. Each write inserts only what is missing, so a failure here ends the job with the home restored, and a retry finishes it.
 
 Accepted: step 2 looks the email up in lower case, while `user.email`'s UNIQUE is case-sensitive, so an account stored with capitals, which only an older build or a hand edit leaves, is missed and the insert adds a second account on that address in another case. better-auth stores every address it is given in lower case. Reopen if such accounts show up.
 
@@ -166,6 +166,7 @@ So a Full + S3 member restores any home, and a Full member a home without `s3` m
 - Only this owner's rows. A row that names anybody else is dropped and logged, a `user` row of another id included. Exactly one `user` row must carry this home's id and the manifest's email, or nothing is inserted.
 - No privilege. The restored user is a plain user of this server's organization, whatever the archive says, with no sign-in provider's login and no mark that would let one link the account (`emailVerified`). An admin before the restore is made one again by hand.
 - No teams this server lacks. A membership of a team that is not on this server is dropped.
+- No way in. A deleted member comes back deactivated, so the password and app passwords in the archive open nothing until an admin clicks **Reactivate** ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#deactivate-closes-every-way-in-and-keeps-everything)). The archive can be older than a password reset or the end of a team membership, and Reactivate lets the member in as the archive had them. An admin who doesn't want the old password, app passwords or teams back first resets the password and takes the member out of those teams. A member who still exists keeps their own rows, deactivated or not.
 
 A restore that brings a deleted member back also removes them from the former members (`former_member` in `users3.db`), since the inserts pass no auth hook.
 
