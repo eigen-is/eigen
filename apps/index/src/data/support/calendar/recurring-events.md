@@ -48,7 +48,11 @@ The first occurrence falls on the first day your schedule names. When you pick o
 
 You get all three choices on every occurrence, also on one you already changed on its own. When you change how the event repeats or change whether it is private, **This event** is left out, since the choice is for the series. Only the changes you make are copied to the other occurrences, so an occurrence you gave its own title or time before keeps it.
 
-To move a repeating event to another day, change the date of one occurrence and choose **This and following events** or **All events in series**. The series then repeats on the new day, and occurrences you changed or deleted on their own move along with it. A month without the new day, such as April for the 31st, has no occurrence, and one you changed there is deleted. A schedule with several weekdays keeps its days when you move one occurrence to another day of the week. To change the days, choose **Custom…** again. A new schedule such as every two weeks counts from the occurrence you opened.
+To move a repeating event to another day, change the date of one occurrence and choose **This and following events** or **All events in series**. The series then repeats on the new day, and occurrences you changed or deleted on their own move along with it. A month without the new day, such as April for the 31st, has no occurrence, and one you changed there is deleted. A schedule with several weekdays keeps its days when you move one occurrence to another day of the week. To change the days, choose **Custom…** again.
+
+To change how the event repeats, open an occurrence, pick another schedule and choose **This and following events** or **All events in series**. The new schedule counts from the occurrence you opened. Occurrences you changed or deleted stay as they are on days the new schedule still has, and the changes on other days are dropped. When you move the event to a Tuesday and also pick **Weekly on Tuesday**, that is a move, and they all move along.
+
+If the new schedule stops too early, Calendar doesn't save it and says "This schedule ends before the date you opened. Choose a later end, or This and following events."
 
 To stop a series from a given date, open an occurrence after the first one, set the dropdown to **Does not repeat** and choose **This and following events**. That occurrence becomes a single event, and the ones after it are deleted.
 
