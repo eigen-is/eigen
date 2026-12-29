@@ -383,6 +383,18 @@ describe('the grid follows the selection and the scroll past its end, as Excel h
         },
     );
 
+    test.each<[Axis]>([['column'], ['row']])('a whole %s keeps the grid laid out up to its focus', (axis) => {
+        const ctx = bookContext(workbookOf({}));
+        ctx.selections = [{ row: [149, 149], column: [49, 49] }];
+        settleView(ctx, 'all', true);
+        extendWholeLines(ctx, axis, 0);
+        settleView(ctx, 'all', true);
+        expect([ctx.visibledatarow.length, ctx.visibledatacolumn.length]).toEqual([150, 50]);
+        const [{ top, height, left, width }] = ctx.selections ?? [];
+        const [rowHeight, colWidth] = [ctx.defaultrowlen, ctx.defaultcollen];
+        expect([top, height, left, width]).toEqual([149 * rowHeight, rowHeight - 1, 49 * colWidth, colWidth - 1]);
+    });
+
     test('Shift and an arrow key stretch the range past the end, and no further than the grid can', () => {
         const ctx = bookContext(workbookOf({}));
         ctx.selections = [{ row: [98, 99], column: [0, 0], row_focus: 98, column_focus: 0 }];

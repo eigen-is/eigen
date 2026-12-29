@@ -17,7 +17,7 @@ import { closeCellEditor } from './modules/cell-editor';
 import { forgetChartDrawings } from './modules/chart';
 import { forgetRules } from './modules/condition-format';
 import { createFilterOptions } from './modules/filter';
-import { normalizeSelection } from './modules/selection';
+import { focusOf, normalizeSelection } from './modules/selection';
 import type { GlobalCache } from './types';
 
 type Runs = ReturnType<Sheet['lines']>;
@@ -131,7 +131,7 @@ export function followScroll(cache: GlobalCache, area: HTMLElement): boolean {
 
 // The current sheet's geometry, gridlines, selection and filter boxes. Excel's grid has no end, so the view's grows
 // past the sheet's to every selection, the line `row` or `column` a move selects and a screen past the scroll. A whole
-// row or column ends where the grid does, so it grows nothing.
+// row or column ends where the grid does, so along its length only its focus counts.
 function layOut(ctx: Context, row = 0, column = 0): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return;
@@ -145,12 +145,12 @@ function layOut(ctx: Context, row = 0, column = 0): void {
     const rows = Math.max(
         shown.rows,
         row + 1,
-        ...selections.map((held) => (held.column_select ? 0 : (held.row.at(-1) ?? 0) + 1)),
+        ...selections.map((held) => (held.column_select ? focusOf(held).row : (held.row.at(-1) ?? 0)) + 1),
     );
     const columns = Math.max(
         shown.columns,
         column + 1,
-        ...selections.map((held) => (held.row_select ? 0 : (held.column.at(-1) ?? 0) + 1)),
+        ...selections.map((held) => (held.row_select ? focusOf(held).column : (held.column.at(-1) ?? 0)) + 1),
     );
     const filtered = [...sheet.records('filterColumn').values()].flatMap((filter) => filter.rows);
     const rowReach = ctx.scrollTop + 2 * ctx.cellmainHeight;
