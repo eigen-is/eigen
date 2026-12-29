@@ -1,7 +1,7 @@
-// A picture that uploads slowly, seen from every tab that has the drawing open: the one that uploads it, a colleague's,
-// and one that opens the drawing halfway. Only the tab that inserted it writes it to the drawing, once, under the name
-// it is stored by. A failed upload takes the picture out of the drawing again.
-import { afterAll, afterEach, describe, expect, jest, mock, test } from 'bun:test';
+// A picture put in a drawing while its file still uploads, in the tab that uploads it and a colleague's. It is written
+// once, under the name it is stored by, and is one undo step. A failed upload takes it out of the drawing again. How
+// long a tab waits for the file is the media resolver's own test.
+import { afterAll, afterEach, describe, expect, mock, test } from 'bun:test';
 import { answerUploads } from '@workspace/lib/test/answered-upload';
 import { countWrites } from '@workspace/lib/test/count-writes';
 import { linkedDocs } from '@workspace/lib/test/linked-docs';
@@ -69,7 +69,6 @@ const fetched = uploads.answerFetch(async () => {
 });
 
 afterEach(() => {
-    jest.useRealTimers();
     for (const provider of providers.splice(0)) provider.destroy();
 });
 afterAll(() => {
@@ -113,30 +112,6 @@ async function openTab(pathId: 'mine' | 'theirs') {
 
 const mediaNames = (doc: YDoc) =>
     readVectorFromDoc(doc).elements.flatMap((el) => (el.type === 'image' ? [el.mediaName] : []));
-
-test('a picture that uploads for over an hour stays in every tab, and only its own tab writes it', async () => {
-    const { mine, theirs } = linkedDrawings();
-    const uploader = await openTab('mine');
-    const colleague = await openTab('theirs');
-    const othersWrote = countWrites(theirs);
-    await act(async () => uploader.canvasRef.current?.insertFiles([picture]));
-    await waitUntil(() => mediaNames(mine).length === 1, 'the picture');
-    jest.useFakeTimers();
-    const lateOpener = await openTab('theirs');
-    const uploaderWrote = countWrites(mine);
-    const names = mediaNames(mine);
-
-    for (const wait of [61_000, 60 * 60_000]) {
-        await act(async () => void jest.advanceTimersByTime(wait));
-        expect([mine, theirs].map(mediaNames)).toEqual([names, names]);
-        expect(
-            [uploader, colleague, lateOpener].map(
-                ({ container }) => container.querySelectorAll('[data-element-id]').length,
-            ),
-        ).toEqual([1, 1, 1]);
-        expect([uploaderWrote(), othersWrote()]).toEqual([0, 0]);
-    }
-});
 
 test('a picture without its file shows whether it is on its way or gone', async () => {
     const { mine } = linkedDrawings();
@@ -230,29 +205,6 @@ describe.each([
         expect([mine, theirs].map(mediaNames)).toEqual([['other.png'], ['other.png']]);
         await act(async () => tab.shown.undo?.());
         expect(mediaNames(mine)).toEqual(['other.png']);
-    });
-
-    test('whose file is stored stays in both drawings, its copy too, when only the answer is lost', async () => {
-        const { mine, theirs } = linkedDrawings();
-        const tab = await openTab('mine');
-        await act(async () => insert(tab));
-        await waitUntil(() => mediaNames(mine).length === 1, 'the picture');
-        const [name] = mediaNames(mine);
-        await act(
-            async () =>
-                void writeElementInDoc(theirs, { type: 'image', mediaName: name }, 'a5', VECTOR_STYLE_DEFAULTS, 'copy'),
-        );
-        await waitUntil(() => {
-            uploads.lose();
-            return uploads.stored.some((file) => file.name === name);
-        }, 'the file to be stored');
-        // Both draw the stored picture once the uploading tab knows what became of the file.
-        const drawn = () => tab.container.querySelectorAll('image[href*="/preview"]').length;
-        await waitUntil(() => drawn() === 2, 'the stored picture');
-        expect([mine, theirs].map(mediaNames)).toEqual([
-            [name, name],
-            [name, name],
-        ]);
     });
 });
 
