@@ -4,7 +4,7 @@
 // can't hold is dropped and counted.
 
 import { inQuotes, rangeToA1, toA1 } from '@workspace/formula/text';
-import type { DataValidationRule, ScaleStop, SingleRange, ValueCondition } from '@workspace/lib/sheets';
+import type { DataValidationRule, ScaleStop, ValueCondition } from '@workspace/lib/sheets';
 import { isRuleNumber, isValueCondition, stopValue, VALUE_COUNT } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, SheetRef } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
@@ -53,9 +53,9 @@ export function sheetRules(sheet: Sheet, context: RulesContext): SheetRules {
             return [];
         }
         const name = `val${context.validations.length + 1}`;
-        const base = cellAddress(context.name, ranges[0].row[0], ranges[0].column[0]);
+        const base = cellAddress(context.name, ranges[0][0], ranges[0][1]);
         context.validations.push(validationXml(name, condition, rule, base));
-        return [{ ranges: ranges.map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]), name }];
+        return [{ ranges, name }];
     });
     return {
         formats:
@@ -211,10 +211,10 @@ function quoted(text: string): string {
 // None for a tick box, which is the editor's own.
 function validationCondition(
     rule: DataValidationRule,
-    { row, column }: SingleRange,
+    [row, column]: Rect,
     { sheetName }: RulesContext,
 ): string | undefined {
-    const cell = `[.${toA1(row[0], column[0])}]`;
+    const cell = `[.${toA1(row, column)}]`;
     switch (rule.type) {
         case 'list': {
             const items =

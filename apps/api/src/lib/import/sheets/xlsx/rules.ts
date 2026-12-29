@@ -3,7 +3,7 @@
 // emits is charged before it is built: the ranges a format or a validation holds, and their text.
 
 import type { SheetFinder } from '@workspace/formula/text';
-import type { DataValidationRule, RuleLook, ScaleStop, SingleRange } from '@workspace/lib/sheets';
+import type { DataValidationRule, RuleLook, ScaleStop } from '@workspace/lib/sheets';
 import {
     columnLabelToIndex,
     isValueCondition,
@@ -28,7 +28,6 @@ import {
     listRule,
     placeFormats,
     placeValidations,
-    rectOf,
     ruleText,
     stopLimit,
     unquoted,
@@ -122,7 +121,7 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
             if (rules.length === 0) continue;
             // Every rule holds all the block's ranges, which a sqref can repeat by the million: a range is charged once
             // for each rule before it is built.
-            const ranges: SingleRange[] = [];
+            const ranges: Rect[] = [];
             for (const range of rangesOf(sqrefOf(block) ?? '', context)) {
                 context.charge(rules.length, 0);
                 ranges.push(range);
@@ -140,12 +139,12 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
                     texts.reduce((length, text) => length + text.length, 0),
                 );
                 // A comparison with a date in a 1904 workbook counts from 1904, as its cells' serials did.
-                const days = context.dates.has(cellKey(ranges[0].row[0], ranges[0].column[0])) ? DAYS_1904 : 0;
-                const format = mapCfRule(rule, formulas, scale, lookOf(rule), ranges, context, days);
+                const days = context.dates.has(cellKey(ranges[0][0], ranges[0][1])) ? DAYS_1904 : 0;
+                const format = mapCfRule(rule, formulas, scale, lookOf(rule), ranges[0], context, days);
                 if (format)
                     formats.push({
                         priority: Number.parseInt(xmlAttr(rule, '', 'priority') ?? '', 10) || 0,
-                        ranges: ranges.map(rectOf),
+                        ranges,
                         format,
                     });
                 else context.lost('conditional-formats-dropped');
@@ -187,7 +186,7 @@ export function readRules(rest: XmlElement | undefined, context: RulesContext): 
             }
             // A rule is stored once over its ranges, so its text is charged once, and each range as one cell.
             context.charge(0, ruleText(rule));
-            const ranges: SingleRange[] = [];
+            const ranges: Rect[] = [];
             for (const range of rangesOf(sqrefOf(element) ?? '', context)) {
                 context.charge(1, 0);
                 ranges.push(range);
@@ -204,7 +203,7 @@ const SQREF_RANGE =
 
 // A sqref's ranges, corners in order and cut to the grid; a piece that is no reference, or starts past the grid, is
 // skipped. A corner past the grid is read here, which parseA1Range refuses.
-function* rangesOf(sqref: string, context: RulesContext): Generator<SingleRange> {
+function* rangesOf(sqref: string, context: RulesContext): Generator<Rect> {
     for (const [reference] of sqref.matchAll(/\S+/g)) {
         context.chargeElements(1);
         const match = SQREF_RANGE.exec(reference);
@@ -215,10 +214,8 @@ function* rangesOf(sqref: string, context: RulesContext): Generator<SingleRange>
         const top = Math.min(...rows);
         const left = Math.min(...columns);
         if (top < 0 || left < 0 || top >= REFERENCE_ROW_COUNT || left >= REFERENCE_COLUMN_COUNT) continue;
-        yield {
-            row: [top, Math.min(Math.max(...rows), REFERENCE_ROW_COUNT - 1)],
-            column: [left, Math.min(Math.max(...columns), REFERENCE_COLUMN_COUNT - 1)],
-        };
+        const bottom = Math.min(Math.max(...rows), REFERENCE_ROW_COUNT - 1);
+        yield [top, left, bottom, Math.min(Math.max(...columns), REFERENCE_COLUMN_COUNT - 1)];
     }
 }
 
@@ -241,7 +238,7 @@ function mapCfRule(
     formulas: string[],
     scale: ReadScale,
     look: RuleLook | undefined,
-    ranges: SingleRange[],
+    first: Rect,
     { palette, key }: RulesContext,
     days: number,
 ): ReadFormat | undefined {
@@ -270,7 +267,6 @@ function mapCfRule(
 
     const styled = (condition: ReadCondition | undefined): ReadFormat | undefined =>
         condition && { type: 'default', look: { ...look }, ...(flag('stopIfTrue') && { stop: 1 }), ...condition };
-    const first = rectOf(ranges[0]);
     const operator = xmlAttr(rule, '', 'operator') ?? '';
     if (type === 'cellIs' && isValueCondition(operator))
         return styled(comparison(operator, formulas, first, { key, days }));

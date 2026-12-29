@@ -2,22 +2,16 @@
 // the last in order has the cell. The ranges go in order of their top-left cells and the rules in order of their first
 // range, so one workbook always writes the same file.
 
-import type { DataValidationRule, SingleRange } from '@workspace/lib/sheets';
-import {
-    coalescedRanges,
-    MAX_RULE_RANGES,
-    REFERENCE_COLUMN_COUNT,
-    REFERENCE_ROW_COUNT,
-    rangesOverlap,
-} from '@workspace/lib/sheets';
+import type { DataValidationRule } from '@workspace/lib/sheets';
+import { coalescedRanges, MAX_RULE_RANGES, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
-import { rangeWithout } from '@workspace/sheet/engine';
+import { meets, outsideOf } from '@workspace/lib/sheets/rect';
 import type { Lost } from '../../document/transform/protocol';
 
-type Validation = { ranges: SingleRange[]; rule: DataValidationRule };
+type Validation = { ranges: readonly Rect[]; rule: DataValidationRule };
 
 export function apartValidations(rules: readonly [string, Readonly<ValidationRecord>][], lost: Lost): Validation[] {
-    const topLeft = (a: SingleRange, b: SingleRange) => a.row[0] - b.row[0] || a.column[0] - b.column[0];
+    const topLeft = (a: Rect, b: Rect) => a[0] - b[0] || a[1] - b[1];
     return withoutOverlaps(rules, lost)
         .map(({ ranges, rule }) => ({ ranges: [...ranges].sort(topLeft), rule }))
         .sort((a, b) => topLeft(a.ranges[0], b.ranges[0]));
@@ -29,13 +23,12 @@ function withoutOverlaps(rules: readonly [string, Readonly<ValidationRecord>][],
     const kept: Validation[] = [];
     // The rules from the last down. The index holds the ranges of the rules already walked, the later ones.
     const above = rangeIndex();
-    const aboveBounds: SingleRange[] = [];
-    for (const [, { ranges: rects, rule }] of rules.toReversed()) {
-        const ranges = rects.map(rangeOf);
+    const aboveBounds: Rect[] = [];
+    for (const [, { ranges, rule }] of rules.toReversed()) {
         const bounds = boundsOf(ranges);
-        let cut = ranges;
+        let cut: readonly Rect[] = ranges;
         // A rule whose bounds meet no later rule's bounds loses no cell, and asks the index nothing.
-        if (aboveBounds.some((later) => rangesOverlap(later, bounds))) {
+        if (aboveBounds.some((later) => meets(later, bounds))) {
             let cuts = false;
             const pieces = ranges.flatMap((range) => {
                 const overlapping = above.overlapping(range);
@@ -53,19 +46,16 @@ function withoutOverlaps(rules: readonly [string, Readonly<ValidationRecord>][],
     return kept;
 }
 
-// The range a rectangle names, as the cuts and the index take one.
-function rangeOf([top, left, bottom, right]: Rect): SingleRange {
-    return { row: [top, bottom], column: [left, right] };
-}
-
 // The smallest range around a rule's ranges. A spread would overflow the stack on a rule of many ranges.
-function boundsOf(ranges: readonly SingleRange[]): SingleRange {
-    const bounds = { row: [...ranges[0].row], column: [...ranges[0].column] };
-    for (const { row, column } of ranges) {
-        bounds.row = [Math.min(bounds.row[0], row[0]), Math.max(bounds.row[1], row[1])];
-        bounds.column = [Math.min(bounds.column[0], column[0]), Math.max(bounds.column[1], column[1])];
+function boundsOf(ranges: readonly Rect[]): Rect {
+    let [top, left, bottom, right] = ranges[0];
+    for (const range of ranges) {
+        top = Math.min(top, range[0]);
+        left = Math.min(left, range[1]);
+        bottom = Math.max(bottom, range[2]);
+        right = Math.max(right, range[3]);
     }
-    return bounds;
+    return [top, left, bottom, right];
 }
 
 // The index keeps a range in the first of three grids where it covers at most MAX_TILES tiles: square tiles of this
@@ -77,19 +67,19 @@ const MAX_TILES = 16;
 // grid. A range too large for every grid, such as the whole sheet, is rare and kept in a list every lookup checks.
 function rangeIndex() {
     const grids = [tileGrid(TILE, TILE), tileGrid(TILE, REFERENCE_COLUMN_COUNT), tileGrid(REFERENCE_ROW_COUNT, TILE)];
-    const large: SingleRange[] = [];
+    const large: Rect[] = [];
     return {
-        add(range: SingleRange): void {
+        add(range: Rect): void {
             const grid = grids.find((candidate) => candidate.tileCount(range) <= MAX_TILES);
             if (grid) grid.add(range);
             else large.push(range);
         },
-        overlapping(range: SingleRange): SingleRange[] {
+        overlapping(range: Rect): Rect[] {
             // A range over several tiles is in each of them, and is found once.
-            const hits = new Set(large.filter((other) => rangesOverlap(other, range)));
+            const hits = new Set(large.filter((other) => meets(other, range)));
             for (const grid of grids) {
                 for (const tile of grid.tilesNear(range)) {
-                    for (const other of tile) if (rangesOverlap(other, range)) hits.add(other);
+                    for (const other of tile) if (meets(other, range)) hits.add(other);
                 }
             }
             return [...hits];
@@ -99,14 +89,14 @@ function rangeIndex() {
 
 // Ranges kept in every tile of `rows` by `columns` cells they cover.
 function tileGrid(rows: number, columns: number) {
-    const tiles = new Map<number, SingleRange[]>();
+    const tiles = new Map<number, Rect[]>();
     const across = Math.ceil(REFERENCE_COLUMN_COUNT / columns);
     // A range past the sheet's last column is kept in the last tile across, so no two tiles share a key.
-    const spanOf = ({ row, column }: SingleRange) => ({
-        top: Math.floor(row[0] / rows),
-        bottom: Math.floor(row[1] / rows),
-        left: Math.min(across - 1, Math.floor(column[0] / columns)),
-        right: Math.min(across - 1, Math.floor(column[1] / columns)),
+    const spanOf = ([top, left, bottom, right]: Rect) => ({
+        top: Math.floor(top / rows),
+        bottom: Math.floor(bottom / rows),
+        left: Math.min(across - 1, Math.floor(left / columns)),
+        right: Math.min(across - 1, Math.floor(right / columns)),
     });
     type Span = ReturnType<typeof spanOf>;
     const tileCount = ({ top, bottom, left, right }: Span) => (bottom - top + 1) * (right - left + 1);
@@ -116,8 +106,8 @@ function tileGrid(rows: number, columns: number) {
         return keys;
     };
     return {
-        tileCount: (range: SingleRange): number => tileCount(spanOf(range)),
-        add(range: SingleRange): void {
+        tileCount: (range: Rect): number => tileCount(spanOf(range)),
+        add(range: Rect): void {
             for (const key of keysOf(spanOf(range))) {
                 const tile = tiles.get(key);
                 if (tile) tile.push(range);
@@ -126,9 +116,9 @@ function tileGrid(rows: number, columns: number) {
         },
         // The tiles a range covers that hold a range. A range over more tiles than the grid holds walks the grid's
         // tiles instead, so a whole row asks a grid of a few small ranges only those.
-        tilesNear(range: SingleRange): SingleRange[][] {
+        tilesNear(range: Rect): Rect[][] {
             const span = spanOf(range);
-            const near: SingleRange[][] = [];
+            const near: Rect[][] = [];
             if (tileCount(span) <= tiles.size) {
                 for (const key of keysOf(span)) {
                     const tile = tiles.get(key);
@@ -147,10 +137,10 @@ function tileGrid(rows: number, columns: number) {
 }
 
 // A range without the cells of the ranges above it that overlap it.
-function cutOut(range: SingleRange, above: readonly SingleRange[]): SingleRange[] {
+function cutOut(range: Rect, above: readonly Rect[]): Rect[] {
     let pieces = [range];
     for (const higher of above) {
-        pieces = pieces.flatMap((piece) => rangeWithout(piece, higher));
+        pieces = pieces.flatMap((piece) => outsideOf(piece, higher));
     }
     return pieces;
 }

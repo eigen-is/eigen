@@ -4,7 +4,7 @@
 
 import type { SheetFinder } from '@workspace/formula/text';
 import { parseRangeText, parseStored, pinReferences, storedKey, toA1 } from '@workspace/formula/text';
-import type { DataValidationRule, SingleRange, ValueCondition } from '@workspace/lib/sheets';
+import type { DataValidationRule, ValueCondition } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
     isRuleNumber,
@@ -125,10 +125,10 @@ export function placeValidations(id: string, lost: Lost) {
     let count = 0;
     return {
         // A file may repeat or stack a rule's ranges, so the rule keeps the fewest that cover the same cells.
-        add: (ranges: SingleRange[], rule: DataValidationRule): void => {
+        add: (ranges: readonly Rect[], rule: DataValidationRule): void => {
             const record =
                 count < MAX_VALIDATIONS
-                    ? { ranges: coalescedRanges(ranges).map(rectOf), order: nextRuleOrder(validation), rule }
+                    ? { ranges: coalescedRanges(ranges), order: nextRuleOrder(validation), rule }
                     : undefined;
             if (!record || !isWholeRecord('validation', record)) {
                 lost('validations-dropped');
@@ -184,8 +184,4 @@ export function boundsRule(
 export function ruleText(rule: DataValidationRule): number {
     const held = 'options' in rule ? rule.options.map(({ text }) => text) : 'values' in rule ? rule.values : [];
     return (rule.help?.length ?? 0) + held.join('').length;
-}
-
-export function rectOf({ row, column }: SingleRange): Rect {
-    return [row[0], column[0], row[1], column[1]];
 }
