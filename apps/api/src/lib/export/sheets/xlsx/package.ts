@@ -6,9 +6,8 @@ import type { Sheet } from '@workspace/sheet/engine';
 import { R_NS, SML_NS } from '../../../ooxml/ooxml';
 import { filterArea } from '../book';
 
-// The workbook's sheets under the names it writes them with, by their relationship ids, the hidden ones hidden, each
-// filtered sheet's hidden filter database name, which Excel writes beside its autoFilter, and the calculation Excel
-// last saved with.
+// The workbook's sheets by their relationship ids, with the hidden name Excel writes beside a filtered sheet's
+// autoFilter, and the calculation Excel last saved with.
 export function workbookXml(
     sheets: readonly Sheet[],
     names: readonly string[],
