@@ -1,6 +1,6 @@
 # Polish right after 0.6.0
 
-What the audits of 28 December 2026 found and what can wait until 0.6.0 is out: rebuilds of places we patched too often, clean-ups without a visible effect, and slow or weak tests. What comes first is in [POLISH-0.6.0.md](POLISH-0.6.0.md), which also says what *run* and *read* mean and how a round works. A finished row goes in the commit that finishes it, and the file goes when it is empty.
+What the audits of 28 December 2026 found and what can wait until 0.6.0 is out: rebuilds of places we patched too often, small things to see, clean-ups without a visible effect, and slow or weak tests. What comes first is in [POLISH-0.6.0.md](POLISH-0.6.0.md), which also says what *run* and *read* mean and how a round works. A finished row goes in the commit that finishes it, and the file goes when it is empty.
 
 ## Rebuild where patches pile up
 
@@ -28,6 +28,21 @@ Each row says why the patches keep coming, so the next bug there is a reason to 
 ## Sign-in
 
 - [ ] **A login system without a domain, then Connect instead of "Allow SSO"** (S, then M, about 200 to 250 lines more and then about 260 fewer): the rule that an address's domain says who is a member goes, and the DNS record and member domains with it. It is a feature, so it is planned in [ROADMAP.md](ROADMAP.md#security-pack). Start with the five questions for the owner in [the proposal](proposals/PROPOSAL_SIGN_IN.md#questions-for-the-owner).
+
+## Small things to see
+
+Seen in the pictures for the About pages, each XS or S, and none new in 0.6.0 as far as we know. The cause is not looked up yet.
+
+- [ ] **Stickies**: the last line of a card fades, also when nothing is cut off, so the tails of g and p are gone.
+- [ ] **Calendar**: close to the hour, the current time covers the hour beside it, such as 11:11 over 11:00.
+- [ ] **Sheets**: in the demo budget, "Amount (EUR)" stands lower in its row than "Item" and "Status".
+- [ ] **Docs**: the preview of a long equation is cut off on both sides.
+- [ ] **Admin**: "Backup created" stays above "No backups yet" after that backup is deleted.
+- [ ] **Drive, Recent activity**: a quoted comment stops in the middle of a word, without dots.
+- [ ] **Drive, sharing**: a file of a team says "1 person with access", though the whole team has it.
+- [ ] **Drive, dark mode**: the "DOCS" badge is hard to read.
+- [ ] **Vector**: the zoom percentage runs behind the zoom.
+- [ ] **New films for the About pages** (S each): cropping a picture, following someone, a chart with columns and a line, and the list of rules in Sheets.
 
 ## Clean-ups
 
