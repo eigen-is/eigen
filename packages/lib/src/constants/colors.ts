@@ -341,8 +341,17 @@ export function softTone(color: string): Readonly<{ color: string; percent: numb
 
 // A soft surface's fill as CSS over the theme's background, so dark mode follows.
 export function softFill(color: string): string {
+    return toneFill(color, 1);
+}
+
+// The fill behind a few words of text, such as a commented phrase: a soft fill that small is hard to see.
+export function softHighlight(color: string): string {
+    return toneFill(color, 2.5);
+}
+
+function toneFill(color: string, strength: number): string {
     const tone = softTone(color);
-    return `color-mix(in oklab, ${tone.color} ${tone.percent}%, var(--background))`;
+    return `color-mix(in oklab, ${tone.color} ${tone.percent * strength}%, var(--background))`;
 }
 
 // A block in a color a person picked, such as a card or a calendar event: the soft fill, with a 2px stripe at its left
