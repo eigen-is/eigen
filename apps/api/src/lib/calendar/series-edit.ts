@@ -208,8 +208,7 @@ function seriesEdits(
     // The opened date's key in the new series, if that has the date.
     let day: string | undefined;
     // Tuesdays picked for a date moved to Tuesday, or another end alone, is that move and no other rule.
-    const isOther = !!picked && !(kept && withoutEnd(picked) === withoutEnd(kept.rrule));
-    if (isOther) {
+    if (picked && !(kept && withoutEnd(picked) === withoutEnd(kept.rrule))) {
         // A date moved by hand before is still that of its own day in a rule that has it, else of the day it shows on.
         const own = [move.to, new Date(now.day)].find((to) => firstFrom(picked, to).getTime() === to.getTime());
         day = own && occurrenceDateToString(own);
@@ -246,26 +245,24 @@ function seriesEdits(
     };
     for (const at of dropped) moves.set(at, null);
     const edits: Edits = new Map([[null, { kind: 'patch', patch, ctx, moves }]]);
-    const patches = new Map<string, EventPatch>();
+    if (key && date.parentEventId && date.status !== 'cancelled') {
+        edits.set(key, { kind: 'patch', patch: { ...changed, rrule: undefined }, ctx });
+    }
     for (const row of series.dates) {
         const at = row.recurrenceDate;
-        const place = at && moves.get(at);
+        const place = at && at !== key && moves.get(at);
         if (!place || row.status === 'cancelled') continue;
-        // A date at its old slot takes the new one. One at a time of its own goes along, or stays under another rule.
+        // A date at its old slot takes the new one, and one at a time of its own goes as many days along as its key.
         const [oldSlot, newSlot] = [computeOccurrenceTimes(master, at), computeOccurrenceTimes(after, place)];
         const atSlot = row.startTime.getTime() === oldSlot.startTime.getTime();
-        const days = isOther ? 0 : daysBetween(new Date(at), new Date(place));
+        const days = daysBetween(new Date(at), new Date(place));
         const startTime = atSlot ? newSlot.startTime : laterInZone(row.startTime, row.timezone ?? 'UTC', days);
         const ownLength = lengthOf(row) === lengthOf(master) ? lengthOf(after) : lengthOf(row);
         const times = { startTime, endTime: new Date(startTime.getTime() + ownLength) };
         validateEventInput(times);
-        patches.set(at, { ...times, ...(atSlot && { allDay: after.allDay, timezone: after.timezone }) });
+        const patch = { ...times, ...(atSlot && { allDay: after.allDay, timezone: after.timezone }) };
+        edits.set(at, { kind: 'patch', patch, ctx });
     }
-    if (key && date.parentEventId && date.status !== 'cancelled') {
-        const shifted = patches.get(key);
-        patches.set(key, { ...shifted, ...changed, timezone: typed.timezone ?? shifted?.timezone, rrule: undefined });
-    }
-    for (const [at, patch] of patches) edits.set(at, { kind: 'patch', patch, ctx });
     return edits;
 }
 

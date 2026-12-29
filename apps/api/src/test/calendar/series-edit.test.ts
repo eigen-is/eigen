@@ -377,6 +377,19 @@ describe('Editing a whole series from one of its dates', () => {
         expect((await master(o)).timezone).toBe(TZ);
     });
 
+    // 22:00 in Los Angeles is the next day in New York, and the date at 10:00 is not.
+    test('from a date at its own time, another zone and a new end leave its start', async () => {
+        const o = await organizer();
+        const late = { startTime: new Date('2027-01-05T06:00:00Z'), endTime: new Date('2027-01-05T07:00:00Z') };
+        const { id } = await series(o, { ...late, timezone: 'America/Los_Angeles' });
+        const own = { startTime: new Date('2027-01-11T18:00:00Z'), endTime: new Date('2027-01-11T19:00:00Z') };
+        await update(o, id, { scope: 'this', occurrence: '2027-01-11', title: 'Moved', ...own });
+        const endTime = new Date('2027-01-11T18:30:00Z');
+        await update(o, id, { scope: 'all', occurrence: '2027-01-11', timezone: NEW_YORK, endTime });
+        const saved = findOrFail(storedEvents(o.calendar, o.calendarId), (row) => row.title === 'Moved');
+        expect([saved.startTime, saved.endTime]).toEqual([own.startTime, endTime]);
+    });
+
     test('from a date in its own zone, an hour later is an hour later for the series', async () => {
         const o = await organizer();
         const { id } = await series(o);
@@ -1116,6 +1129,16 @@ describe('A rule picked on one date of a series', () => {
         const typed = { startTime: new Date('2027-01-20T09:00:00Z'), endTime: new Date('2027-01-20T10:00:00Z') };
         await update(o, id, { scope: 'all', ...typed, rrule: 'FREQ=MONTHLY;BYMONTHDAY=20;COUNT=2' });
         expect(await days(o)).toEqual(['2027-01-20', '2027-02-20']);
+    });
+
+    test('a rule picked on the series itself takes its first date along at a time of its own', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO' });
+        const afternoon = { startTime: new Date('2027-01-04T14:00:00Z'), endTime: new Date('2027-01-04T15:00:00Z') };
+        await update(o, id, { scope: 'this', occurrence: '2027-01-04', title: 'Moved', ...afternoon });
+        const typed = { startTime: new Date('2027-01-05T09:00:00Z'), endTime: new Date('2027-01-05T10:00:00Z') };
+        await update(o, id, { scope: 'all', ...typed, rrule: 'FREQ=WEEKLY;BYDAY=TU,TH;COUNT=2' });
+        expect(await shown(o)).toEqual(['01-05T14:00 Moved', '01-07T09:00 Weekly']);
     });
 
     test.each([
