@@ -115,11 +115,11 @@ test('members that fail to load say so, in the section and in the dialog that ad
     members = undefined;
     failure = new Error('Server error (500)');
     const section = await render('team-1');
-    expect(section.textContent).toContain('Could not load members.');
+    expect(section.textContent).toContain('Could not load members. Server error (500)');
     expect(section.textContent).not.toContain('No members yet.');
     await act(async () => [...section.querySelectorAll('button')].find((b) => b.textContent === 'Add')?.click());
     const dialog = document.querySelector('[role="dialog"]');
-    expect(dialog?.textContent).toContain('Could not load users.');
+    expect(dialog?.textContent).toContain('Could not load users. Server error (500)');
     expect(dialog?.textContent).not.toContain('All members are already in this team.');
 });
 

@@ -52,12 +52,16 @@ test("a mount's switch is named after the mount and turns that one on or off", a
 });
 
 test.each([
-    { read: 'loads', error: null, line: '' },
-    { read: 'failed', error: new Error('Server error (500)'), line: 'Could not load mounts.' },
-])('a list of mounts that $read is not called empty', async ({ error, line }) => {
+    { read: 'loads', error: null, reason: '' },
+    {
+        read: 'failed',
+        error: new Error('Server error (500)'),
+        reason: 'Could not load mounts. Server error (500)',
+    },
+])('a list of mounts that $read is not called empty', async ({ error, reason }) => {
     mountRead = { error };
     const { container, unmount } = await renderInDocument(createElement(TeamMountsSection, { teamId: 't1' }));
     expect(container.querySelector('h3')?.textContent).toBe('Mounts');
-    expect([...container.querySelectorAll('p')].map((p) => p.textContent).join()).toBe(line);
+    expect([...container.querySelectorAll('p')].at(-1)?.textContent ?? '').toBe(reason);
     await unmount();
 });

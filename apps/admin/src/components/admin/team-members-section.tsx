@@ -8,7 +8,7 @@ import { usePublicConfig } from '@workspace/lib/public';
 import { useTeamMembers } from '@workspace/lib/team';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import { Button } from '@workspace/ui/components/button';
-import { SettingsSection } from '@workspace/ui/components/layout/app';
+import { LoadStatus, SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { UserItem } from '@workspace/ui/components/user';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
@@ -48,12 +48,14 @@ export function TeamMembersSection({ team }: { team: OrgTeam }) {
                 onOpenChange={setShowAddDialog}
                 teamId={team.id}
                 availableMembers={availableMembers}
-                failed={!availableMembers && !!(error ?? allMembersError)}
+                error={error ?? allMembersError}
             />
 
-            {!teamMembers && error && <p className="text-sm text-destructive">Could not load members.</p>}
-            {teamMembers?.length === 0 && <p className="text-sm text-muted-foreground">No members yet.</p>}
-            {teamMembers && teamMembers.length > 0 && (
+            {!teamMembers ? (
+                <LoadStatus what="members" error={error} />
+            ) : teamMembers.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No members yet.</p>
+            ) : (
                 <DetailList>
                     {[...teamMembers]
                         .sort((a, b) => a.name.localeCompare(b.name))
