@@ -218,14 +218,18 @@ test.each([
     expect(h).toBeCloseTo(height, 6);
 });
 
-// A figure whose file does not resolve, as one still uploading, has no item; its paragraph stays in the text.
-test('a figure that does not resolve is left out', () => {
-    const clipboard = copy([
-        paragraph(text('One')),
-        paragraph(figure('uploading.png')),
-        paragraph(text('Two'), figure('chart.png')),
-    ]);
-    expect(blocks(paste(clipboard))).toEqual([['One'], [], ['Two', 'chart.png']]);
+// Neither has an item, so a cut and paste beside another picture lost it.
+test('a figure whose file is not there yet, and one in a note, paste under the name they had', () => {
+    const note = { type: 'footnote', content: [paragraph(figure('noted.png'))] };
+    const target = paste(
+        copy([paragraph(figure('uploading.png'), note), paragraph(figure('chart.png'))]),
+        (item) => `copy-${item.mediaName}`,
+    );
+    const names: string[] = [];
+    target.state.doc.descendants((node) => {
+        if (node.type.name === 'figure') names.push(node.attrs.mediaName);
+    });
+    expect(names).toEqual(['uploading.png', 'noted.png', 'copy-chart.png']);
 });
 
 // Slides and sheets read the text item, so an equation beside an image keeps its linear form there.
