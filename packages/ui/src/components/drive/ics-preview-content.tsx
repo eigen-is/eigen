@@ -15,34 +15,33 @@ import { Calendar } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { EventDetailCard } from '../calendar/event-detail-card';
 import { EmptyState } from '../layout/app/empty-state';
-import type { PreviewStatus } from './preview-pane';
 import { PREVIEW_BODY_CLASS, PreviewCounts, PreviewPane } from './preview-pane';
 
 export function IcsPreviewContent({ path }: { path: DrivePath }) {
-    const { data, status } = useIcsPreview(path.ownerId, path.mountId, path.id, path.updatedAt, path.size);
-    return <IcsEvents data={data} status={status} oversize={path.size > ICS_MAX_BYTES} />;
+    const { data, error } = useIcsPreview(path.ownerId, path.mountId, path.id, path.updatedAt, path.size);
+    return <IcsEvents data={data} error={error} oversize={path.size > ICS_MAX_BYTES} />;
 }
 
 export function MailIcsPreviewContent({ part, size }: { part: MailPartRef; size: number }) {
     const oversize = size > ICS_MAX_BYTES;
-    const { data, status } = useMailIcsPreview(part.ownerId, part.messageId, part.index, !oversize);
-    return <IcsEvents data={data} status={status} oversize={oversize} />;
+    const { data, error } = useMailIcsPreview(part.ownerId, part.messageId, part.index, !oversize);
+    return <IcsEvents data={data} error={error} oversize={oversize} />;
 }
 
 function IcsEvents({
     data,
-    status,
+    error,
     oversize,
 }: {
     data: IcsPreview | undefined;
-    status: PreviewStatus;
+    error: Error | null;
     oversize: boolean;
 }) {
     // The masters the file holds that this preview draws no card for — the unreadable ones get their own line.
     const remaining = data ? data.total - data.dropped - data.events.length : 0;
 
     return (
-        <PreviewPane oversize={oversize} maxBytes={ICS_MAX_BYTES} status={status}>
+        <PreviewPane oversize={oversize} maxBytes={ICS_MAX_BYTES} error={error}>
             {data &&
                 (data.events.length === 0 ? (
                     <EmptyState

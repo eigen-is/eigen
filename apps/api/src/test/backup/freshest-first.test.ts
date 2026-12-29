@@ -672,7 +672,9 @@ describe('Backup job on an s3 mount whose bucket stalls', () => {
                 expect(await settlesWithin([drainBackupJobs()], SETTLE_BOUND_MS)).toBe(true);
                 expect(job.state).toBe('failed');
                 // No code: only the deadline's 503 carries no cause.
-                expect(job.error).toBe(`mount ${STALLED_MOUNT_ID}: storage unreachable reading ${storageKey}`);
+                expect(job.error).toBe(
+                    `mount ${STALLED_MOUNT_ID}: storage unreachable reading ${storageKey} (stalled.png)`,
+                );
             } finally {
                 fake.heal();
                 await drainBackupJobs();

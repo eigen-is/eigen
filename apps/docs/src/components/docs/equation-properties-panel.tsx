@@ -35,6 +35,7 @@ import {
     useHeldGesture,
 } from '@workspace/ui/components/properties-panel';
 import { Textarea } from '@workspace/ui/components/textarea';
+import { isImeKey } from '@workspace/ui/hooks/is-ime-key';
 import type { RefObject } from 'react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EQUATION_STYLES } from './equation-menu-sections';
@@ -329,7 +330,7 @@ export function EquationPropertiesPanel({ editor, fieldRef }: EquationProperties
                             edit(expanded?.text ?? next);
                         }}
                         onKeyDown={(e) => {
-                            if (e.nativeEvent.isComposing) return;
+                            if (isImeKey(e.nativeEvent)) return;
                             // With a draft ⌘Z is the browser's, else the document's. Right after Insert › Equation it takes
                             // the equation back and this field with it, so the caret goes back to the text.
                             if (draft === null && undoKey(e)) {

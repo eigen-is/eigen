@@ -7,7 +7,7 @@
 import { useAuth } from '@workspace/lib/auth';
 import { materializeClipboardSvg, needsReUpload, reUploadImage } from '@workspace/lib/clipboard';
 import { useCommentFilter, useCommentHover } from '@workspace/lib/comments';
-import { useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
+import { resolveMediaUrlByPath, useCopyToMediaFolder, useUploadFile } from '@workspace/lib/drive';
 import { useDocCommentSearchHalf } from '@workspace/lib/search';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { columnIndexToLabel, isMediaName } from '@workspace/lib/sheets';
@@ -36,7 +36,7 @@ import { DrivePickerWithUpload } from '@workspace/ui/components/drive';
 import { FileDropOverlay } from '@workspace/ui/components/file-drop-overlay';
 import { CollabDocumentGate, PhoneDetail, UnsyncedEditsGuard, useLayout } from '@workspace/ui/components/layout/app';
 import { DocumentShareCluster } from '@workspace/ui/components/layout/toolbar';
-import { readImageSizeFromUrl } from '@workspace/ui/components/media';
+import { readImageSize, readImageSizeFromUrl } from '@workspace/ui/components/media';
 import type { TransformFields } from '@workspace/ui/components/properties-panel';
 import { useAspectLock } from '@workspace/ui/components/properties-panel';
 import { useUpload } from '@workspace/ui/components/upload-provider';
@@ -109,7 +109,6 @@ export function SheetEditor({
     const publishSelection = usePresence(provider, workbookRef, auth.user, synced, follow.follows);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, path.mountId);
     const uploadFile = useUploadFile(ownerId, path.mountId);
-    const { resolveMediaUrlByPath } = useMediaResolver();
     const uploads = useUpload();
     const { isMobile } = useLayout();
     const [addOpen, setAddOpen] = useState(false);
@@ -192,10 +191,7 @@ export function SheetEditor({
                 .catch(() => null);
             // A drop or a pick awaits none of this, so a throw while placing the image must still settle the chip.
             try {
-                const bitmap = await createImageBitmap(file).catch(() => null);
-                const intrinsic = bitmap ? { width: bitmap.width, height: bitmap.height } : null;
-                bitmap?.close();
-                const { width, height } = fitToPane(intrinsic);
+                const { width, height } = fitToPane(await readImageSize(file));
                 const stored = await upload;
                 if (!stored) chip.error();
                 else if (workbookRef.current?.insertImages([{ mediaName: stored.name, width, height }]))
@@ -215,21 +211,13 @@ export function SheetEditor({
             if (!mediaFolderId) return;
             const near: EigenClipboardImageItem[] = [];
             for (const item of items) {
-                const { sourcePathId, sourceOwnerId, sourceMountId, mediaName } = item;
-                if (!isMediaName(mediaName)) continue;
+                if (!isMediaName(item.mediaName)) continue;
                 if (!needsReUpload(item.sourceParentId, mediaFolderId)) {
                     near.push(item);
                     continue;
                 }
-                void reUploadImage(
-                    sourcePathId,
-                    sourceOwnerId,
-                    sourceMountId,
-                    mediaFolderId,
-                    uploadFile.mutateAsync,
-                    mediaName,
-                ).then((copy) => {
-                    if (copy) workbookRef.current?.insertImages([{ ...item, mediaName: copy.mediaName }]);
+                void reUploadImage(item, mediaFolderId, uploadFile.mutateAsync).then((copy) => {
+                    if (copy) workbookRef.current?.insertImages([{ ...item, mediaName: copy.name }]);
                 });
             }
             workbookRef.current?.insertImages(near);
@@ -274,7 +262,7 @@ export function SheetEditor({
             const { width, height } = fitToPane(intrinsic);
             workbookRef.current?.insertImages([{ mediaName: copied.name, width, height }]);
         },
-        [mediaFolderId, copyToMediaFolder, resolveMediaUrlByPath, fitToPane],
+        [mediaFolderId, copyToMediaFolder, fitToPane],
     );
 
     const handleSaveNew = useCallback(

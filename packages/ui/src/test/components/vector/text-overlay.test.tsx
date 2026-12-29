@@ -22,7 +22,7 @@ const { createRoot } = await import('react-dom/client');
 const { TextOverlay } = await import('../../../components/vector/text-overlay');
 
 // Types `typed` into a label session opened on `initialText` and returns what the single commit carried.
-async function commitTyped(typed: string, initialText = ''): Promise<string> {
+async function commitTyped(typed: string, initialText = '', then = (_box: HTMLElement) => {}): Promise<string> {
     const container = document.createElement('div');
     document.body.append(container);
     const root = createRoot(container);
@@ -55,6 +55,7 @@ async function commitTyped(typed: string, initialText = ''): Promise<string> {
     await act(async () => {
         textarea.value = typed;
         textarea.dispatchEvent(new Event('input', { bubbles: true }));
+        then(textarea);
         textarea.dispatchEvent(new Event('blur', { bubbles: true }));
     });
     await act(async () => root.unmount());
@@ -94,4 +95,22 @@ test('an overlay opened on a label loads the slices of that label', async () => 
     events.length = 0;
     await commitTyped('😀 ok', '茶');
     expect(events).toEqual(['load "茶"', 'load "😀 ok"', 'commit 😀 ok']);
+});
+
+// Safari sends the Escape that ends a Japanese word after the composition, with only its keyCode to tell.
+test('Escape commits the label, and one an input method takes leaves it open', async () => {
+    const committedBy = async (init: KeyboardEventInit) => {
+        events.length = 0;
+        const seen: string[] = [];
+        await commitTyped('tea', '', (box) => {
+            box.dispatchEvent(
+                new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init }),
+            );
+            seen.push(...events.filter((event) => event.startsWith('commit')));
+        });
+        return seen;
+    };
+    expect(await committedBy({})).toEqual(['commit tea']);
+    expect(await committedBy({ isComposing: true })).toEqual([]);
+    expect(await committedBy({ keyCode: 229 })).toEqual([]);
 });

@@ -21,6 +21,7 @@ import {
     EmptyState,
     ListDetailLayout,
     LoadingState,
+    LoadStatus,
 } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
@@ -58,7 +59,7 @@ function WaitlistRoute() {
     const deleteDialog = useDialogValue<WaitlistEntry>();
     const deleting = deleteDialog.value;
 
-    const { data: entries = [], isLoading } = useWaitlistEntries(activeTab);
+    const { data: entries, error } = useWaitlistEntries(activeTab);
 
     const accept = useAcceptWaitlistEntry();
     const reject = useRejectWaitlistEntry();
@@ -66,10 +67,10 @@ function WaitlistRoute() {
     const remove = useDeleteWaitlistEntry();
 
     const query = searchQuery.toLowerCase();
-    const filtered = entries.filter(
+    const filtered = entries?.filter(
         (e) => e.email.toLowerCase().includes(query) || e.notes.toLowerCase().includes(query),
     );
-    const selected = entries.find((e) => e.id === entryId);
+    const selected = entries?.find((e) => e.id === entryId);
     const isPending = accept.isPending || reject.isPending || resend.isPending || remove.isPending;
 
     const handleTabChange = (value: string) => {
@@ -84,8 +85,6 @@ function WaitlistRoute() {
         await remove.mutateAsync(entry.id);
         detail.close();
     };
-
-    if (isLoading) return <LoadingState />;
 
     const listToolbar = (
         <div className="flex items-center w-full gap-2">
@@ -110,7 +109,13 @@ function WaitlistRoute() {
                 listToolbar={listToolbar}
                 detail={
                     entryId &&
-                    (selected ? <WaitlistDetail entry={selected} /> : <EmptyState message="Entry not found" />)
+                    (selected ? (
+                        <WaitlistDetail entry={selected} />
+                    ) : entries ? (
+                        <EmptyState message="Entry not found" />
+                    ) : (
+                        !error && <LoadingState />
+                    ))
                 }
                 detailToolbar={detailToolbar}
                 onClose={detail.close}
@@ -126,7 +131,9 @@ function WaitlistRoute() {
                         </TabsList>
                     </Tabs>
                 </div>
-                {filtered.length === 0 ? (
+                {!filtered ? (
+                    <LoadStatus what="the waitlist" error={error} />
+                ) : filtered.length === 0 ? (
                     <EmptyState message={`No ${activeTab} entries`} />
                 ) : (
                     <div className="flex flex-col">

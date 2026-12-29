@@ -168,7 +168,7 @@ test('this browser comes first and marked, then the others by last use, newest f
     ]);
 });
 
-test('a refused list, or a failed read of this session, fails in better-auth words or the fallback', async () => {
+test('a refused list, or a failed read of this session, fails in better-auth words or with the status', async () => {
     listAnswer = async () => REFUSED;
     const refused = (await readBrowsers())?.error;
     expect(refused instanceof AppError && [refused.status, refused.message]).toEqual([403, 'Disabled in demo mode']);
@@ -176,10 +176,7 @@ test('a refused list, or a failed read of this session, fails in better-auth wor
     listAnswer = async () => ({ data: [], error: null });
     currentAnswer = async () => FAILED;
     const failed = (await readBrowsers())?.error;
-    expect(failed instanceof AppError && [failed.status, failed.message]).toEqual([
-        500,
-        'Failed to load your signed-in browsers',
-    ]);
+    expect(failed instanceof AppError && [failed.status, failed.message]).toEqual([500, 'Server error (500)']);
 });
 
 // Runs one mutation of a hook and records what it invalidated, and its failure if any.
@@ -206,7 +203,7 @@ test('signing out the other browsers sends one revocation and reads the list aga
     expect(hasKey(invalidated, browserKeys.all)).toBe(true);
 });
 
-test('a refused sign-out is a toast, in better-auth words or the fallback', async () => {
+test('a refused sign-out is a toast, in better-auth words or with the status', async () => {
     revokeAnswer = async () => REFUSED;
     await mutate(useSignOutBrowser, 'token-phone');
     revokeAnswer = async () => FAILED;

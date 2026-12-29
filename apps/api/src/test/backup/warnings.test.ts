@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { BackupManifest } from '@workspace/lib/types/backup';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { eq, sql } from 'drizzle-orm';
@@ -11,14 +11,14 @@ import { restoreHome } from '../../lib/backup/restore';
 import { verifyFolder } from '../../lib/backup/verify';
 import { PATHS } from '../../lib/config/paths';
 import type { Home } from '../../lib/home';
-import { getHome } from '../../lib/home/get-home';
+import { evictHome, getHome } from '../../lib/home/get-home';
 import { createMountConfig } from '../../lib/mount';
 import type { Mount } from '../../lib/mount/mount';
 import { paths } from '../../lib/mount/schema';
 import { readTotalSize } from '../../lib/mount/sizes';
 import { saveThumbnail } from '../../lib/shared/thumbnails';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
-import { docSchema, provisionDoc } from '../fault-storage-helpers';
+import { DUMMY_S3, docSchema, provisionDoc } from '../fault-storage-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
 import {
@@ -357,22 +357,6 @@ describe('Backup of a drive that holds no object at all', () => {
         expect(error.message).toContain(`mount ${mountId}: storage unreachable`);
     });
 
-    // An unreadable folder answers every exists() with false, as a missing one does.
-    testUnlessRoot('a drive whose data folder cannot be read fails the home', async () => {
-        const { user, home, mountId } = await newUser('unreadable');
-        const root = await rootOf(user, mountId);
-        for (const name of ['a.png', 'b.png']) await upload(user, mountId, root.id, name, TEST_PNG_BYTES);
-        const dataDir = join(home.homeDir, PATHS.DRIVE.ROOT, mountId, PATHS.DRIVE.DATA_DIR);
-        expect(existsSync(dataDir)).toBe(true);
-        chmodSync(dataDir, 0);
-        try {
-            const error = await rejectionOf(snapshotInto(home));
-            expect(error.message).toContain(`mount ${mountId}: storage unreachable`);
-        } finally {
-            chmodSync(dataDir, 0o755);
-        }
-    });
-
     // The drive could not open it either, so only the settings name it.
     testUnlessRoot('a drive whose metadata.db cannot be read fails the home', async () => {
         const { home } = await newUser('unreadable-metadata');
@@ -383,7 +367,7 @@ describe('Backup of a drive that holds no object at all', () => {
         const metadataPath = join(mountDir, PATHS.DRIVE.METADATA_DB);
         writeFileSync(metadataPath, '');
         await whileUnreadable(metadataPath, 'folder', async () => {
-            expect((await rejectionOf(snapshotInto(home))).message).toContain(`mount ${id} cannot be opened`);
+            expect((await rejectionOf(snapshotInto(home))).message).toContain(`mount ${id} cannot be read`);
         });
     });
 
@@ -415,5 +399,70 @@ describe('Backup of a drive that holds no object at all', () => {
                 renameSync(`${dataDir}-aside`, dataDir);
             }
         }
+    });
+});
+
+describe('Backup of a drive with one file the disk refuses', () => {
+    // The stored file goes by an id here, so only the name in the drive tells an admin which one it is.
+    testUnlessRoot.each(['folder', 'file'] as const)(
+        'refused by its %s, the file fails the home and is named as its drive shows it',
+        async (locked) => {
+            const { user, home, mountId, mount } = await newUser('unreadable');
+            const root = await rootOf(user, mountId);
+            await upload(user, mountId, root.id, 'kept.png', TEST_PNG_BYTES);
+            const photos = await drivePost(user.sessionToken, user.id, mountId, `folder/${root.id}`, {
+                folderName: 'Photos',
+            });
+            const { id } = await upload(user, mountId, photos.id, 'refused.png', TEST_PNG_BYTES);
+            const stored = join(mount.dataDir, await mount.getStorageKey(id));
+            await whileUnreadable(stored, locked, async () => {
+                const { message } = await rejectionOf(snapshotInto(home));
+                expect(message).toStartWith(`mount ${mountId}: Photos/refused.png: EACCES: permission denied`);
+            });
+        },
+    );
+
+    // Without the warning nobody is told, and the archive counts as complete.
+    testUnlessRoot('a drive that is switched off is left out with a warning that names the file', async () => {
+        const { user, home } = await newUser('unreadable-off');
+        const id = 'backup-refused-off';
+        const on = await home.settings.set({
+            mounts: { [id]: { storageType: 'local', maxSizeMB: 100, enabled: true, name: 'Switched off' } },
+        });
+        const settings = present(on.mounts?.[id], 'the mount settings');
+        await home.drive.addMount(createMountConfig(id, settings));
+        const root = await rootOf(user, id);
+        for (const name of ['kept.png', 'refused.png']) await upload(user, id, root.id, name, TEST_PNG_BYTES);
+        await home.settings.set({ mounts: { [id]: { ...settings, enabled: false } } });
+        await evictHome(user.id);
+
+        const stored = join(home.homeDir, PATHS.DRIVE.ROOT, id, PATHS.DRIVE.DATA_DIR, 'refused.png');
+        const reopened = await getHome(user.id);
+        await whileUnreadable(stored, 'folder', async () => {
+            const { manifest } = await snapshotInto(reopened);
+            expect(manifest.mounts.find((mount) => mount.id === id)?.files).toBe(0);
+            expect(manifest.warnings).toHaveLength(1);
+            const [warning] = present(manifest.warnings, 'the warnings');
+            expect(warning).toStartWith(`drive "Switched off" (${id}) is switched off, and none of its files are in`);
+            expect(warning).toContain('refused.png: EACCES: permission denied');
+        });
+    });
+
+    // Full reads only what an s3 drive keeps on the server's disk, so there its bucket is no excuse.
+    testUnlessRoot('a switched-off s3 drive the disk refuses is a warning at Full alone', async () => {
+        const { user, home } = await newUser('unreadable-off-s3');
+        const id = 'backup-refused-off-s3';
+        await home.settings.set({
+            mounts: { [id]: { storageType: 's3', maxSizeMB: 100, enabled: false, name: 'Bucket', s3Config: DUMMY_S3 } },
+        });
+        const metadata = metadataPath(home.homeDir, id);
+        mkdirSync(dirname(metadata), { recursive: true });
+        writeFileSync(metadata, '');
+        await evictHome(user.id);
+        const reopened = await getHome(user.id);
+        await whileUnreadable(metadata, 'folder', async () => {
+            expect((await snapshotInto(reopened, 'full')).manifest.warnings).toHaveLength(1);
+            expect((await snapshotInto(reopened, 'full-s3')).manifest.warnings).toBeUndefined();
+        });
     });
 });

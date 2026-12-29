@@ -37,7 +37,7 @@ export const ToolsMenu = ({ keepEditorFocus, onWordCount, outlineShown, onToggle
     <AppBarMenu label="Tools" onCloseAutoFocus={keepEditorFocus}>
         <WordCountItem onClick={onWordCount} />
         <DropdownMenuCheckboxItem checked={outlineShown} onCheckedChange={onToggleOutline}>
-            Show outline
+            <TableOfContents className="h-4 w-4" /> Show outline
         </DropdownMenuCheckboxItem>
     </AppBarMenu>
 );

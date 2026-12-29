@@ -3,14 +3,13 @@
 // are. An admin lists the copies in the backup pane and decides. Deleting the owner, such as a user or a team,
 // removes them too, and this file says which bucket objects that home and its copies name.
 
-import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import type { MountConfig } from '@workspace/lib/types';
 import type { BackupSafetyCopy } from '@workspace/lib/types/backup';
 import { PATHS } from '../config/paths';
-import { ApiError, isGone } from '../core';
+import { ApiError, isGone, openDatabaseFile } from '../core';
 import { createMountConfig, createMountStorage } from '../mount/helpers';
 import type { StorageBackend } from '../storage';
 import { readHomeMounts } from './enumerate-homes';
@@ -182,9 +181,8 @@ function remoteMountsOf(folder: string): RemoteMount[] {
     return remote;
 }
 
-// Read-write on purpose: a WAL database whose owner is not holding it open has no -shm, and a read-only open fails.
 function storageKeysIn(metadataPath: string): Set<string> {
-    const db = new Database(metadataPath, { readwrite: true, create: false });
+    const db = openDatabaseFile(metadataPath);
     try {
         const keys = new Set<string>();
         const rows = db.query<{ file: string }, []>("SELECT file FROM paths WHERE type = 'file'");

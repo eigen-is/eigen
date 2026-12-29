@@ -58,7 +58,7 @@ export type ImageInsert = Pick<
 export function insertImages(ctx: Context, apply: Apply, images: readonly ImageInsert[]): boolean {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || images.length === 0) return false;
-    const origin = cellOrigin(ctx, sheet);
+    const origin = cellOrigin(ctx);
     const keys = keysAbove(sheet, images.length);
     return apply(
         images.map(({ mediaName, width, height, angle = 0, crop, flipH, flipV }, at) => {
@@ -169,7 +169,7 @@ export function deleteFloatingObject(ctx: Context, apply: Apply, ref: FloatingRe
 export function insertChart(ctx: Context, apply: Apply): void {
     const selection = ctx.selections?.at(-1);
     if (!selection) return;
-    const [{ row, column }] = clipToUsedExtent(ctx, [selection]);
+    const { row, column } = clipToUsedExtent(ctx, selection);
     const ref = currentRegion(
         { sheetId: ctx.currentSheetId, row: [row[0], row[1]], column: [column[0], column[1]] },
         ctx.book,
@@ -201,7 +201,7 @@ export function pasteCharts(
 ): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet || items.length === 0) return;
-    const origin = cellOrigin(ctx, sheet);
+    const origin = cellOrigin(ctx);
     const keys = keysAbove(sheet, items.length);
     const ops = items.map(({ parts, width, height, look }, at) => {
         const own = copied && isEqual(copied.inline, parts);
@@ -302,10 +302,9 @@ function keysAbove(sheet: Sheet, count: number): string[] {
 }
 
 // Where an inserted or pasted object lands: the top-left of the selected cell, or of its merge.
-function cellOrigin(ctx: Context, sheet: Sheet): { x: number; y: number } {
-    const { row, column } = activeCell(ctx.selections) ?? { row: 0, column: 0 };
-    const [top, left] = sheet.merge(row, column) ?? [row, column];
-    const [x] = lineEdges(left, ctx.visibledatacolumn);
-    const [y] = lineEdges(top, ctx.visibledatarow);
+function cellOrigin(ctx: Context): { x: number; y: number } {
+    const { row, column } = activeCell(ctx) ?? { row: 0, column: 0 };
+    const [x] = lineEdges(column, ctx.visibledatacolumn);
+    const [y] = lineEdges(row, ctx.visibledatarow);
     return { x, y };
 }

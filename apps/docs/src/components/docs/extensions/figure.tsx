@@ -145,7 +145,7 @@ function FigureView(props: NodeViewProps) {
     // A picture no browser draws (WMF, EMF) shows its alt text, which a small width squeezes. So its box takes 10rem, or
     // all its container gives, as a fixed minimum would push a narrow table cell wider.
     const failed = failedSrc === src;
-    // The grips mount only on a box of a known size: an editable picture with a width and a ratio, not a pending
+    // The grips mount only on a box of a known size: an editable picture with a width and a ratio, not a
     // placeholder. Otherwise a selected figure shows the plain ring.
     const box: Box | null =
         selected && isEditable && !showPlaceholder && displayRatio && displayWidth

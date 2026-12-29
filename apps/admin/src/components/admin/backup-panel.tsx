@@ -3,7 +3,7 @@
 // each fill it with their own rows and jobs, so the two read as one.
 
 import type { BackupJob } from '@workspace/lib/types/backup';
-import { ErrorState, LoadingState, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
+import { LoadStatus, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { BackupJobStatus } from './backup-job-status';
@@ -16,9 +16,9 @@ type BackupPanelProps = {
     // A finished job keeps its line until it is dismissed.
     jobs: BackupJob[];
     jobsFailed: boolean;
-    isLoading: boolean;
-    isError: boolean;
-    isEmpty: boolean;
+    // Undefined until the backups are there, or when they failed to load.
+    count: number | undefined;
+    error: Error | null;
     // DetailLists, newest backup first.
     children: ReactNode;
 };
@@ -29,17 +29,15 @@ export function BackupPanel({
     controls,
     jobs,
     jobsFailed,
-    isLoading,
-    isError,
-    isEmpty,
+    count,
+    error,
     children,
 }: BackupPanelProps) {
     const [dismissed, setDismissed] = useState<string[]>([]);
 
     let list = children;
-    if (isLoading) list = <LoadingState />;
-    else if (isError) list = <ErrorState message="Could not load the backups." />;
-    else if (isEmpty) list = <p className="text-sm text-muted-foreground">No backups yet.</p>;
+    if (count === undefined) list = <LoadStatus what="the backups" error={error} />;
+    else if (count === 0) list = <p className="text-sm text-muted-foreground">No backups yet.</p>;
 
     return (
         <SettingsSection title={title} description={description}>

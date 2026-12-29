@@ -29,6 +29,11 @@ test('the selected range and its focus value are read out', async () => {
     expect(await announced([{ row: [1, 1], column: [1, 1], row_focus: 1, column_focus: 1 }])).toBe('B. 2 Total');
 });
 
+test('a whole column is read out by its letter', async () => {
+    const column = { row: [0, 99], column: [1, 1], row_focus: 1, column_focus: 1, column_select: true };
+    expect(await announced([column])).toBe('Column B Total');
+});
+
 test('with nothing selected the focus lock help is read out', async () => {
     expect(await announced(undefined)).toStartWith('A1. To release the sheet focus lock');
 });

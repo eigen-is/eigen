@@ -12,10 +12,9 @@ import type { Reference } from '@workspace/lib/types/owner';
 import { parseOwnerId } from '@workspace/lib/types/owner';
 import { EMAIL_MAX_LENGTH } from '@workspace/lib/validation';
 import { Elysia, t } from 'elysia';
-import { requireNonGuest, requireSelf, requireTeamAccess } from '../lib/auth/access';
+import { requireNonGuest, requireSelf, requireSelfOrMember } from '../lib/auth/access';
 import { findChatsByMembers } from '../lib/chat/find-by-members';
 import { ApiError } from '../lib/core/errors';
-import type { Drive } from '../lib/drive';
 import { getDrive, getSharedDrive } from '../lib/drive';
 import { callerOf } from '../lib/drive/acl';
 import { folderIn, withFreeName } from '../lib/drive/naming';
@@ -68,16 +67,9 @@ export const chatRouter = new Elysia({ name: 'chat' })
         async ({ params, body, user }): Promise<DrivePath> => {
             requireNonGuest(user);
 
-            const owner = parseOwnerId(params.ownerId);
-            const isTeam = owner.type === 'team';
-            let drive: Drive;
-            if (isTeam) {
-                await requireTeamAccess(user.id, owner.id);
-                drive = (await getTeamHome(params.ownerId)).drive;
-            } else {
-                requireSelf(params.ownerId, user.id);
-                drive = await getDrive(user);
-            }
+            await requireSelfOrMember(params.ownerId, user.id);
+            const isTeam = parseOwnerId(params.ownerId).type === 'team';
+            const drive = isTeam ? (await getTeamHome(params.ownerId)).drive : await getDrive(user);
 
             const members = await acceptMembers(body.members ?? []);
             if (!isTeam && members.length === 0) throw new ApiError(422, 'At least one member is required');

@@ -1,16 +1,16 @@
 // A send clears the drive attachments waiting beside the composer at once. Pinned here: a post that fails puts them
 // back and still rejects, so the composer restores its own text, and a post that succeeds leaves them gone. A send that
 // fails also deletes, without a word, the files it put in the room, however late one of them landed. A local command,
-// such as /help, posts and uploads nothing, leaves them waiting and tells the composer to keep its files. A file picked
-// from Drive is copied into the room only by the send, so one removed again never gets there. The composer can't send
-// until the room's media folder is known, so no staged file is ever skipped. A typed whisper or an emote goes out as
-// the text the box wrote, its person a mention token, for the server to parse. A /reply goes to whoever last whispered
-// to the viewer. The message a file came with is looked for page by page, and a search nobody waits for any more stops
-// and stays silent. A deleted message leaves the room by a reload, so a scroll up never cancels one. A comment thread
-// loads its older replies by itself.
+// such as /help, posts and uploads nothing, leaves them waiting and tells the composer whether it ran or was refused.
+// A file picked from Drive is copied into the room only by the send, so one removed again never gets there. The
+// composer can't send until the room's media folder is known, so no staged file is ever skipped. A typed whisper or an
+// emote goes out as the text the box wrote, its person a mention token, for the server to parse. A /reply goes to
+// whoever last whispered to the viewer. The message a file came with is looked for page by page, and a search nobody
+// waits for any more stops and stays silent. A deleted message leaves the room by a reload, so a scroll up never
+// cancels one. A comment thread loads its older replies by itself. Messages and files that fail to load hand on why.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
-import type { ChatMessage } from '../../../../types/chat';
+import type { ChatMessage, SendOutcome } from '../../../../types/chat';
 import type { DrivePath } from '../../../../types/drive';
 import { DRIVE_MIME_DOC } from '../../../../types/drive';
 import type { EffectiveMember } from '../../../../types/drive-access';
@@ -196,6 +196,55 @@ test('a post that fails puts the drive attachments back, rejects, and toasts onc
     await unmount();
 });
 
+test("an edit the server refuses rejects, and the toast says the server's words", async () => {
+    const words = "An edited message can't start with a slash. Send a command as a new message.";
+    globalThis.fetch = Object.assign(async () => new Response(words, { status: 400 }), {
+        preconnect: realFetch.preconnect,
+    });
+    const { room, unmount } = await renderRoom();
+    let rejected = false;
+    await act(async () => {
+        await room()
+            .handleEditMessage('message-1', '/whisper secret')
+            .catch(() => {
+                rejected = true;
+            });
+    });
+    expect(rejected).toBe(true);
+    expect(toasts).toEqual([words]);
+    await unmount();
+});
+
+test('messages and files that fail to load hand on why, and files that did load do not', async () => {
+    answerPostsWith(200, { message: 'Server busy' });
+    const { room, queryClient, unmount } = await renderRoom();
+    await waitUntil(() => room().messagesError !== null, 'the messages to fail');
+    expect(room().messagesError?.message).toBe('Server busy');
+    expect(room().filesError).toBeNull();
+    await act(async () => queryClient.resetQueries({ queryKey: driveKeys.folder('owner-1', 'm1', 'chat-1') }));
+    await waitUntil(() => room().filesError !== null, 'the files to fail');
+    expect(room().filesError?.message).toBe('Server busy');
+    await unmount();
+});
+
+test('a later read that fails keeps the messages and files there are, and names no error', async () => {
+    answerPostsWith(200);
+    const { room, queryClient, unmount } = await renderRoom();
+    const messages = chatKeys.messages('owner-1', 'm1', 'chat-1');
+    const files = driveKeys.folder('owner-1', 'm1', 'chat-1');
+    await waitUntil(() => room().messagesError !== null, 'the first read to fail');
+    await act(async () => queryClient.setQueryData(messages, { pages: [[]], pageParams: [undefined] }));
+    await act(async () => {
+        await queryClient.refetchQueries({ queryKey: messages });
+        await queryClient.refetchQueries({ queryKey: files });
+    });
+    expect([messages, files].map((key) => queryClient.getQueryState(key)?.status)).toEqual(['error', 'error']);
+    // One more render, which reads both as they are now.
+    await act(async () => room().addDriveAttachments([report]));
+    expect([room().messagesError, room().filesError]).toEqual([null, null]);
+    await unmount();
+});
+
 test('a post that succeeds leaves the drive attachments gone', async () => {
     answerPostsWith(200);
     const { room, unmount } = await renderRoom();
@@ -206,22 +255,24 @@ test('a post that succeeds leaves the drive attachments gone', async () => {
 
 const staged = [new File(['x'], 'photo.png', { type: 'image/png' })];
 
-test.each([
-    '/help',
-    '/whoami',
-    '/nosuchcommand',
-    '/inspect <@ada@example.com>',
-    '/invite not-an-email',
-    '/reply hello',
-])('%s posts and uploads nothing, leaves the attachments waiting and keeps the staged files', async (command) => {
+// The room's messages never load here, so a /reply finds no reader.
+test.each<[string, SendOutcome]>([
+    ['/help', 'ran'],
+    ['/whoami', 'ran'],
+    ['/inspect <@ada@example.com>', 'ran'],
+    ['/nosuchcommand', 'refused'],
+    ['/invite not-an-email', 'refused'],
+    ['/reply hello', 'refused'],
+    ['\uff0fwhisper <@bob00000000000000000000000000000> hello', 'refused'],
+])('%s is %s: it posts and uploads nothing, and leaves the attachments waiting', async (command, expected) => {
     answerPostsWith(200);
     const { room, unmount } = await renderRoom();
-    let filesTaken: boolean | undefined;
+    let outcome: SendOutcome | undefined;
     await act(async () => {
-        filesTaken = await room().handleSendMessage(command, staged);
+        outcome = await room().handleSendMessage(command, staged);
     });
     expect(posts).toEqual([]);
-    expect(filesTaken).toBe(false);
+    expect(outcome).toBe(expected);
     expect(room().driveAttachments).toEqual([toAttachmentReference(doc)]);
     expect(room().messages.at(-1)?.type).toBe('system');
     await unmount();
@@ -230,13 +281,13 @@ test.each([
 test('an /invite that reaches the server uploads nothing and leaves the attachments waiting', async () => {
     answerPostsWith(200, { alreadyHasAccess: false });
     const { room, unmount } = await renderRoom();
-    let filesTaken: boolean | undefined;
+    let outcome: SendOutcome | undefined;
     await act(async () => {
-        filesTaken = await room().handleSendMessage('/invite bob@example.com', staged);
+        outcome = await room().handleSendMessage('/invite bob@example.com', staged);
     });
     expect(posts).toHaveLength(1);
     expect(posts[0]).toEndWith('/invite');
-    expect(filesTaken).toBe(false);
+    expect(outcome).toBe('ran');
     expect(room().driveAttachments).toEqual([toAttachmentReference(doc)]);
     expect(room().messages.at(-1)?.content).toBe('You invited bob@example.com.');
     await unmount();
@@ -245,11 +296,11 @@ test('an /invite that reaches the server uploads nothing and leaves the attachme
 test('a message takes the staged files: it uploads them and posts', async () => {
     answerPostsWith(200, [{ ...media, name: 'photo.png' }]);
     const { room, unmount } = await renderRoom();
-    let filesTaken: boolean | undefined;
+    let outcome: SendOutcome | undefined;
     await act(async () => {
-        filesTaken = await room().handleSendMessage('hello', staged);
+        outcome = await room().handleSendMessage('hello', staged);
     });
-    expect(filesTaken).toBe(true);
+    expect(outcome).toBe('sent');
     expect(posts).toHaveLength(2);
     await unmount();
 });
@@ -462,6 +513,25 @@ test('a /reply goes to whoever whispered last, also after a reply to somebody el
     expect(await replyIn(chat, [fromBob])).toMatchObject({ content: 'ok', type: 'whisper', whisperTo: BOB });
     expect(await replyIn(chat, [fromBob, fromJan])).toMatchObject({ content: 'ok', type: 'whisper', whisperTo: JAN });
     await chat.unmount();
+});
+
+test('a /reply says nobody whispered only once the messages are there', async () => {
+    answerPostsWith(200);
+    const { room, queryClient, unmount } = await renderRoom();
+    await waitUntil(() => room().messagesError !== null, 'the messages to fail');
+    await act(async () => room().handleSendMessage('/reply ok'));
+    expect(room().messages.at(-1)?.content).toBe("The messages aren't loaded yet.");
+    await act(async () =>
+        queryClient.setQueryData(chatKeys.messages('owner-1', 'm1', 'chat-1'), {
+            pages: [[]],
+            pageParams: [undefined],
+        }),
+    );
+    await waitUntil(() => room().messagesError === null, 'the messages');
+    await act(async () => room().handleSendMessage('/reply ok'));
+    expect(room().messages.at(-1)?.content).toBe('No one has whispered to you yet.');
+    expect(posts).toEqual([]);
+    await unmount();
 });
 
 test('a /reply passes over a newer whisper that was not to the viewer', async () => {

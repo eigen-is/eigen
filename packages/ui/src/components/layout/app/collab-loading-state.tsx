@@ -6,7 +6,7 @@ import type { CollabDoc } from '@workspace/lib/collab';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { useEffect, useState } from 'react';
 import { StorageGoneVersions } from '../toolbar/version-history-menu';
-import { ErrorState } from './error-state';
+import { ErrorState, LoadErrorState } from './error-state';
 import { LoadingState } from './loading-state';
 
 // A cold open (home init + object download) is legitimately slow, so the bare spinner holds for the
@@ -46,7 +46,7 @@ export function CollabLoadingState({
         );
     }
 
-    if (loadError) return <ErrorState message={loadError} />;
+    if (loadError) return <LoadErrorState what="this document" error={loadError} />;
 
     const notice = storageUnavailable
         ? 'Storage is temporarily unavailable, retrying automatically'

@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, sso, scim, authentik, members, deactivate]
 related: [admin/single-sign-on, admin/manage-members]
 order: 117
-updated: 2026-12-23
+updated: 2026-12-29
 ---
 
 Your organization's login system can keep Eigen's members in step with it over SCIM 2.0. A person it lets into Eigen gets an account before their first sign-in. A person you disable or remove there is locked out of Eigen without an admin clicking **Deactivate**. This works for people whose address is on a domain you [set up for single sign-on](/support/admin/single-sign-on), so do that first.
@@ -35,7 +35,7 @@ Your login system now reaches Eigen at `https://<your domain>/eigen/scim/v2`, wi
 
 ## Connect your login system
 
-In your login system, add a SCIM connection for the application you made for Eigen:
+In your login system, add one SCIM connection for the application you made for Eigen, even if your people are on two domains. If you made an application for each domain, connect one of them and bind it to the people of both.
 
 1. Enter the address above as its URL and the key as its bearer token.
 2. Send people only, not groups or service accounts. Eigen refuses every group.
@@ -84,4 +84,4 @@ Eigen keeps the name and address each account has. A name someone changes in you
 What a new address does in authentik depends on whether the person has signed in with SSO yet:
 
 - **Before their first sign-in**, a new person gets a second account at the new address, and that is the one they sign in to. The unused account keeps the old address. You can [delete it in Admin](/support/admin/manage-members#remove-a-member).
-- **After their first sign-in with SSO**, they keep their account, with the old address in Eigen. **Sign in with SSO** still opens it, as long as the new address is on the same domain.
+- **After their first sign-in with SSO**, they keep their account, with the old address in Eigen. **Sign in with SSO** still opens it, as long as the new address is on the same domain. On another domain you set up, they get a second account at their next sign-in, and disabling the person locks both, unless you changed the **Subject mode** of a provider in authentik.

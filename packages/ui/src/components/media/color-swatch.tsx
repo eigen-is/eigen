@@ -8,11 +8,10 @@ import { Slot } from 'radix-ui';
 import type { ComponentProps } from 'react';
 
 type ColorSwatchProps = ComponentProps<'button'> & {
-    // The CSS color shown, which may differ from the color picked, such as a card's soft fill.
+    // The CSS color shown, which may differ from the color picked, such as the strong dot of a pale card color.
     fill: string;
     selected: boolean;
-    // The text color when left out.
-    checkColor?: string;
+    checkColor: string;
     asChild?: boolean;
 };
 

@@ -197,11 +197,11 @@ test('an empty trash draws its empty text in place of the table, with no hint', 
     expect(container.textContent).not.toContain('button');
 });
 
-test('a trash that failed to load shows the null vector, with no detail and no empty text', async () => {
+test('a trash that failed to load shows the null vector and why, and no empty text', async () => {
     trash.error = new Error('The server is unreachable');
     const container = await open();
     expect(container.textContent).toContain('Encountering the null vector: a rendezvous with nothing at all.');
-    expect(container.textContent).not.toContain('The server is unreachable');
+    expect(container.textContent).toContain('Could not load files. The server is unreachable');
     expect(container.textContent).not.toContain('Within this void, all possibilities are yet unobserved.');
 });
 
@@ -210,17 +210,18 @@ test('a drive whose trash failed to load is named above the list of the others',
     trash.failedDrives = ['Design files', 'Archive'];
     const container = await open();
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-        'Could not load the trash of Design files, Archive',
+        'Could not load the trash of Design files, Archive.',
     );
     expect(names(container, ['a.txt'])).toEqual(['a.txt']);
 });
 
-test('a trash where every drive failed shows only the null vector, with no line naming them', async () => {
+test('a trash where every drive failed shows only that error, with no line naming them', async () => {
     trash.error = new Error('The server is unreachable');
     trash.failedDrives = ['My Drive'];
     const container = await open();
     expect(container.textContent).toContain('Encountering the null vector: a rendezvous with nothing at all.');
-    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(container.querySelectorAll('[role="alert"]').length).toBe(1);
+    expect(container.textContent).not.toContain('Could not load the trash of');
 });
 
 test('Empty trash asks first, then empties every mount of the viewer', async () => {

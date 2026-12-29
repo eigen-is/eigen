@@ -1,16 +1,18 @@
 // The images a Docs editor puts in the doc: a file picked, dropped or pasted, one from Drive or another document, and
-// the picture Replace image swaps in. A file or an image pasted from another doc goes in at once under a pending name
-// while it is stored in the doc's media folder, and swapFigureMediaName then gives it the stored one, even in a note
-// closed by then. An image from Drive, and the pictures of a pasted drawing, are stored there first.
+// the picture Replace image swaps in. A file or an image pasted from another doc goes in at once, under the name it is
+// then stored by in the doc's media folder, and comes out of the whole doc again when that fails. An image from Drive,
+// and the pictures of a pasted drawing, are stored there first.
 
 import type { ChainedCommands, Editor } from '@tiptap/react';
+import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import type { ClassifiedSvg } from '@workspace/lib/clipboard';
-import { materializeClipboardSvg, needsReUpload, reUploadImage } from '@workspace/lib/clipboard';
-import { pendingMediaName, useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
+import { materializeClipboardSvg, needsReUpload } from '@workspace/lib/clipboard';
+import { BAND_ROOTS } from '@workspace/lib/docs/eigendoc';
+import { useCopyToMediaFolder, useMediaResolver, useUploadFile } from '@workspace/lib/drive';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { isCropping, setCropping } from './extensions/figure-frame';
-import { STORY_EDIT } from './extensions/story';
+import { newMediaName } from '@workspace/lib/validation';
+import * as Y from 'yjs';
 
 // What Replace image clears: the new picture takes its own size and ratio on load, and a crop was of the old one. The
 // flips stay, as in Google Slides.
@@ -18,33 +20,31 @@ const NEW_PICTURE = { width: null, height: null, crop: null };
 
 type EditorGetter = () => Editor | null;
 
-// Editors come as getters, as an editor's own paste handler is made before the editor is. `settle` is the one that holds
-// the image once its upload is done: for one put in a note, the body, as the note's may have moved on to another.
+// Editors come as getters, as an editor's own paste handler is made before the editor is.
 export type DocMedia = {
     mediaFolderId: string | null;
     resolveMediaPath: (mediaName: string) => DrivePath | undefined;
-    uploadImage: (editor: EditorGetter, file: File, settle?: EditorGetter) => Promise<void>;
-    uploadSvg: (editor: EditorGetter, paste: ClassifiedSvg, settle?: EditorGetter) => Promise<void>;
+    uploadImage: (editor: EditorGetter, file: File) => void;
+    uploadSvg: (editor: EditorGetter, paste: ClassifiedSvg) => Promise<void>;
     insertFromDrive: (editor: EditorGetter, paths: DrivePath[]) => Promise<void>;
-    replaceImage: (editor: EditorGetter, file: File, settle?: EditorGetter) => Promise<void>;
+    replaceImage: (editor: EditorGetter, file: File) => void;
     replaceFromDrive: (editor: EditorGetter, paths: DrivePath[]) => Promise<void>;
-    pastedMediaName: (item: EigenClipboardImageItem, settle: EditorGetter) => string;
+    pastedMediaName: (item: EigenClipboardImageItem) => string;
 };
 
-export function useDocMedia(path: DrivePath): DocMedia {
+export function useDocMedia(path: DrivePath, yDoc: Y.Doc): DocMedia {
     const uploadFile = useUploadFile(path.ownerId, path.mountId);
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(path.ownerId, path.mountId);
-    const { mediaFolderId, startUpload, resolveMediaPath } = useMediaResolver();
+    const { mediaFolderId, startUpload, uploadPasted, resolveMediaPath } = useMediaResolver();
+    const removeFigures = (mediaName: string) => deleteFigures(yDoc, mediaName);
 
     const uploadWith =
         (place: (chain: ChainedCommands, mediaName: string) => ChainedCommands): DocMedia['uploadImage'] =>
-        async (editor, file, settle = editor) => {
+        (editor, file) => {
             const target = editor();
             if (!mediaFolderId || !file.type.startsWith('image/') || !target) return;
-            const { pendingName, promise } = startUpload(file);
-            place(target.chain().focus(), pendingName).run();
-            const result = await promise;
-            swapFigureMediaName(settle(), pendingName, result?.name ?? null);
+            const mediaName = startUpload(file, removeFigures);
+            place(target.chain().focus(), mediaName).run();
         };
     const uploadImage = uploadWith((chain, mediaName) => chain.setFigure({ mediaName }));
 
@@ -54,10 +54,10 @@ export function useDocMedia(path: DrivePath): DocMedia {
         uploadImage,
         // A pasted SVG lands as a figure through the image-upload path. Its images are name-referenced (eigen-media:),
         // so materialize re-uploads each into our media/ and rewrites the refs before the svg is stored.
-        uploadSvg: async (editor, { svg, items }, settle) => {
+        uploadSvg: async (editor, { svg, items }) => {
             if (!mediaFolderId) return;
             const file = await materializeClipboardSvg(svg, items, mediaFolderId, uploadFile.mutateAsync);
-            await uploadImage(editor, file, settle);
+            uploadImage(editor, file);
         },
         insertFromDrive: async (editor, paths) => {
             if (!mediaFolderId) return;
@@ -84,47 +84,33 @@ export function useDocMedia(path: DrivePath): DocMedia {
                     .run();
             }
         },
-        // The name a pasted image item goes in under: a pending one while another document's file uploads into this
-        // one's media/, whose figures go when that fails rather than keep a name that resolves nowhere.
-        pastedMediaName: (item, settle) => {
+        // The name a pasted image item goes in under: a new one while another document's file uploads into this one's
+        // media/, whose figures go when it didn't get there rather than keep a name that resolves nowhere.
+        pastedMediaName: (item) => {
             if (!needsReUpload(item.sourceParentId, mediaFolderId) || !mediaFolderId) return item.mediaName;
-            const pendingName = pendingMediaName();
-            void reUploadImage(
-                item.sourcePathId,
-                item.sourceOwnerId,
-                item.sourceMountId,
-                mediaFolderId,
-                uploadFile.mutateAsync,
-                item.mediaName,
-            ).then((stored) => swapFigureMediaName(settle(), pendingName, stored?.mediaName ?? null));
-            return pendingName;
+            const mediaName = newMediaName(item.mediaName);
+            void uploadPasted(item, mediaName, removeFigures);
+            return mediaName;
         },
     };
 }
 
-// `newName` is null when the upload failed. Always an undo step: a new figure can take over an old one's Yjs element, and
-// undo brings the old one back only over writes it tracked.
-export function swapFigureMediaName(editor: Editor | null, pendingName: string, newName: string | null) {
-    if (!editor || editor.isDestroyed) return;
-    const positions: number[] = [];
-    editor.state.doc.descendants((node, pos) => {
-        if (node.type.name === 'figure' && node.attrs.mediaName === pendingName) positions.push(pos);
-    });
-    if (positions.length === 0) return;
-    editor.commands.command(({ tr, dispatch }) => {
-        for (const pos of positions.reverse()) {
-            const node = tr.doc.nodeAt(pos);
-            if (!node) continue;
-            if (newName === null) {
-                tr.delete(pos, pos + node.nodeSize);
-            } else {
-                tr.setNodeAttribute(pos, 'mediaName', newName);
-                // Crop mode knows its picture by name.
-                if (isCropping(editor.state) && pos === tr.selection.from) setCropping(tr, newName);
+// Every figure of a picture whose upload failed, copies included, in the body and the bands. Written as an editor's own
+// change, so it is an undo step: a new figure can take over an old one's Yjs element, and undo brings the old one back
+// only over writes it tracked.
+function deleteFigures(yDoc: Y.Doc, mediaName: string) {
+    yDoc.transact(() => {
+        for (const root of ['default', ...BAND_ROOTS]) {
+            const figures = yDoc
+                .getXmlFragment(root)
+                .createTreeWalker(
+                    (node) => node instanceof Y.XmlElement && node.getAttribute('mediaName') === mediaName,
+                );
+            // All listed before the first delete, which would change what the walker walks.
+            for (const figure of [...figures]) {
+                const { parent } = figure;
+                if (parent instanceof Y.XmlFragment) parent.delete(parent.toArray().indexOf(figure));
             }
         }
-        // A story's image takes its name too, a change to a story the body otherwise never makes.
-        if (dispatch) dispatch(tr.setMeta(STORY_EDIT, true));
-        return true;
-    });
+    }, ySyncPluginKey);
 }

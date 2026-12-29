@@ -24,9 +24,9 @@ import {
     DetailMeta,
     DetailSection,
     EmptyState,
-    ErrorState,
     ListDetailLayout,
     LoadingState,
+    LoadStatus,
     useLayout,
 } from '@workspace/ui/components/layout/app';
 import { KebabTrigger, Toolbar, ToolbarTitle, TooltipButton } from '@workspace/ui/components/layout/toolbar';
@@ -78,7 +78,7 @@ function SecurityLogRoute() {
     const { isMobile } = useLayout();
     const today = utcDay(Date.now());
     const day = dayParam ?? today;
-    const { data, isLoading, isError } = useSecurityLogDay(day, kind);
+    const { data, error } = useSecurityLogDay(day, kind);
     const logDays = useServerSettings().data?.security.logDays;
 
     const lines = data?.lines ?? [];
@@ -159,7 +159,8 @@ function SecurityLogRoute() {
                                 value={kind ?? 'all'}
                                 onChange={showKind}
                                 options={FILTER_OPTIONS}
-                                className="w-36 h-8 @max-[400px]:hidden"
+                                size="sm"
+                                className="w-36 @max-[400px]:hidden"
                             />
                         </>
                     )}
@@ -175,18 +176,16 @@ function SecurityLogRoute() {
                 line !== undefined &&
                 (selected ? (
                     <SecurityLogDetail line={selected} nameOf={nameOf} />
-                ) : isLoading ? (
-                    <LoadingState />
-                ) : (
+                ) : data ? (
                     <EmptyState message="Line not found" />
+                ) : (
+                    !error && <LoadingState />
                 ))
             }
             onClose={detail.close}
         >
-            {isLoading ? (
-                <LoadingState />
-            ) : isError || !data ? (
-                <ErrorState />
+            {!data ? (
+                <LoadStatus what="the security log" error={error} />
             ) : (
                 <>
                     <SecurityLogNotes day={data} kind={kind} />

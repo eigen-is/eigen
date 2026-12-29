@@ -18,6 +18,7 @@ import type {
     EigenClipboardTypography,
 } from '../../types/clipboard';
 import type { DrivePath } from '../../types/drive';
+import { originalMediaName } from '../../validation';
 import { parseCrop } from '../../vector/image-crop';
 import {
     listEigenMediaRefs,
@@ -365,14 +366,14 @@ export function needsReUpload(sourceParentId: string | null | undefined, targetM
     return sourceParentId !== targetMediaFolderId;
 }
 
+// Copies an image another document stores into this one's media folder. Null means it didn't get there, or its answer
+// got lost, and the user has been told. A document that holds a name for it already passes that name.
 export async function reUploadImage(
-    sourcePathId: string,
-    sourceOwnerId: string,
-    sourceMountId: string,
+    { mediaName, sourcePathId, sourceOwnerId, sourceMountId }: EigenClipboardImageItem,
     mediaFolderId: string,
     uploadFn: (args: { parentId: string; file: File }) => Promise<DrivePath | null>,
-    fileName: string,
-): Promise<{ mediaName: string; pathId: string; parentId: string } | null> {
+    fileName: string = originalMediaName(mediaName),
+): Promise<DrivePath | null> {
     const load = async (url: string) => {
         const response = await fetch(url, { credentials: 'include' });
         if (!response.ok) throw new Error(`Download failed (${response.status})`);
@@ -392,19 +393,7 @@ export async function reUploadImage(
         toast.error('Could not load the pasted image');
         return null;
     }
-    try {
-        const result = await uploadFn({ parentId: mediaFolderId, file });
-        if (result) {
-            return {
-                mediaName: result.name,
-                pathId: result.id,
-                parentId: mediaFolderId,
-            };
-        }
-    } catch {
-        // The upload hook reported it.
-    }
-    return null;
+    return uploadFn({ parentId: mediaFolderId, file }).catch(() => null);
 }
 
 // The SVG as a file for the target's image upload, each image it names uploaded to the target's media folder first.
@@ -433,18 +422,12 @@ export async function materializeClipboardSvg(
                 return;
             }
             if (!needsReUpload(item.sourceParentId, mediaFolderId)) return;
-            const result = await reUploadImage(
-                item.sourcePathId,
-                item.sourceOwnerId,
-                item.sourceMountId,
-                mediaFolderId,
-                uploadFn,
-                item.mediaName,
-            );
-            if (result) renames.set(name, result.mediaName);
+            const stored = await reUploadImage(item, mediaFolderId, uploadFn);
+            if (stored) renames.set(name, stored.name);
             else failed.add(name);
         }),
     );
 
-    return svgToImageFile(stripEigenMediaRefs(rewriteEigenMediaRefs(svg, renames), failed));
+    // The failed ones go first, as an uploaded image can have got the name of one.
+    return svgToImageFile(rewriteEigenMediaRefs(stripEigenMediaRefs(svg, failed), renames));
 }

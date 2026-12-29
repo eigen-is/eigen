@@ -211,6 +211,4 @@ export type AttachmentMeta = {
     filename: string;
     size: number;
     contentType: string;
-    // Blob URL for local image thumbnails — not sent to the server.
-    localUrl?: string;
 };

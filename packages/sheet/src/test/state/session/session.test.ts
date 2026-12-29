@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test';
-import { GRID_ROWS } from '@workspace/formula/text';
+import { GRID_ROWS, toA1 } from '@workspace/formula/text';
 import { DEFAULT_CHART_SERIES_STYLE, newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { encodeBook } from '@workspace/lib/sheets/book-codec';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
@@ -25,16 +25,17 @@ import { sheetChartSvg } from '../../../state/modules/chart';
 import { conditionalStyles } from '../../../state/modules/condition-format';
 import { createFilterOptions } from '../../../state/modules/filter';
 import { showLinkCard } from '../../../state/modules/hyperlink';
-import { extendWholeLines } from '../../../state/modules/selection';
+import { calcSelectionInfo, extendWholeLines, selectAll } from '../../../state/modules/selection';
 import { handleFormatPainter } from '../../../state/modules/toolbar';
 import { CELL_GONE } from '../../../state/notices';
 import type { Recipe } from '../../../state/session';
 import { mayEdit, Session, warmBookWorker } from '../../../state/session';
+import type { Axis } from '../../../state/types';
 import * as view from '../../../state/view';
 import { reachView } from '../../../state/view';
 import { fill } from '../../../state/writers/blocks';
 import { clearCells, toggleTickBox } from '../../../state/writers/cells';
-import { sortRange } from '../../../state/writers/data';
+import { sortRange, sortSelection } from '../../../state/writers/data';
 import { addSheet, deleteSheet, duplicateSheet, placeSheet } from '../../../state/writers/layout';
 import { deleteLines, insertLines } from '../../../state/writers/lines';
 import { removeLink } from '../../../state/writers/links';
@@ -2163,6 +2164,129 @@ describe('the door: an edit shows at once', () => {
         // The typed -0's post lands while the paste is still on its way.
         land(1);
         expect(zeros()).toEqual([true, true, true]);
+    });
+});
+
+describe('the door: values written past the last line laid out', () => {
+    const LINES = 400;
+    const counted = Array.from({ length: LINES }, (_, at) => at + 1);
+    // The first column or row counts from 1, pasted from another program or landing as a peer's batch.
+    const own =
+        (axis: Axis): Recipe =>
+        (ctx, apply, derive) => {
+            ctx.selections = [{ row: [0, 0], column: [0, 0] }];
+            const text = counted.join(axis === 'column' ? '\n' : '\t');
+            const clipboard = { getData: (type: string) => (type === 'text/plain' ? text : ''), files: [] };
+            pasteCells(ctx, apply, derive, clipboard, false);
+        };
+    const peers = (axis: Axis) =>
+        peersBatch(
+            inputOp('S', {
+                cells: counted.map((v, at) => (axis === 'column' ? [at, 0, { v }] : [0, at, { v }])),
+            }),
+        );
+    const pressHeader =
+        (axis: Axis): Recipe =>
+        (ctx) => {
+            ctx.selections = [{ row: [0, 0], column: [0, 0] }];
+            extendWholeLines(ctx, axis, 0);
+        };
+    const summed = (session: Session) => calcSelectionInfo(session.context()).numberCount;
+
+    test.each<[Axis]>([['column'], ['row']])('a whole %s pressed after an own paste holds all of it', (axis) => {
+        const { session } = door([{ id: 'S' }]);
+        session.step(own(axis));
+        const [pasted] = session.context().selections ?? [];
+        expect([pasted.width_move, pasted.height_move].every(Number.isFinite)).toBe(true);
+        session.step(pressHeader(axis));
+        expect(summed(session)).toBe(LINES);
+        session.step(selectAll);
+        expect(summed(session)).toBe(LINES);
+    });
+
+    test.each<[string, Recipe, Axis]>([
+        ['column', pressHeader('column'), 'column'],
+        ['row', pressHeader('row'), 'row'],
+        ['sheet', selectAll, 'column'],
+        ['sheet', selectAll, 'row'],
+    ])("a whole %s selected before a peer's paste takes it in", (_, select, axis) => {
+        const { session, land, document } = door([{ id: 'S' }]);
+        session.step(select);
+        document.peers(0, peers(axis));
+        land();
+        expect(summed(session)).toBe(LINES);
+    });
+
+    test.each<[Axis]>([['column'], ['row']])("a whole %s takes in a peer's value on the first line past it", (axis) => {
+        const { session, land, document } = door([{ id: 'S' }]);
+        session.step(pressHeader(axis));
+        const { visibledatarow, visibledatacolumn } = session.context();
+        const [row, column] = axis === 'column' ? [visibledatarow.length, 0] : [0, visibledatacolumn.length];
+        document.peers(0, peersBatch(inputOp('S', { cells: [[row, column, { v: 1 }]] })));
+        land();
+        expect(summed(session)).toBe(1);
+    });
+
+    test.each<[string, Axis, (ctx: Context) => void, boolean]>([
+        ['copied column', 'column', handleCopy, false],
+        ['copied column, values only,', 'column', handleCopy, true],
+        ['cut column', 'column', handleCut, false],
+        ['cut row', 'row', handleCut, false],
+    ])("a %s takes along what a peer's paste adds to it before it lands", (_, axis, take, valuesOnly) => {
+        const { session, sheet, land, document } = door([{ id: 'S' }]);
+        session.step((ctx, apply, derive) => {
+            pressHeader(axis)(ctx, apply, derive);
+            take(ctx);
+        });
+        document.peers(0, peers(axis));
+        land();
+        session.step((ctx, apply, derive) => {
+            ctx.selections = [axis === 'column' ? { row: [0, 0], column: [2, 2] } : { row: [2, 2], column: [0, 0] }];
+            pasteCopied(valuesOnly)(ctx, apply, derive);
+        });
+        land();
+        const landed = counted.map((_, at) => (axis === 'column' ? sheet().value(at, 2) : sheet().value(2, at)));
+        expect(landed).toEqual(counted);
+    });
+
+    test.each<[string, Axis, string, (ctx: Context) => void, boolean]>([
+        ['copied', 'column', 'T', handleCopy, false],
+        ['copied, values only,', 'column', 'T', handleCopy, true],
+        ['cut', 'column', 'T', handleCut, false],
+        ['copied', 'row', 'T', handleCopy, false],
+        ['cut', 'row', 'T', handleCut, false],
+        ['copied', 'column', 'S', handleCopy, false],
+        ['cut', 'column', 'S', handleCut, false],
+    ])('a %s whole %s empties a longer one on sheet %s past its own end', (_, axis, onto, take, valuesOnly) => {
+        const place = (at: number): [row: number, column: number] => (axis === 'column' ? [at, 2] : [2, at]);
+        const longer = Object.fromEntries(counted.map((v, at) => [toA1(...place(at)), v]));
+        const { session, sheet, land } = door([
+            { id: 'S', cells: { A1: 'one', ...(onto === 'S' && longer) } },
+            { id: 'T', cells: longer },
+        ]);
+        session.step((ctx, apply, derive) => {
+            pressHeader(axis)(ctx, apply, derive);
+            take(ctx);
+        });
+        session.step((ctx, apply, derive) => {
+            view.changeSheet(ctx, onto);
+            ctx.selections = [{ row: [2, 2], column: [2, 2] }];
+            extendWholeLines(ctx, axis, 2);
+            pasteCopied(valuesOnly)(ctx, apply, derive);
+        });
+        land();
+        const held = counted.map((_, at) => sheet(onto).value(...place(at)));
+        expect(held.filter((value) => value !== null)).toEqual(['one']);
+    });
+
+    test("a sort of a column selected before a peer's paste sorts all of it", () => {
+        const { session, sheet, land, document } = door([{ id: 'S' }]);
+        session.step(pressHeader('column'));
+        document.peers(0, peers('column'));
+        land();
+        session.step((ctx, _, derive) => sortSelection(ctx, derive, false));
+        land();
+        expect([0, 1, LINES - 1].map((row) => sheet().value(row, 0))).toEqual([LINES, LINES - 1, 1]);
     });
 });
 

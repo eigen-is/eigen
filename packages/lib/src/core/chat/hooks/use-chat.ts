@@ -27,15 +27,14 @@ type ChatSections = {
     teams: { id: string; name: string; chats: DrivePath[] }[];
 };
 
-// One request for the personal and team chats, split into sidebar sections that keep its newest-first order. A caller
-// that shows them only now and then, such as the New chat wizard, passes `enabled` false until it does.
-export function useChatSections(enabled: boolean = true): ChatSections & { isLoading: boolean } {
-    const { data: chats, isLoading } = useAggregateMimeContent(CHAT_MIME_SLUG, STALE_TIME.ONE_MINUTE, enabled);
+// The sidebar's sections, each newest first. When only the teams fail to load, their chats sit among the personal ones.
+export function useChatSections(enabled: boolean = true): ChatSections & { isLoading: boolean; error: Error | null } {
+    const { data: chats, isLoading, error } = useAggregateMimeContent(CHAT_MIME_SLUG, STALE_TIME.ONE_MINUTE, enabled);
     const { data: myTeams, isLoading: teamsLoading } = useMyTeams();
     return useMemo(() => {
         const sections = groupChatsBySection(chats ?? [], myTeams ?? []);
-        return { ...sections, isLoading: isLoading || teamsLoading };
-    }, [chats, isLoading, myTeams, teamsLoading]);
+        return { ...sections, isLoading: isLoading || teamsLoading, error: chats ? null : error };
+    }, [chats, isLoading, error, myTeams, teamsLoading]);
 }
 
 // One section per team in useMyTeams order, empty teams left out, and a personal section for the rest: the user's
@@ -59,11 +58,11 @@ function groupChatsBySection(chats: DrivePath[], teams: readonly { id: string; n
 
 // Every chat in sidebar order, for the chat index's auto-open. Empty while loading, as until the teams load a
 // team's chats sit among the personal ones and the wrong chat would open first.
-export function useAllChats(): { chats: DrivePath[]; isLoading: boolean } {
-    const { personal, teams, isLoading } = useChatSections();
+export function useAllChats(): { chats: DrivePath[]; isLoading: boolean; error: Error | null } {
+    const { personal, teams, isLoading, error } = useChatSections();
     return useMemo(
-        () => ({ chats: isLoading ? [] : [...personal, ...teams.flatMap((t) => t.chats)], isLoading }),
-        [personal, teams, isLoading],
+        () => ({ chats: isLoading ? [] : [...personal, ...teams.flatMap((t) => t.chats)], isLoading, error }),
+        [personal, teams, isLoading, error],
     );
 }
 

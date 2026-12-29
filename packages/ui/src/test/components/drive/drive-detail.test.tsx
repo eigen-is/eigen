@@ -260,7 +260,7 @@ test('General access says so when the folders above fail to load', async () => {
     chainAnswer = async () => Response.json('broken', { status: 500 });
     await openSharing(inPublic);
     await waitUntil(() => generalAccess() !== NOTHING, 'the failed folders');
-    expect(generalAccess()).toBe("General accessRestrictedCouldn't load what the folders above give");
+    expect(generalAccess()).toBe('General accessRestrictedCould not load what the folders above give');
 });
 
 test('a file shared without its folder, and an item with no folder above it, read Restricted', async () => {

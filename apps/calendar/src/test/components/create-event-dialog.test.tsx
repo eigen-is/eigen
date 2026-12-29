@@ -30,6 +30,8 @@ const work: CalendarItem = {
 const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
 // Stable across renders, as React Query's results are.
 const loaded = { data: [work] };
+const refetch = mock(() => {});
+const failed = { data: undefined, error: new Error('Server error (500)'), refetch };
 const loading = { data: undefined };
 let calendars: { data: CalendarItem[] | undefined } = loaded;
 const sharedCalendars = { data: [] };
@@ -71,7 +73,7 @@ afterAll(() => {
     process.off('unhandledRejection', onUnhandled);
 });
 
-const { act, createElement, useState } = await import('react');
+const { act, createElement, useReducer, useState } = await import('react');
 const { onMutationError } = await import('@workspace/lib/api-error');
 
 // A mutation hook toasts its failure before the dialog sees it, and the dialog drops only a toasted error.
@@ -95,7 +97,9 @@ beforeEach(() => {
 
 // The dialog under a parent that owns `open`, as the calendar route does, so a test can close and reopen it.
 let setOpen = (_open: boolean) => {};
+let render = () => {};
 function Harness() {
+    [, render] = useReducer((renders: number) => renders + 1, 0);
     const [open, setOpenState] = useState(true);
     setOpen = setOpenState;
     return createElement(CreateEventDialog, {
@@ -404,4 +408,16 @@ test('there is no form until the calendars have loaded', async () => {
     await open();
     expect(dialog()?.querySelector('input')).toBeNull();
     expect(button('Create')).toBeUndefined();
+});
+
+test('calendars that fail to load say why, with a way to try again', async () => {
+    calendars = failed;
+    await open();
+    expect(dialog()?.textContent).toContain('Could not load your calendars. Server error (500)');
+    refetch.mockImplementation(() => {
+        calendars = loaded;
+        render();
+    });
+    await act(async () => button('Try again')?.click());
+    expect(document.activeElement === titleField()).toBe(true);
 });

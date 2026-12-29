@@ -6,7 +6,7 @@ import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
 import type { DrivePath } from '../types/drive';
 import { getDriveDownloadUrl } from './api';
-import { appErrorFrom, messageFromBody, onMutationError } from './api-error';
+import { appErrorFrom, fetchServer, messageFromBody, onMutationError } from './api-error';
 
 const STARTING_TOAST_MS = 3000;
 
@@ -27,7 +27,7 @@ export function useFileDownload(): {
     const download = useCallback(async (url: string, fallbackName: string, init?: RequestInit) => {
         setIsDownloading(true);
         try {
-            const response = await fetch(url, { ...init, credentials: 'include' });
+            const response = await fetchServer(url, { ...init, credentials: 'include' });
             if (!response.ok) throw await appErrorFrom(response);
             const blob = await response.blob();
             downloadBlob(blob, filenameFromDisposition(response.headers.get('Content-Disposition'), fallbackName));

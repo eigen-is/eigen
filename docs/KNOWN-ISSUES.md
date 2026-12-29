@@ -53,7 +53,7 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 ## Code and tests
 
 - **The longest domain docs need a cut** (M per doc): EXPORT.md first, then SHEETS and DOCS, through the [domain-doc skill](../.claude/skills/domain-doc/SKILL.md). ARCHITECTURE.md still carries facts that belong in SELF-HOSTING.md, BACKUP.md and EXPORT.md.
-- **A restore test can lose a race** (S): "a document whose stored object is gone is restored over its crash temp" (`restore.test.ts`) failed once in a full check and never in 90 runs alone. By the logs, a background text extraction opened the sheet while the test faked the crash. The test should wait for that extraction first.
+- **A restore test can lose a race** (S): "a document whose stored object is gone is restored over its crash temp" (`versioning/restore.test.ts`) failed once in a full check and never again. The logs point at a background text extraction that opened the sheet while the test faked the crash. The test now waits for that extraction, a likely fix nobody could prove: another red run means the cause is a different one.
 
 ## Parked for now
 

@@ -8,7 +8,7 @@ import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router';
 import { AppError } from '@workspace/lib/api-error';
 import { useBreadcrumb, usePathInfo } from '@workspace/lib/drive';
 import { DRIVE_ROOT_ALIAS, sharedChainHead } from '@workspace/lib/types/drive';
-import { EigenDocRouteStatus, EmptyState, RequestAccessView } from '@workspace/ui/components/layout/app';
+import { EmptyState, LoadStatus, RequestAccessView } from '@workspace/ui/components/layout/app';
 import { TextFilePage } from '../components/editor/text-file-page';
 
 export const Route = createFileRoute('/edit/$ownerId/$mountId/$pathId')({
@@ -26,7 +26,7 @@ export const Route = createFileRoute('/edit/$ownerId/$mountId/$pathId')({
 function EditRoute() {
     const { ownerId, mountId, pathId } = Route.useParams();
     const navigate = useNavigate();
-    const { data: path, isSuccess, isError, error, refetch } = usePathInfo(ownerId, mountId, pathId);
+    const { data: path, isSuccess, error, refetch } = usePathInfo(ownerId, mountId, pathId);
     // The file heads its own chain when the viewer can't read its folder, as the crumb above it shows.
     const { data: crumbs = [] } = useBreadcrumb(ownerId, mountId, pathId);
 
@@ -38,7 +38,7 @@ function EditRoute() {
         return isForbidden ? (
             <RequestAccessView ownerId={ownerId} mountId={mountId} pathId={pathId} />
         ) : (
-            <EigenDocRouteStatus isError={isError} error={error} onRetry={refetch} />
+            <LoadStatus what="this file" error={error} onRetry={refetch} />
         );
     }
 

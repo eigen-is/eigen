@@ -400,12 +400,6 @@
         max-width: min(var(--page-w), calc(var(--preview-h) * var(--page-ar)));
         margin-inline: auto;
     }
-    .drive-preview-hero .eigen-prose {
-        padding: 1rem;
-    }
-    .drive-preview-hero .drive-preview-code {
-        padding: 1rem;
-    }
 
     /* The wordmark's ket as a right edge, for a sidebar item's hover and active fills: at the
        logo's 4:15 angle whatever the height. The SVG is the two corners right of the ket, sized to

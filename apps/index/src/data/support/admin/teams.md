@@ -5,7 +5,7 @@ type: how-to
 tags: [admin, teams, members, mail]
 related: [admin/manage-members, admin/team-membership, mail/team-mailbox]
 order: 30
-updated: 2026-12-17
+updated: 2026-12-28
 ---
 
 A team groups members, so people can share files, folders, and calendars with all of them at once. You manage teams on the [**Teams**](/admin/teams) page in Admin. What members get from a team is in [How team membership and shared content work](/support/admin/team-membership).
@@ -42,7 +42,7 @@ You can also change one person's teams from their detail panel on the [**Users**
 1. On the **Teams** page, click the team, then click **Edit** at the top of the detail panel.
 2. Change what you need:
    - **Team name**.
-   - **Calendar**: turn the team calendar on or off. Once it is on and saved, **Edit** also lets you choose what members can do: **Can edit**, **Can view**, or **Free/busy**.
+   - **Calendar**: turn the team calendar on or off. Once it is on and saved, **Edit** also lets you choose what members can do: **Editor**, **Viewer**, or **Free/busy**.
    - **Team mail**: choose what happens with mail to the team, if your server hosts its own mail. See [Give a team a mail address](#give-a-team-a-mail-address).
    - **Notify members**: while it is on, every member gets a notification when someone asks for access to a file on the team's Drive.
    - **Quota overrides**: raise the storage limits of this team's members. Leave the fields empty to use the server defaults. See [Set storage quotas](/support/admin/storage-quotas).

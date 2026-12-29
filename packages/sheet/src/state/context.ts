@@ -20,6 +20,7 @@ import { RangePicker } from './modules/range-picker';
 import { RuleAnswers } from './rule-answers';
 import type { Hooks } from './settings';
 import type {
+    CellAddress,
     FilterOptions,
     GlobalCache,
     LinkCardProps,
@@ -65,7 +66,7 @@ export type Context = {
     linkCard?: LinkCardProps;
     // The cell the link dialog last opened on, which moves with its row and column, or none once it is deleted. It
     // outlasts the dialog, which a range pick closes for a while.
-    linkTarget?: TakenCells;
+    linkTarget?: CellAddress;
     // A notice for the overlay to toast, such as why an edit was refused. The overlay clears it once shown.
     warning?: string;
     validationListOpen?: boolean;
@@ -147,7 +148,7 @@ export type Context = {
     rowsFreezeDragging: boolean;
 
     editingCellPosition: number[];
-    // Whether the open cell's row or column is gone, such as deleted by a peer: its text has no cell to be typed in.
+    // Whether the open cell is gone, such as deleted, or under a cut-paste of a peer: its text has no cell to be typed in.
     editingCellGone?: boolean;
 
     cellSelectMoving: boolean;

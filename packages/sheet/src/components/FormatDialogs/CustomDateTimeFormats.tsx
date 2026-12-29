@@ -64,7 +64,7 @@ function TokenChip({
                     onChange={onVariantChange}
                 />
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" inset onClick={onDelete}>
+                <DropdownMenuItem variant="destructive" onClick={onDelete}>
                     Delete
                 </DropdownMenuItem>
             </DropdownMenuContent>

@@ -4,7 +4,7 @@
   "now": 45000,
   "seed": 1,
   "computed": true,
-  "formulas": [],
+  "formulas": ["=1+5", "=1/0"],
   "sheets": [
     {
       "id": "s1",
@@ -131,7 +131,16 @@
     {
       "id": "s2",
       "fields": { "name": "Q1 'plan' data", "order": "a1" },
-      "cells": [[0, 0, "x", "y", "z"]],
+      "cells": [
+        [0, 0, "x", "y", "z"],
+        [
+          1,
+          0,
+          { "f": 0, "link": { "address": "Nowhere", "type": "sheet" }, "v": 6 },
+          { "e": 1, "f": 1, "link": { "address": "Nowhere", "type": "sheet" }, "v": "#DIV/0!" },
+          { "f": 0, "link": { "address": "Nowhere", "type": "sheet" } }
+        ]
+      ],
       "looks": [],
       "bands": [0, 0],
       "rows": [],

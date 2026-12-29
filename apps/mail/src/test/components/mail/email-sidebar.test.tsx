@@ -106,10 +106,10 @@ test('the standard folders stand while the list loads, and only the folders wait
 test('a list that failed to arrive says so under Folders, and a failed refetch keeps the folders', async () => {
     listError = new Error('Too many requests');
     await labels(undefined);
-    expect(document.body.textContent).toContain('An error occurred while loading folders.');
+    expect(document.body.textContent).toContain('Could not load folders.');
     await unmount();
     expect(await labels(MAILBOXES)).toContain('Projects (1)');
-    expect(document.body.textContent).not.toContain('An error occurred while loading folders.');
+    expect(document.body.textContent).not.toContain('Could not load folders.');
 });
 
 const button = (label: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);

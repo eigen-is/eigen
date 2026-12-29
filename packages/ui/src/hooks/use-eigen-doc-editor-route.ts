@@ -13,9 +13,8 @@ import { useLayout } from '../components/layout/app/layout-context';
 
 type EigenDocEditorRoute = {
     // Routes gate on docInfo, not a loading flag: a failed background refetch must not unmount an
-    // open editor, and isLoading dips false between retries. Until it lands, render EigenDocRouteStatus.
+    // open editor, and isLoading dips false between retries. Until it lands, render LoadStatus.
     docInfo: CollabDocumentInfo | undefined;
-    isError: boolean;
     error: Error | null;
     refetch: () => void;
     path: DrivePath | null;
@@ -27,7 +26,7 @@ type EigenDocEditorRoute = {
 };
 
 export function useEigenDocEditorRoute(ownerId: string, mountId: string, pathId: string): EigenDocEditorRoute {
-    const { data: docInfo, isError, error, refetch } = useCollabDocumentInfo(ownerId, mountId, pathId);
+    const { data: docInfo, error, refetch } = useCollabDocumentInfo(ownerId, mountId, pathId);
     const { setDocumentTitle } = useLayout();
     const [accessDialogOpen, setAccessDialogOpen] = useState(false);
 
@@ -45,7 +44,6 @@ export function useEigenDocEditorRoute(ownerId: string, mountId: string, pathId:
 
     return {
         docInfo,
-        isError,
         error,
         refetch,
         path,

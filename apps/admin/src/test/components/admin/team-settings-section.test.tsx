@@ -31,7 +31,8 @@ const NO_ADDRESS: TeamSettingsRead = {
     noMemberMailbox: false,
 };
 let teamSettings: TeamSettingsRead | undefined = NO_ADDRESS;
-let calendarList: { data?: object[]; isLoading: boolean } = { data: [], isLoading: false };
+let settingsError: Error | null = null;
+let calendarList: { data?: object[]; isLoading: boolean; error?: Error } = { data: [], isLoading: false };
 let mailEnabled = true;
 const ADA = { userId: 'a'.repeat(32), ref: 'a'.repeat(32), email: 'ada@test.eigen.is', name: 'Ada' };
 let teamMembers = [ADA];
@@ -39,6 +40,7 @@ afterEach(() => {
     save.mockClear();
     teamMembers = [ADA];
     teamSettings = NO_ADDRESS;
+    settingsError = null;
     calendarList = { data: [], isLoading: false };
     mailEnabled = true;
 });
@@ -47,7 +49,7 @@ afterEach(() => {
 const realTeam = { ...(await import('@workspace/lib/team')) };
 mock.module('@workspace/lib/team', () => ({
     ...realTeam,
-    useTeamSettings: () => ({ data: teamSettings }),
+    useTeamSettings: () => ({ data: teamSettings, error: settingsError }),
     useTeamMembers: () => ({ data: teamMembers }),
     useSaveTeamSettings: () => ({ mutateAsync: save, isPending: false }),
     isTeamAddressTaken: (error: unknown) => error === takenAddress,
@@ -504,6 +506,23 @@ test.each([
     calendarList = calendars;
     await renderPage(Section);
     expect(button('Edit')?.disabled).toBe(disabled);
+});
+
+test('settings that fail to load say why, and never show the defaults as what is saved', async () => {
+    teamSettings = undefined;
+    settingsError = new Error('Server error (500)');
+    await renderPage(Section);
+    expect(document.body.textContent).toContain('Could not load the settings of this team. Server error (500)');
+    expect(document.body.textContent).not.toContain('Enabled');
+    expect(document.body.textContent).not.toContain('None');
+});
+
+test('a calendar that fails to load says so, and names no access it does not know', async () => {
+    teamSettings = { ...NO_ADDRESS, calendar: { enabled: true } };
+    calendarList = { isLoading: false, error: new Error('Server error (500)') };
+    await renderPage(Section);
+    expect(document.body.textContent).toContain('Could not load what members can do in it.');
+    expect(document.body.textContent).not.toContain('Viewer');
 });
 
 test('a calendar just turned on offers no member access, which only a saved calendar keeps', async () => {

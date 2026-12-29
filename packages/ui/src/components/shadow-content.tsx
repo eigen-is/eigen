@@ -4,6 +4,7 @@
 // passes HTML the API sanitized, so scripts are the server's concern. The HTML text is never rewritten here, only the
 // parsed tree.
 
+import { buildSearchRegex } from '@workspace/lib/doc-search';
 import { findLinks, findWebLinks } from '@workspace/lib/validation';
 import type React from 'react';
 import { useEffect, useRef } from 'react';
@@ -185,11 +186,10 @@ function openLinksInNewTab(root: HTMLElement) {
     }
 }
 
-const REGEX_SPECIALS = /[.*+?^${}()|[\]\\]/g;
-
 // Reads the term literally and ignores case, because mail's ?q= landing has no find bar with options.
 function highlightMatches(root: HTMLElement, term: string) {
-    const regex = new RegExp(term.replace(REGEX_SPECIALS, '\\$&'), 'gi');
+    const regex = buildSearchRegex(term, { matchCase: false, wholeWord: false, regex: false });
+    if (!regex) return;
     const findTerm = (text: string) =>
         [...text.matchAll(regex)].map((match) => ({ start: match.index, end: match.index + match[0].length }));
     const [firstMark] = wrapText(root, 'style,script,title', findTerm, (match) => {

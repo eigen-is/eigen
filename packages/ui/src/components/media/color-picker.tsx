@@ -10,7 +10,6 @@ import {
     EIGEN_COLORS,
     eigenColor,
     readableTextColor,
-    softFill,
 } from '@workspace/lib/constants/colors';
 import { RotateCcw } from 'lucide-react';
 import { ColorSwatch } from './color-swatch';
@@ -21,8 +20,6 @@ type ColorPickerProps = {
     colors?: readonly (readonly EigenColor[])[];
     resetLabel?: string;
     showReset?: boolean;
-    // Paints each swatch as the soft surface its color makes, such as a card's.
-    soft?: boolean;
 };
 
 const FAMILY_NAMES = [
@@ -69,7 +66,6 @@ export function ColorPicker({
     colors = DEFAULT_COLORS,
     resetLabel = 'Reset',
     showReset = true,
-    soft,
 }: ColorPickerProps) {
     const normalizedValue = value.toLowerCase();
 
@@ -95,9 +91,9 @@ export function ColorPicker({
                         <ColorSwatch
                             key={color.value}
                             title={color.label}
-                            fill={soft ? softFill(color.value) : color.value}
+                            fill={color.value}
                             selected={normalizedValue === color.value.toLowerCase()}
-                            checkColor={soft ? undefined : readableTextColor(color.value)}
+                            checkColor={readableTextColor(color.value)}
                             onClick={() => onChange(color.value)}
                             onMouseDown={stopFocus}
                         />

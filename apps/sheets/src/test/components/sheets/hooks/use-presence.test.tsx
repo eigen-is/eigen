@@ -71,6 +71,18 @@ test('a message that moves no cursor neither draws the peers again nor renders t
     provider.destroy();
 });
 
+test('your name shows to the others before the sheet has loaded', async () => {
+    const provider = offlinePresence();
+    function Editor() {
+        usePresence(provider, { current: null }, ME, false, false);
+        return null;
+    }
+    const { unmount } = await renderInDocument(<Editor />);
+    expect(provider.awareness.getLocalState()?.user).toMatchObject({ name: 'Me', userId: 'me' });
+    await unmount();
+    provider.destroy();
+});
+
 test('a sheet someone else took you to publishes your cell there only once you stop following', async () => {
     const provider = offlinePresence();
     const published = () => provider.awareness.getLocalState()?.selection;

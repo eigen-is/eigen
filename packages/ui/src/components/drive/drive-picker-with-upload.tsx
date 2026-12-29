@@ -13,12 +13,12 @@ type DrivePickerWithUploadProps = {
     title?: string;
     submitLabel?: string;
     canPick?: (item: DrivePath) => boolean;
+    // More than one file at once, from Drive and from the device alike.
     multiSelect?: boolean;
     onPickFromDrive: (paths: DrivePath[]) => void;
     // Omit to hide the "Upload from device" button in the picker.
     onPickFromDevice?: (files: File[]) => void;
     accept?: string;
-    multiple?: boolean;
 };
 
 export function DrivePickerWithUpload({
@@ -31,7 +31,6 @@ export function DrivePickerWithUpload({
     onPickFromDrive,
     onPickFromDevice,
     accept,
-    multiple,
 }: DrivePickerWithUploadProps) {
     const inputRef = useRef<HTMLInputElement>(null);
 
@@ -64,7 +63,7 @@ export function DrivePickerWithUpload({
                     ref={inputRef}
                     type="file"
                     accept={accept}
-                    multiple={multiple}
+                    multiple={multiSelect}
                     className="hidden"
                     onChange={handleFileChange}
                 />

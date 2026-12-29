@@ -25,12 +25,16 @@ import {
 import { sheetsDocOf } from '../fixtures/sheets-book';
 import { warmWeasyPrint, weasyPrintPython } from '../pdf-test-helpers';
 import type { TestContext } from '../setup';
-import { driveGet, drivePost, driveUpload, exportRequest, getTestContext, TEST_PNG_BYTES } from '../setup';
-
-// Response contract of GET /drive/:ownerId/:mountId/file/:pathId/export/:format for
-// eigendoc and eigenslides: content types, filenames, Content-Disposition, and error
-// statuses. Pinned here so moving the transforms into the document-transform Worker
-// cannot change what the route hands back.
+import {
+    call,
+    driveGet,
+    drivePost,
+    drivePut,
+    driveUpload,
+    exportRequest,
+    getTestContext,
+    TEST_PNG_BYTES,
+} from '../setup';
 
 const mountId = 'default';
 let ctx: TestContext;
@@ -96,8 +100,7 @@ describe('Eigendoc export route — response contract', () => {
         const html = await res.text();
         expect(html.startsWith('<!DOCTYPE html>')).toBe(true);
         expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="${EXPORT_CSP}">`);
-        // The document <title> carries the UNstripped container name — frozen output,
-        // not a bug to fix while moving the transform off-thread.
+        // The <title> keeps the file's extension.
         expect(html).toContain('<title>Doc Contract.eigendoc</title>');
         // Full document, not the budgeted preview: blocks past the 20-block cap render,
         // media embeds as a data URI, and hostile fixture content stays sanitized.
@@ -106,7 +109,7 @@ describe('Eigendoc export route — response contract', () => {
         expect(html).not.toMatch(/<script/i);
     });
 
-    test('docx export serves a zip workbook with the wordprocessing content type', async () => {
+    test('docx export serves a zip with the wordprocessing content type', async () => {
         const res = await exportRequest(ctx.alice.user, mountId, docPath.id, 'docx');
         expect(res.status).toBe(200);
         expect(res.headers.get('content-type')).toBe(
@@ -116,8 +119,7 @@ describe('Eigendoc export route — response contract', () => {
         expect(res.headers.get('content-security-policy')).toBe(EXPORT_CSP);
         const buffer = Buffer.from(await res.arrayBuffer());
         expect(buffer.subarray(0, 2).toString()).toBe('PK');
-        // Unlike the HTML <title>, the docx document property carries the STRIPPED
-        // container name — frozen output, and the conversion now runs in the Worker.
+        // Unlike the HTML <title>, the docx property has no extension.
         const core = new TextDecoder().decode(openZip(buffer).read('docProps/core.xml'));
         expect(core).toContain('<dc:title>Doc Contract</dc:title>');
     });
@@ -126,6 +128,28 @@ describe('Eigendoc export route — response contract', () => {
         const res = await exportRequest(ctx.alice.user, mountId, docPath.id, format);
         expect(res.status).toBe(400);
         expect(await res.text()).toContain('not supported');
+    });
+
+    test('someone the document is not shared with is refused before it is rendered, and once they may read it they get it', async () => {
+        const { user } = ctx.alice;
+        const root = await driveGet<DrivePath>(user.sessionToken, user.id, mountId, 'root');
+        const doc = await drivePost<DrivePath>(user.sessionToken, user.id, mountId, `folder/${root.id}/create/doc`, {
+            fileName: `Not shared ${crypto.randomUUID()}`,
+        });
+        const exportAsBob = () => call(ctx.bob.user, 'GET', `/drive/${user.id}/${mountId}/file/${doc.id}/export/html`);
+        const run = spyOn(documentTransformRunner, 'run');
+        try {
+            const refused = await exportAsBob();
+            expect([refused.status, await refused.text()]).toEqual([403, 'No read permission']);
+            expect(run.mock.calls.filter(([request]) => request.kind === 'export')).toEqual([]);
+
+            await drivePut(user.sessionToken, user.id, mountId, `path/${doc.id}/acl`, {
+                add: [{ id: ctx.bob.user.id, read: true, write: false }],
+            });
+            expect((await exportAsBob()).status).toBe(200);
+        } finally {
+            run.mockRestore();
+        }
     });
 
     // The client leaves once the runner has the job. The runner also takes background reindexes, so only exports count.
@@ -312,7 +336,7 @@ suite('Document export routes — PDF (WeasyPrint end-to-end)', () => {
         };
     }
 
-    // A gradient, so the picture is no flat colour an encoder could shrink to nothing.
+    // A gradient, so the picture is no flat color an encoder could shrink to nothing.
     function gradient(channels: 3 | 4): Sharp {
         const pixels = Buffer.alloc(600 * 400 * channels);
         for (let i = 0; i < 600 * 400; i++)

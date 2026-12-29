@@ -6,6 +6,7 @@
 
 import { useRouter } from '@tanstack/react-router';
 import { getDemoEnterUrl } from '@workspace/lib/api';
+import { SERVER_UNREACHABLE } from '@workspace/lib/api-error';
 import {
     isRefusedAccount,
     isRefusedAddress,
@@ -101,7 +102,7 @@ export function LoginPage({ email: initialEmail, adminsOnly = false }: { email?:
     } else if (isError) {
         formContent = (
             <ErrorState
-                message="Can't reach the server."
+                message={`${SERVER_UNREACHABLE}.`}
                 action={
                     <Button pending={isFetching} onClick={() => refetch()}>
                         Try again

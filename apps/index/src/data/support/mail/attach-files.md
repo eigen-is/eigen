@@ -6,14 +6,14 @@ category: Writing
 tags: [mail, attachments, files, drive, compose]
 related: [drive/share-a-file]
 order: 100
-updated: 2026-12-14
+updated: 2026-12-28
 ---
 
 Send files with your email, from your computer or straight from Drive. The same attach options are there in a new message, a reply, and a forward.
 
 ## Attach a file from your computer
 
-1. In the composer toolbar, click the paperclip button (**Attach file**).
+1. In the composer toolbar, click the paperclip button (**Add attachment**).
 2. In the **Attach file** dialog, click **Upload from device**.
 3. Pick one or more files, then confirm.
 
@@ -23,7 +23,7 @@ While a file is still uploading, you see **Attaching...** and you can't click **
 
 ## Attach a file from Drive
 
-1. Click the paperclip button (**Attach file**) in the composer toolbar.
+1. Click the paperclip button (**Add attachment**) in the composer toolbar.
 2. Browse to the file and click it. Hold Shift or Ctrl (Cmd on a Mac) to select several.
 3. Click **Select**.
 

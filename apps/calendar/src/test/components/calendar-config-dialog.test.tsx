@@ -192,11 +192,7 @@ test('New calendar says Create, refuses a name of only spaces under the field, t
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
-const shareField = () => {
-    const input = document.querySelector<HTMLInputElement>('[role="dialog"] #share-contact');
-    if (!input) throw new Error('the dialog has no share field');
-    return input;
-};
+const shareField = () => field('Add people');
 
 test('a person typed but not added is shared with on Save', async () => {
     await open(calendar({}));

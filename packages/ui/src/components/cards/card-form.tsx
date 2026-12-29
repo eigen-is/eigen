@@ -6,7 +6,12 @@
 
 import { useMyReference } from '@workspace/lib/auth';
 import { withDrivePicks } from '@workspace/lib/chat';
-import { DEFAULT_CARD_COLOR, EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
+import {
+    DEFAULT_CARD_COLOR,
+    EIGEN_STICKIES_COLORS,
+    readableTextColor,
+    softMark,
+} from '@workspace/lib/constants/colors';
 import type { AttachmentDraft, ChatAttachment } from '@workspace/lib/types/chat';
 import type { CardFormPatch } from '@workspace/lib/types/comments';
 import type { EffectiveMember } from '@workspace/lib/types/drive-access';
@@ -28,7 +33,7 @@ import { AttachmentDraftChips } from '../attachment/attachment-draft-chips';
 import { AssigneeChip } from '../comments/assignee-chip';
 import { AssigneePicker } from '../comments/assignee-picker';
 import { DrivePickerWithUpload } from '../drive/drive-picker-with-upload';
-import { ColorPicker } from '../media/color-picker';
+import { ColorSwatch } from '../media/color-swatch';
 
 type CardFormProps = {
     // Edit hands on only the changed fields, so an unchanged save writes nothing. Create always hands on a trimmed
@@ -56,8 +61,6 @@ type CardFormProps = {
     onDelete?: () => void;
     // A title above the form. A host that has its own, such as the card dialog, omits it.
     dialogTitle?: string;
-    placeholderTitle?: string;
-    placeholderDescription?: string;
     submitLabel?: string;
 };
 
@@ -76,8 +79,6 @@ export function CardForm({
     onChangedChange,
     onDelete,
     dialogTitle,
-    placeholderTitle = 'Enter title',
-    placeholderDescription = 'Enter description',
     submitLabel = 'Save',
 }: CardFormProps) {
     const me = useMyReference();
@@ -100,6 +101,7 @@ export function CardForm({
     // form, or it would write the rewrite back.
     const [loadedDescription, setLoadedDescription] = useState(initial.description);
     const descriptionLabelId = useId();
+    const colorLabelId = useId();
 
     // Edit mode seeds the drafts with the card's own attachments, so comparing by identity finds any change.
     const draftsChanged =
@@ -160,7 +162,7 @@ export function CardForm({
                         label="Title"
                         value={title}
                         onChange={setTitle}
-                        placeholder={placeholderTitle}
+                        placeholder="Enter title"
                         autoFocus
                         problem={problem}
                     />
@@ -177,7 +179,7 @@ export function CardForm({
                                 labelledBy={descriptionLabelId}
                                 submitOnModEnter
                                 taskList
-                                placeholder={placeholderDescription}
+                                placeholder="Enter description"
                                 containerClassName="relative flex flex-col min-h-[120px]"
                                 className="px-3 py-2"
                             />
@@ -191,14 +193,24 @@ export function CardForm({
                         to its own line. */}
                     <div className="flex min-w-0 flex-wrap items-center justify-between gap-4">
                         <div className="flex shrink-0 items-center gap-2">
-                            <Label>Color</Label>
-                            <ColorPicker
-                                value={color}
-                                onChange={setColor}
-                                colors={EIGEN_STICKIES_COLORS}
-                                showReset={false}
-                                soft
-                            />
+                            <Label id={colorLabelId}>Color</Label>
+                            {/* The strong dot of each color, as the filter shows it: the pale ones a card stores look
+                                alike in dark mode. */}
+                            <div role="group" aria-labelledby={colorLabelId} className="flex gap-1">
+                                {EIGEN_STICKIES_COLORS[0].map((c) => (
+                                    <ColorSwatch
+                                        key={c.value}
+                                        title={c.name}
+                                        fill={softMark(c.value)}
+                                        selected={c.value === color}
+                                        aria-pressed={c.value === color}
+                                        checkColor={readableTextColor(softMark(c.value))}
+                                        onClick={() => setColor(c.value)}
+                                        // The field being typed in keeps the focus.
+                                        onMouseDown={(e) => e.preventDefault()}
+                                    />
+                                ))}
+                            </div>
                         </div>
                         {members && me && (
                             <div className="flex min-w-0 items-center gap-2">
@@ -237,7 +249,6 @@ export function CardForm({
                                         open={pickerOpen}
                                         onOpenChange={setPickerOpen}
                                         multiSelect
-                                        multiple
                                         onPickFromDrive={(paths) => setDrafts((prev) => withDrivePicks(prev, paths))}
                                         onPickFromDevice={stageFiles}
                                     />

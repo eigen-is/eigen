@@ -1,17 +1,8 @@
+// Guards the Yjs undo of a tab whose peer edits the same doc: an undo brings back what this tab changed, and never what
+// the peer deleted since. Each edit is an undo step of its own.
 import { expect, test } from 'bun:test';
 import * as Y from 'yjs';
-
-// Two tabs on one doc. Each edit is an undo step of its own.
-function twoTabs() {
-    const mine = new Y.Doc();
-    const theirs = new Y.Doc();
-    const send = (to: Y.Doc) => (update: Uint8Array, origin: unknown) => {
-        if (origin !== 'peer') Y.applyUpdate(to, update, 'peer');
-    };
-    mine.on('update', send(theirs));
-    theirs.on('update', send(mine));
-    return { mine, theirs };
-}
+import { linkedDocs } from '../../linked-docs';
 
 const paragraph = (text: string) => {
     const element = new Y.XmlElement('paragraph');
@@ -27,7 +18,7 @@ function textIn(fragment: Y.XmlFragment, index: number): Y.XmlText {
 }
 
 test('an undo of a delete over two paragraphs brings one back when a peer deleted the other', () => {
-    const { mine, theirs } = twoTabs();
+    const { mine, theirs } = linkedDocs();
     const page = mine.getXmlFragment('default');
     theirs.getXmlFragment('default').insert(0, [paragraph('Intro'), paragraph('Dear Ben'), paragraph('Thanks')]);
     const undoManager = new Y.UndoManager(page, { captureTimeout: 0 });
@@ -51,7 +42,7 @@ test('an undo of a delete over two paragraphs brings one back when a peer delete
 });
 
 test('an undo of a move of two shapes moves one back when a peer deleted the other', () => {
-    const { mine, theirs } = twoTabs();
+    const { mine, theirs } = linkedDocs();
     const shapes = mine.getMap<Y.Map<number>>('elements');
     const peerShapes = theirs.getMap<Y.Map<number>>('elements');
     theirs.transact(() => {
@@ -96,7 +87,7 @@ test.each<[string, string, (text: () => Y.XmlText, undo: () => void) => void]>([
         },
     ],
 ])('an undo brings a deleted paragraph back in the same order in every tab, after %s', (_, expected, edit) => {
-    const { mine, theirs } = twoTabs();
+    const { mine, theirs } = linkedDocs();
     const page = mine.getXmlFragment('default');
     theirs.getXmlFragment('default').insert(0, [paragraph('three four')]);
     const undoManager = new Y.UndoManager(page, { captureTimeout: 0 });
