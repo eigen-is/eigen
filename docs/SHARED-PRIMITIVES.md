@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2957 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2958 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1370,7 +1370,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1623)
+## Utilities & constants (1624)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1928,6 +1928,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SMALL_FONT_SIZE` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `snapFontSize` | `@workspace/lib/constants` | packages/lib/src/constants/fonts.ts |
 | `softFill` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
+| `softHighlight` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `softMark` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `softTone` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `specialMailboxFromFlags` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
