@@ -272,6 +272,43 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         expect(record(id)).toMatchObject({ x: 300, y: 200, width: 250, angle: 90 });
     });
 
+    test('a window that loses the focus in a move lands it there, and the bare mouse then moves nothing', async () => {
+        const { content, record, batches } = await mount();
+        await fire(content(id), 'pointerdown', { clientX: 10, clientY: 10 });
+        await fire(document, 'pointermove', { clientX: 60, clientY: 20 });
+        await act(async () => window.dispatchEvent(new Event('blur')));
+        expect(record(id)).toMatchObject({ x: object.x + 50, y: object.y + 10 });
+        await fire(document, 'pointermove', { clientX: 200, clientY: 200 });
+        await fire(document, 'pointerup', { clientX: 200, clientY: 200 });
+        expect(record(id)).toMatchObject({ x: object.x + 50, y: object.y + 10 });
+        expect(batches()).toHaveLength(1);
+    });
+
+    test('Escape in a move puts it back and keeps it selected', async () => {
+        const { frame, content, batches } = await mount();
+        await fire(content(id), 'pointerdown', { clientX: 10, clientY: 10 });
+        await fire(document, 'pointermove', { clientX: 60, clientY: 20 });
+        expect(frame(id)?.style.left).toBe(`${object.x + 50}px`);
+        await key(document.activeElement ?? document.body, { key: 'Escape' });
+        expect(frame(id)?.style.left).toBe(`${object.x}px`);
+        await fire(document, 'pointerup', { clientX: 60, clientY: 20 });
+        expect(batches()).toEqual([]);
+        expect(frame(id)?.getAttribute('data-active')).toBe('true');
+    });
+
+    test('a second finger neither steers a move nor ends it', async () => {
+        const { content, record, batches } = await mount();
+        await click(content(id));
+        await fire(content(id), 'pointerdown', { pointerType: 'touch', clientX: 10, clientY: 10 });
+        await fire(document, 'pointermove', { pointerType: 'touch', clientX: 60, clientY: 20 });
+        await fire(content(id), 'pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 100, clientY: 100 });
+        await fire(document, 'pointermove', { pointerType: 'touch', pointerId: 2, clientX: 300, clientY: 300 });
+        await fire(document, 'pointerup', { pointerType: 'touch', pointerId: 2, clientX: 300, clientY: 300 });
+        expect(batches()).toEqual([]);
+        await fire(document, 'pointerup', { pointerType: 'touch', clientX: 60, clientY: 20 });
+        expect(record(id)).toMatchObject({ x: object.x + 50, y: object.y + 10 });
+    });
+
     test('a finger on it unselected pans the grid; a tap selects it, and a drag then moves it', async () => {
         const { frame, content, record } = await mount();
         await fire(content(id), 'pointerdown', { pointerType: 'touch', clientX: 10, clientY: 10 });
@@ -441,7 +478,7 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
 
     test('a press on it closes an open grid menu, from a mouse and from a finger', async () => {
         for (const pointerType of ['mouse', 'touch']) {
-            const { container, content } = await mount({ allowEdit: false });
+            const { container, content } = await mount();
             const cellArea = container.querySelector<HTMLElement>('.sheet-cell-area');
             if (!cellArea) throw new Error('no cell area');
             await rightClick(cellArea);
