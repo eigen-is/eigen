@@ -5,16 +5,18 @@
 // covers the workbook, which never remounts. The find bar keeps clear of the slot. The grid, the rules panel and the find
 // bar's provider render as probes that keep their props, since they are tested where they live; the column and its
 // lifecycle are the real ones.
-import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
+import { answerUploads } from '@workspace/lib/test/answered-upload';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { EigenClipboardImageItem } from '@workspace/lib/types/clipboard';
 import type { CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { DocCommentSearch } from '@workspace/lib/types/doc-search';
+import type { DrivePath } from '@workspace/lib/types/drive';
 import { newMediaName } from '@workspace/lib/validation';
-import type { RuleKind } from '@workspace/sheet';
+import type { RuleKind, WorkbookInstance } from '@workspace/sheet';
 import type { Book } from '@workspace/sheet/engine';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { field, type } from '@workspace/ui/test/form-contract';
@@ -49,10 +51,10 @@ type GridProps = {
         onAddComment: (row: number, column: number) => void;
         onPasteImageFile?: (file: File) => Promise<void>;
         onPasteEigenImages?: (items: EigenClipboardImageItem[]) => void;
+        onPasteSvgFile?: (svg: string, items: EigenClipboardImageItem[]) => Promise<void>;
         onOpenRules?: (kind: RuleKind) => void;
     };
 };
-type UploadOptions = { onProgress?: (percent: number) => void; signal?: AbortSignal };
 type RulesPanelProps = { kind: RuleKind; onKindChange: (kind: RuleKind | null) => void; hidden: boolean };
 type HoverCardProps = { onOpenCard: (cardId: string) => void } & Record<string, unknown>;
 type SearchProps = { commentSearch?: DocCommentSearch; rightSlot?: 'panel' | 'detail'; children?: ReactNode };
@@ -60,6 +62,7 @@ type SearchProps = { commentSearch?: DocCommentSearch; rightSlot?: 'panel' | 'de
 const seen: {
     grid?: GridProps;
     drop?: (files: readonly File[]) => void;
+    pickFromDrive?: (paths: DrivePath[]) => void;
     dropArmed?: boolean;
     canReplace?: boolean;
     searched?: Book | null;
@@ -83,19 +86,17 @@ const workbook = {
         return false;
     },
     unanchorComment: (cardId: string) => calls.push(['unanchor', cardId]),
-    insertImages: (images: { mediaName: string }[]) => {
-        calls.push(['insert images', images.map((i) => i.mediaName)]);
-        if (landing === 'throws') throw new Error('The grid broke');
+    imagePlace: () => here,
+    insertImages: (...[images, place]: Parameters<WorkbookInstance['insertImages']>) => {
+        calls.push(['insert images', images, place]);
         return landing;
     },
+    deleteImages: (mediaName: string) => calls.push(['delete images', mediaName]),
 };
-// The upload a test settles, with the file the drive stored or null for a failed one, and the signal it was sent with.
-let settleUpload: (stored: { name: string } | null) => void = () => {};
-let uploadSignal: AbortSignal | undefined;
-let uploadedAs: string | undefined;
-// Whether the grid takes an insert, and what each upload's chip in the corner was told, in order, with its cancel.
-let landing: boolean | 'throws' = true;
-const chips: { name: string; told: unknown[]; cancel?: () => void }[] = [];
+// Where the person is in the grid, and whether it takes an insert.
+let here: ReturnType<WorkbookInstance['imagePlace']>;
+let landing: boolean;
+let copyToMedia: () => Promise<DrivePath[]>;
 const hover = {
     target: null,
     report: mock(),
@@ -128,9 +129,10 @@ const realToolbar = { ...(await import('@workspace/ui/components/layout/toolbar'
 const realDropOverlay = { ...(await import('@workspace/ui/components/file-drop-overlay')) };
 const realUiComments = { ...(await import('@workspace/ui/components/comments')) };
 const realThread = { ...(await import('@workspace/ui/components/comments/comment-thread')) };
+const realPicker = { ...(await import('@workspace/ui/components/drive')) };
+const realMedia = { ...(await import('@workspace/ui/components/media')) };
 const realSearch = { ...(await import('@workspace/ui/components/search/doc-search-provider')) };
 const realDropTarget = { ...(await import('@workspace/ui/hooks/use-file-drop-target')) };
-const realUploads = { ...(await import('@workspace/ui/components/upload-provider')) };
 const realUseSheet = { ...(await import('../../../components/sheets/hooks/use-sheet')) };
 const realPresence = { ...(await import('../../../components/sheets/hooks/use-presence')) };
 const realSearchController = { ...(await import('../../../components/sheets/hooks/use-search-controller')) };
@@ -141,31 +143,20 @@ mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session 
 mock.module('@workspace/lib/comments', () => ({ ...realComments, useCommentHover: () => hover }));
 mock.module('@workspace/lib/drive', () => ({
     ...realDrive,
-    useCopyToMediaFolder: () => ({ mutateAsync: () => {} }),
-    useUploadFile: () => ({
-        mutateAsync: ({ file, onProgress, signal }: { file: File } & UploadOptions) =>
-            new Promise((resolve, reject) => {
-                uploadedAs = file.name;
-                onProgress?.(50);
-                uploadSignal = signal;
-                signal?.addEventListener('abort', () => reject(signal.reason));
-                settleUpload = (stored) => (stored ? resolve(stored) : reject(new Error('Upload failed')));
-            }),
-    }),
+    useCopyToMediaFolder: () => ({ mutateAsync: () => copyToMedia() }),
 }));
-mock.module('@workspace/ui/components/upload-provider', () => ({
-    ...realUploads,
-    useUpload: () => ({
-        createUpload: (name: string, cancel?: () => void) => {
-            const chip = { name, told: [] as unknown[], cancel };
-            chips.push(chip);
-            return {
-                updateProgress: (percent: number) => chip.told.push(percent),
-                complete: () => chip.told.push('done'),
-                error: (message?: string) => chip.told.push(['failed', message]),
-            };
-        },
-    }),
+mock.module('@workspace/ui/components/drive', () => ({
+    ...realPicker,
+    DrivePickerWithUpload: (props: { onPickFromDrive: (paths: DrivePath[]) => void }) => {
+        seen.pickFromDrive = props.onPickFromDrive;
+        return null;
+    },
+}));
+// happy-dom loads no image.
+mock.module('@workspace/ui/components/media', () => ({
+    ...realMedia,
+    readImageSize: async () => ({ width: 40, height: 30 }),
+    readImageSizeFromUrl: async () => ({ width: 40, height: 30 }),
 }));
 function Grid(props: GridProps) {
     seen.grid = props;
@@ -254,9 +245,10 @@ afterAll(() => {
     mock.module('@workspace/ui/components/file-drop-overlay', () => realDropOverlay);
     mock.module('@workspace/ui/components/comments', () => realUiComments);
     mock.module('@workspace/ui/components/comments/comment-thread', () => realThread);
+    mock.module('@workspace/ui/components/drive', () => realPicker);
+    mock.module('@workspace/ui/components/media', () => realMedia);
     mock.module('@workspace/ui/components/search/doc-search-provider', () => realSearch);
     mock.module('@workspace/ui/hooks/use-file-drop-target', () => realDropTarget);
-    mock.module('@workspace/ui/components/upload-provider', () => realUploads);
     mock.module('../../../components/sheets/hooks/use-sheet', () => realUseSheet);
     mock.module('../../../components/sheets/hooks/use-presence', () => realPresence);
     mock.module('../../../components/sheets/hooks/use-search-controller', () => realSearchController);
@@ -308,14 +300,15 @@ const image: FloatingRecordItem = {
     object: { mediaName: 'a.png', x: 0, y: 0, width: 10, height: 10, index: 'a0' },
 };
 
+const uploads = answerUploads(path);
+
 let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => {
     fetchSpy.mockImplementation(hang);
     calls.length = 0;
-    chips.length = 0;
-    uploadSignal = undefined;
-    uploadedAs = undefined;
+    uploads.stored.length = 0;
+    here = { sheetId: 's1', x: 100, y: 40 };
     landing = true;
     mounts = 0;
     panelMounts = 0;
@@ -386,7 +379,7 @@ async function renderEditor(
                 createElement(MediaResolverProvider, {
                     ownerId: 'owner-1',
                     mountId: 'm1',
-                    mediaFolderId: null,
+                    mediaFolderId,
                     chatFolderId: 'chats',
                     children: createElement(
                         PreviewProvider,
@@ -721,7 +714,7 @@ test("the grid's comment lookup reads the open tab's cell in the book", async ()
 // The grid writes images, charts, comment anchors and replace, so a writer's drop, paste, comment, panel and replace are
 // armed.
 test("a writer's grid edits, and what uploads or writes images and comments for it is armed, and replace", async () => {
-    const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
+    const grid = await renderEditor(['/'], { mediaFolderId: 'media' });
     expect(grid.allowEdit).toBe(true);
     for (const hook of ['onInsertImage', 'onPasteEigenImages', 'onPasteImageFile', 'onPasteSvgFile', 'onAddComment']) {
         expect(grid.hooks).toHaveProperty(hook);
@@ -736,102 +729,104 @@ test("a writer's grid edits, and what uploads or writes images and comments for 
     expect(fields.every((field) => !field.disabled)).toBe(true);
 });
 
-// The sheet never holds a name that is not yet a file, so the upload shows in its chip until it settles.
-test('a pasted image shows its upload in a chip and goes in once it settles, under the stored name; a failed upload inserts nothing', async () => {
-    Object.defineProperty(globalThis, 'createImageBitmap', {
-        configurable: true,
-        value: async () => ({ width: 40, height: 30, close: () => {} }),
-    });
-    const insert = spyOn(workbook, 'insertImages');
-    try {
-        const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
-        const inserted = () => calls.filter((call) => Array.isArray(call) && call[0] === 'insert images');
-        const file = new File(['x'], 'cat.png', { type: 'image/png' });
-        const pasted = grid.hooks.onPasteImageFile?.(file);
-        await settle();
-        expect(inserted()).toEqual([]);
-        expect(chips).toMatchObject([{ name: 'cat.png', told: [50] }]);
-        settleUpload({ name: 'cat-1.png' });
-        await act(async () => pasted);
-        expect(inserted()).toEqual([['insert images', ['cat-1.png']]]);
-        expect(insert.mock.calls[0][0]).toMatchObject([{ width: 40, height: 30 }]);
-        expect(chips[0]?.told).toEqual([50, 'done']);
-        const failed = grid.hooks.onPasteImageFile?.(file);
-        await settle();
-        settleUpload(null);
-        await act(async () => failed);
-        expect(inserted()).toHaveLength(1);
-        expect(chips[1]?.told).toEqual([50, ['failed', undefined]]);
-    } finally {
-        insert.mockRestore();
-        Reflect.deleteProperty(globalThis, 'createImageBitmap');
-    }
+// An image copied in this sheet, or in a document with another media folder.
+const copiedImage = (mediaName: string, sourceParentId = 'media'): EigenClipboardImageItem => ({
+    type: 'image',
+    mediaName,
+    sourcePathId: 'p1',
+    sourceParentId,
+    sourceOwnerId: 'owner-1',
+    sourceMountId: 'm1',
+    width: 40,
+    height: 30,
 });
+// Every request but the media folder's listing is a copied image's download.
+const answerDownloads = () => uploads.answerFetch(async () => new Response(new Blob(['png'])));
 
-test('a dropped file that is no image is not uploaded', async () => {
-    await renderEditor(['/'], { mediaFolderId: 'media-1' });
-    await run(() => seen.drop?.([new File(['%PDF'], 'plan.pdf', { type: 'application/pdf' })]));
-    expect(uploadedAs).toBeUndefined();
-    expect(chips).toEqual([]);
-});
+describe('a picture', () => {
+    const cat = new File(['x'], 'cat.png', { type: 'image/png' });
+    const catName = expect.stringMatching(/^cat~.*\.png$/);
+    const dog = new File(['x'], 'dog.png', { type: 'image/png' });
+    const dogName = expect.stringMatching(/^dog~.*\.png$/);
+    // The person goes to another cell or sheet while a picture is measured, copied or uploaded.
+    const goElsewhere = () => {
+        here = { sheetId: 's2', x: 300, y: 400 };
+    };
 
-// A grid that takes no edit when the upload settles, as while a sort waits or the document loads again.
-test('an uploaded image the grid refuses says in its chip that it was not added', async () => {
-    Object.defineProperty(globalThis, 'createImageBitmap', {
-        configurable: true,
-        value: async () => ({ width: 40, height: 30, close: () => {} }),
+    test.each([
+        ['dropped', () => seen.drop?.([cat]), catName],
+        ['pasted', () => seen.grid?.hooks.onPasteImageFile?.(cat), catName],
+        [
+            'pasted from a drawing',
+            () => seen.grid?.hooks.onPasteSvgFile?.('<svg xmlns="http://www.w3.org/2000/svg"/>', []),
+            expect.stringMatching(/\.svg$/),
+        ],
+    ])('%s goes in once, before its upload, where the person put it', async (_, put, name) => {
+        await renderEditor(['/'], { mediaFolderId: 'media' });
+        const place = here;
+        await run(() => {
+            put();
+            goElsewhere();
+        });
+        expect(uploads.stored).toEqual([]);
+        expect(calls).toEqual([['insert images', [expect.objectContaining({ mediaName: name, width: 40 })], place]]);
+        await run(uploads.land);
+        expect(calls).toEqual([
+            ['insert images', [expect.objectContaining({ mediaName: uploads.stored[0].name })], place],
+        ]);
     });
-    try {
-        const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
-        landing = false;
-        const pasted = grid.hooks.onPasteImageFile?.(new File(['x'], 'cat.png', { type: 'image/png' }));
-        await settle();
-        settleUpload({ name: 'cat-1.png' });
-        await act(async () => pasted);
-        expect(chips[0]?.told).toEqual([50, ['failed', 'Not added to the sheet']]);
-    } finally {
-        Reflect.deleteProperty(globalThis, 'createImageBitmap');
-    }
-});
 
-test('an image the grid throws on, dropped with nothing awaiting it, still fails its chip', async () => {
-    Object.defineProperty(globalThis, 'createImageBitmap', {
-        configurable: true,
-        value: async () => ({ width: 40, height: 30, close: () => {} }),
-    });
-    try {
-        await renderEditor(['/'], { mediaFolderId: 'media-1' });
-        landing = 'throws';
-        await run(() => seen.drop?.([new File(['x'], 'cat.png', { type: 'image/png' })]));
-        settleUpload({ name: 'cat-1.png' });
-        await settle();
-        expect(chips[0]?.told).toEqual([50, ['failed', 'Not added to the sheet']]);
-    } finally {
-        Reflect.deleteProperty(globalThis, 'createImageBitmap');
-    }
-});
-
-test("the chip's cancel aborts the upload, and nothing goes in", async () => {
-    Object.defineProperty(globalThis, 'createImageBitmap', {
-        configurable: true,
-        value: async () => ({ width: 40, height: 30, close: () => {} }),
-    });
-    try {
-        const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
-        const pasted = grid.hooks.onPasteImageFile?.(new File(['x'], 'cat.png', { type: 'image/png' }));
-        await settle();
-        await act(async () => chips[0]?.cancel?.());
-        expect(uploadSignal?.aborted).toBe(true);
-        settleUpload({ name: 'cat-1.png' });
-        await act(async () => pasted);
+    test('from Drive goes in once it is copied, where the person was at the pick', async () => {
+        await renderEditor(['/'], { mediaFolderId: 'media' });
+        const place = here;
+        const copied = Promise.withResolvers<DrivePath[]>();
+        copyToMedia = () => copied.promise;
+        await run(() => {
+            seen.pickFromDrive?.([path]);
+            goElsewhere();
+        });
         expect(calls).toEqual([]);
-    } finally {
-        Reflect.deleteProperty(globalThis, 'createImageBitmap');
-    }
+        await run(() => copied.resolve([{ ...path, name: 'leaf.png' }]));
+        expect(calls).toEqual([['insert images', [{ mediaName: 'leaf.png', width: 40, height: 30 }], place]]);
+    });
+
+    const PUTS: [string, () => void][] = [
+        ['dropped', () => seen.drop?.([cat])],
+        ['pasted from another document', () => seen.grid?.hooks.onPasteEigenImages?.([copiedImage('cat.png', 'far')])],
+    ];
+
+    test.each(PUTS)('%s, whose upload fails, is taken out of the workbook again', async (_, put) => {
+        answerDownloads();
+        await renderEditor(['/'], { mediaFolderId: 'media' });
+        await run(put);
+        await act(async () => uploads.fail());
+        await waitUntil(() => calls.length === 2, 'the removal');
+        expect(calls[1]).toEqual(['delete images', catName]);
+    });
+
+    // As while a sort waits or the document loads again. The second picture shows the first one had its turn.
+    test.each(PUTS)('%s, which the grid refuses, is not uploaded', async (_, put) => {
+        answerDownloads();
+        await renderEditor(['/'], { mediaFolderId: 'media' });
+        landing = false;
+        await run(put);
+        landing = true;
+        await run(() => seen.drop?.([dog]));
+        await run(uploads.land);
+        expect(uploads.stored.map(({ name }) => name)).toEqual([dogName]);
+    });
+
+    test('goes in, and a dropped file that is none does not', async () => {
+        await renderEditor(['/'], { mediaFolderId: 'media' });
+        await run(() => seen.drop?.([new File(['%PDF'], 'plan.pdf', { type: 'application/pdf' })]));
+        await run(() => seen.drop?.([dog]));
+        expect(calls).toEqual([['insert images', [expect.objectContaining({ mediaName: dogName })], here]]);
+        await run(uploads.land);
+    });
 });
 
 test("a viewer's grid edits nothing and arms no drop, image hook or replace", async () => {
-    const grid = await renderEditor(['/'], { mediaFolderId: 'media-1', canWrite: false });
+    const grid = await renderEditor(['/'], { mediaFolderId: 'media', canWrite: false });
     expect(grid.allowEdit).toBe(false);
     expect(seen.dropArmed).toBe(false);
     expect(seen.canReplace).toBe(false);
@@ -841,78 +836,18 @@ test("a viewer's grid edits nothing and arms no drop, image hook or replace", as
     }
 });
 
-// An image of this sheet's media folder goes in under its own name; one from elsewhere is first copied (a fetch that
-// never answers here), and a name a stored image can't hold is dropped, so no batch the readers refuse is written.
-test("the pasted images of this sheet's own media go in as one insert, and the others wait for their copy", async () => {
-    const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
-    const item = (mediaName: string, sourceParentId: string): EigenClipboardImageItem => ({
-        type: 'image',
-        mediaName,
-        sourcePathId: `of-${mediaName}`,
-        sourceParentId,
-        sourceOwnerId: 'owner-1',
-        sourceMountId: 'm1',
-        width: 40,
-        height: 30,
-    });
-    await run(() =>
-        grid.hooks.onPasteEigenImages?.([
-            item('a.png', 'media-1'),
-            item('../secret.png', 'media-1'),
-            item(`${'x'.repeat(300)}.png`, 'media-1'),
-            item('far.png', 'media-2'),
-            item('b.png', 'media-1'),
-        ]),
-    );
-    expect(calls).toEqual([['insert images', ['a.png', 'b.png']]]);
-    const downloads = fetchSpy.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('/of-'));
-    expect(downloads).toEqual([expect.stringContaining('/of-far.png/')]);
-    calls.length = 0;
-    await run(() => grid.hooks.onPasteEigenImages?.([item('c.png', 'media-1')]));
-    expect(calls).toEqual([['insert images', ['c.png']]]);
-});
-
-// The server numbers a taken name after its mark, and a download then keeps the mark.
-test("a picture pasted from another document is stored under the person's own name, and one that fails does not go in", async () => {
-    fetchSpy.mockImplementation(
-        Object.assign(async () => new Response(new Blob(['png'])), { preconnect: fetch.preconnect }),
-    );
-    const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
-    const source = { sourcePathId: 'p1', sourceParentId: 'media-2', sourceOwnerId: 'owner-1', sourceMountId: 'm1' };
-    const mediaName = newMediaName('photo.png');
-    const paste = async () => {
-        uploadedAs = undefined;
-        const item: EigenClipboardImageItem = { type: 'image', mediaName, ...source, width: 40, height: 30 };
-        await run(() => grid.hooks.onPasteEigenImages?.([item]));
-        await waitUntil(() => uploadedAs !== undefined, 'the upload');
-    };
-    await paste();
-    expect(uploadedAs).toBe('photo.png');
-    await act(async () => settleUpload({ name: 'photo (1).png' }));
-    expect(calls).toContainEqual(['insert images', ['photo (1).png']]);
-
-    await paste();
-    calls.length = 0;
-    await act(async () => settleUpload(null));
-    expect(calls).toEqual([]);
-});
-
-test('a pasted image takes its crop and its flips into the sheet', async () => {
-    const grid = await renderEditor(['/'], { mediaFolderId: 'media-1' });
-    const insert = spyOn(workbook, 'insertImages');
-    const item: EigenClipboardImageItem = {
-        type: 'image',
-        mediaName: 'a.png',
-        sourcePathId: 'p1',
-        sourceParentId: 'media-1',
-        sourceOwnerId: 'owner-1',
-        sourceMountId: 'm1',
-        width: 40,
-        height: 30,
-        crop: '0.1 0 0.25 0',
-        flipH: true,
-    };
-    await run(() => grid.hooks.onPasteEigenImages?.([item]));
-    expect(insert.mock.calls[0][0]).toMatchObject([{ mediaName: 'a.png', crop: '0.1 0 0.25 0', flipH: true }]);
-    insert.mockRestore();
+// A name a stored image can't hold is dropped, so no batch the readers refuse is written.
+test('the images of one paste go in as one insert, without a forged name, and those of another document are copied', async () => {
+    answerDownloads();
+    const grid = await renderEditor(['/'], { mediaFolderId: 'media' });
+    const cropped = { ...copiedImage('b.png'), crop: '0.1 0 0.25 0', flipH: true };
+    const forged = ['../secret.png', `${'x'.repeat(300)}.png`].map((name) => copiedImage(name));
+    const far = copiedImage(newMediaName('far.png'), 'far');
+    await run(() => grid.hooks.onPasteEigenImages?.([copiedImage('a.png'), ...forged, far, cropped]));
+    await run(uploads.land);
+    // The copy takes a mark of its own in place of the source's.
+    expect(uploads.stored.map(({ name }) => name)).toEqual([expect.stringMatching(/^far~[^~]*\.png$/)]);
+    const names = ['a.png', uploads.stored[0].name, 'b.png'];
+    expect(calls).toMatchObject([['insert images', names.map((mediaName) => ({ mediaName })), here]]);
+    expect(calls).toMatchObject([['insert images', [{}, {}, { crop: '0.1 0 0.25 0', flipH: true }], here]]);
 });

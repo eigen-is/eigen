@@ -43,7 +43,8 @@ export function useDocMedia(path: DrivePath, yDoc: Y.Doc): DocMedia {
         (editor, file) => {
             const target = editor();
             if (!mediaFolderId || !file.type.startsWith('image/') || !target) return;
-            const mediaName = startUpload(file, removeFigures);
+            const mediaName = newMediaName(file.name);
+            startUpload(file, mediaName, removeFigures);
             place(target.chain().focus(), mediaName).run();
         };
     const uploadImage = uploadWith((chain, mediaName) => chain.setFigure({ mediaName }));

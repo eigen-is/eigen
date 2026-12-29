@@ -15,6 +15,12 @@ export const NOTICES: Record<Notice, string> = {
     'too-large': 'This edit is too large.',
 };
 
+// Why a grid whose person may write takes no edit yet.
+export const LOADING = 'The sheet is still loading.';
+
+// Why an image is not copied or cut, most often as it still uploads.
+export const NO_FILE = 'This image has no file to copy yet.';
+
 // Why a text is typed nowhere whose cell was deleted, or came under a cut-paste or a merge, while it was typed.
 export const CELL_GONE =
     'The cell you were typing in is gone. Copy your text, then clear it and press Enter, or press Escape.';

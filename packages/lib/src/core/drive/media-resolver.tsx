@@ -1,6 +1,6 @@
 // Turns the media names a document stores into URLs. A document keeps its pictures and attachments in a media folder
 // of its own and stores only their names, so a renderer such as a canvas image or a chat embed asks this provider for
-// the URL. It also uploads a new picture under a name the document can store at once, shows it from a local blob URL
+// the URL. It also uploads a new picture under the name the document stores, shows it from a local blob URL
 // until the server's copy is there, and has a picture taken out of the document only when its file is not stored. It
 // finds a comment's thread by name in the document's chat folder too.
 
@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { EigenClipboardImageItem } from '../../types/clipboard';
 import type { DrivePath } from '../../types/drive';
-import { mayStillUpload, newMediaName } from '../../validation';
+import { mayStillUpload } from '../../validation';
 import { getDrivePreviewUrl, getDriveThumbnailUrl } from '../api';
 import { reUploadImage } from '../clipboard';
 import { useFolderLookup } from './hooks/reads';
@@ -35,9 +35,10 @@ type MediaResolverValue = {
     // True once a comment thread's name is known not to resolve, as isMediaMissing is for a picture.
     isChatMissing: (name: string) => boolean;
     mediaFolderId: string | null;
-    // Returns the name the file is stored under, which resolves at once. `remove` takes it out of the caller's document.
-    startUpload: (file: File, remove: (mediaName: string) => void) => string;
-    // Copies an image pasted from another document into this one's media folder, under a name the document holds already.
+    // Uploads a file under the name the caller's document stores, from newMediaName, which resolves at once. `remove`
+    // takes the name out of that document.
+    startUpload: (file: File, mediaName: string, remove: (mediaName: string) => void) => void;
+    // The same for an image pasted from another document, whose file is first fetched from there.
     uploadPasted: (
         item: EigenClipboardImageItem,
         mediaName: string,
@@ -115,9 +116,8 @@ export function MediaResolverProvider({
     );
 
     const startUpload = useCallback(
-        (picked: File, remove: (mediaName: string) => void): string => {
-            if (!mediaFolderId) return '';
-            const mediaName = newMediaName(picked.name);
+        (picked: File, mediaName: string, remove: (mediaName: string) => void) => {
+            if (!mediaFolderId) return;
             const file = new File([picked], mediaName, { type: picked.type });
             const blobUrl = URL.createObjectURL(file);
             blobUrls.current.set(mediaName, blobUrl);
@@ -134,7 +134,6 @@ export function MediaResolverProvider({
                     setLanded((paths) => new Map(paths).set(mediaName, path));
                     URL.revokeObjectURL(blobUrl);
                 });
-            return mediaName;
         },
         [mediaFolderId, uploadMutateAsync, removeUnlessStored],
     );

@@ -54,7 +54,7 @@ Two flavors a single consumer reads would paste twice. So a pure image or chart 
 
 ## A pasted image re-uploads as the pasting user
 
-An image item carries the media file's name and source identifiers, not its bytes. On paste, `needsReUpload` compares `sourceParentId` with the target's media folder. When they differ, `reUploadImage` downloads the source and uploads it into the target's `media/`, under a name Docs, Slides and Vector make before the upload ([MEDIA-REFERENCES.md](MEDIA-REFERENCES.md#a-new-picture-has-its-stored-name-before-its-upload)). Sheets and a pasted SVG's pictures upload under the source's name without its mark, and store the name the upload returned, which has a number when that name was taken.
+An image item carries the media file's name and source identifiers, not its bytes. On paste, `needsReUpload` compares `sourceParentId` with the target's media folder. When they differ, `reUploadImage` downloads the source and uploads it into the target's `media/`, under a name the target makes before the upload ([MEDIA-REFERENCES.md](MEDIA-REFERENCES.md#a-new-picture-has-its-stored-name-before-its-upload)). A pasted SVG's pictures upload under the source's name without its mark, and the SVG names what the upload returned, which has a number when that name was taken.
 
 The download runs as the pasting user, with credentials. A user who cannot read the source gets a "Could not load the pasted image" toast and no image. A reference confers no access, so an image payload does not carry across logins.
 
@@ -104,7 +104,7 @@ A selection already at the viewport center would move by almost nothing and land
 
 ## A canvas cut deletes only what it copied
 
-A copy leaves out any image whose media path does not resolve yet, such as one still uploading, because nobody could fetch its bytes. `buildSelectionData` returns the ids it actually serialized, and both cut paths delete those, not the selection. Cutting an element the copy dropped would leave its only copy on the undo stack. Instead the image stays, and a toast says it is still uploading. The menu cut deletes only after the async write succeeds.
+A copy leaves out any image whose media path does not resolve yet, such as one still uploading, because nobody could fetch its bytes. `buildSelectionData` returns the ids it actually serialized, and both cut paths delete those, not the selection. Cutting an element the copy dropped would leave its only copy on the undo stack. Instead the image stays, and a toast says it is still uploading. The menu cut deletes only after the async write succeeds. Sheets copies one image at a time, so there a copy or a cut of such an image writes nothing and says so.
 
 ## A canvas paste that places nothing leaves the event alone
 

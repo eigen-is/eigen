@@ -26,9 +26,11 @@ import {
 import type { Recipe } from '../../state/session';
 import { replaceCells } from '../../state/writers/cells';
 import { selectSheet } from '../../state/writers/layout';
-import type { ImageInsert } from '../../state/writers/objects';
+import type { ImageInsert, ImagePlace } from '../../state/writers/objects';
 import {
     anchorComment,
+    deleteImages,
+    imagePlace,
     insertImages,
     reorderFloatingObject,
     setChartDataRange,
@@ -40,8 +42,9 @@ import {
 
 // The edits a host asks of the grid, as the host calls them.
 type HostEdits = {
-    // Images whose uploads have settled, at the selected cell, as one step, answering whether they landed.
-    insertImages: (images: readonly ImageInsert[]) => boolean;
+    // Images at a place imagePlace gave, as one step, answering whether they landed.
+    insertImages: (images: readonly ImageInsert[], place: ImagePlace) => boolean;
+    deleteImages: (mediaName: string) => void;
     // A number typed in the properties panel.
     updateFloatingBox: (ref: FloatingRef, fields: Partial<Box>) => void;
     reorderFloatingObject: (ref: FloatingRef, op: ZOp) => void;
@@ -75,13 +78,14 @@ export function generateAPIs(
     beginGesture: () => () => void,
 ) {
     const edits: HostEdits = {
-        insertImages: (images) => {
+        insertImages: (images, place) => {
             let landed = false;
             setContext((ctx, apply) => {
-                landed = insertImages(ctx, apply, images);
+                landed = insertImages(ctx, apply, images, place);
             });
             return landed;
         },
+        deleteImages: (mediaName) => setContext((ctx, apply) => deleteImages(ctx, apply, mediaName)),
         updateFloatingBox: (ref, fields) => setContext((ctx, apply) => updateFloatingBox(ctx, apply, ref, fields)),
         reorderFloatingObject: (ref, op) => setContext((ctx, apply) => reorderFloatingObject(ctx, apply, ref, op)),
         setChartSpec: (id, change) => setContext((ctx, apply) => setChartSpec(ctx, apply, id, change)),
@@ -132,6 +136,8 @@ export function generateAPIs(
                 draftCtx.presences = presences;
             });
         },
+
+        imagePlace: (): ImagePlace => imagePlace(getContext()),
 
         // Sets the range up, or says why it holds no chart and writes nothing.
         setChartDataRange: (id: string, ref: CellRangeRef): ChartRangeRefusal | undefined => {

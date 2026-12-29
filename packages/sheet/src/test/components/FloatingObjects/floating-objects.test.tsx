@@ -3,7 +3,7 @@
 // resize and rotate, the right-click menu and ⌘[ ⌘] reorder, a viewer only downloads, a press on one closes an open
 // grid menu, and Cut and Copy reach the clipboard from the keys, the object's menu and Edit. Both kinds draw in one
 // paint order. Each edit is one batch in the document's log and one undo step.
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { readEigenClipboard } from '@workspace/lib/clipboard';
@@ -14,6 +14,7 @@ import type { Batch, ChartRecord, ImageRecord, RecordOp } from '@workspace/lib/s
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows } from '@workspace/ui/test/menu-rows';
+import { toast } from 'sonner';
 import { workbookOf } from '../../book';
 import { documentOf } from '../../document';
 
@@ -24,6 +25,7 @@ const { createRoot } = await import('react-dom/client');
 const { detectPlatform } = await import('@tanstack/react-hotkeys');
 const { Workbook } = await import('../../../components/Workbook');
 type WorkbookInstance = import('../../../components/Workbook').WorkbookInstance;
+type ImageInsert = Parameters<WorkbookInstance['insertImages']>[0][number];
 
 const image: ImageRecord = { index: 'a0', mediaName: 'cat.png', x: 20, y: 30, width: 200, height: 100 };
 const chart: ChartRecord = {
@@ -123,7 +125,11 @@ async function mount({
         });
     const written = () => batches().flatMap((ops) => ops.flatMap(({ set }) => Object.keys(set ?? {})));
     const undo = () => act(async () => workbook.current?.undo());
-    return { container, frame, content, order, record, batches, written, undo, reported, workbook };
+    const insert = (...images: ImageInsert[]) => {
+        const grid = workbook.current;
+        return grid?.insertImages(images, grid.imagePlace());
+    };
+    return { container, frame, content, order, record, batches, written, undo, reported, workbook, insert };
 }
 
 const fire = (target: EventTarget, type: string, init: PointerEventInit = {}) =>
@@ -451,6 +457,26 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
     });
 });
 
+// Its file is nowhere to copy yet, so a cut would lose the picture.
+test.each(['copy', 'cut'])(
+    'a %s of an image whose file is not there yet keeps it, writes nothing and says why',
+    async (command) => {
+        const toasted = spyOn(toast, 'error');
+        const written = fakeExecCommand();
+        try {
+            const { content, record } = await mount({ images: { i1: { ...image, mediaName: 'on-its-way.png' } } });
+            await click(content('i1'));
+            await act(async () => void document.execCommand(command));
+            expect(written.map(({ types }) => types.length)).toEqual([0]);
+            expect(record('i1')).toMatchObject({ mediaName: 'on-its-way.png' });
+            expect(toasted.mock.calls).toEqual([['This image has no file to copy yet.']]);
+        } finally {
+            toasted.mockRestore();
+            Reflect.deleteProperty(document, 'execCommand');
+        }
+    },
+);
+
 test('Duplicate gives a chart’s copy its parts and its look', async () => {
     const { content, order, record } = await mount();
     await rightClick(content('c1'));
@@ -460,13 +486,13 @@ test('Duplicate gives a chart’s copy its parts and its look', async () => {
 });
 
 // The overlay reads the book the Session versions at every edit, undo and redo.
-test('the overlay follows an insert of two images from the host, one undo step, and its redo', async () => {
-    const { order, undo, workbook } = await mount({ images: {} });
+test('the overlay follows an insert of two images from the host, one undo step, its redo and a delete by name', async () => {
+    const { order, record, undo, workbook, insert } = await mount({ images: {} });
     expect(order()).toEqual(['c1']);
     const dog = { mediaName: 'dog.png', width: 40, height: 40 };
     let landed: boolean | undefined;
     await act(async () => {
-        landed = workbook.current?.insertImages([dog, { ...dog, mediaName: 'cat.png' }]);
+        landed = insert(dog, { ...dog, mediaName: 'cat.png' });
     });
     expect(landed).toBe(true);
     expect(order()).toHaveLength(3);
@@ -474,14 +500,19 @@ test('the overlay follows an insert of two images from the host, one undo step, 
     expect(order()).toEqual(['c1']);
     await act(async () => workbook.current?.redo());
     expect(order()).toHaveLength(3);
+    await act(async () => workbook.current?.deleteImages('dog.png'));
+    expect(order().map((id) => id && record(id))).toEqual([
+        expect.objectContaining({ x: chart.x }),
+        expect.objectContaining({ mediaName: 'cat.png' }),
+    ]);
 });
 
-// The host tells the person an image it uploaded did not go in.
+// The host uploads no image that did not go in.
 test('an insert the grid refuses answers false and draws nothing', async () => {
-    const { order, workbook } = await mount({ images: {}, allowEdit: false });
+    const { order, insert } = await mount({ images: {}, allowEdit: false });
     let landed: boolean | undefined;
     await act(async () => {
-        landed = workbook.current?.insertImages([{ mediaName: 'dog.png', width: 40, height: 40 }]);
+        landed = insert({ mediaName: 'dog.png', width: 40, height: 40 });
     });
     expect(landed).toBe(false);
     expect(order()).toEqual(['c1']);

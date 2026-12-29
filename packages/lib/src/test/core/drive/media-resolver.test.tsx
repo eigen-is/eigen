@@ -271,7 +271,8 @@ describe('a picture on its way', () => {
         });
 
         const start = async ({ media, show }: Tab) => {
-            const name = media.startUpload(picture, removed);
+            const name = newMediaName('photo.png');
+            media.startUpload(picture, name, removed);
             await show(name);
             return name;
         };
