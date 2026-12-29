@@ -23,6 +23,8 @@ const ssoOptions: ({ confirm: boolean } | undefined)[] = [];
 let returnedSsoError: string | undefined;
 const PASSWORDS = [{ id: 'k1', name: 'Thunderbird', createdAt: new Date('2026-11-01'), lastRequest: null }];
 const EMAIL = 'anouk@acme.example';
+const loaded: { data?: typeof PASSWORDS; error: Error | null } = { data: PASSWORDS, error: null };
+let passwords = loaded;
 afterEach(() => {
     createAppPassword.mutateAsync.mockClear();
     createAppPassword.mutateAsync.mockImplementation(created);
@@ -31,13 +33,14 @@ afterEach(() => {
     ssoStartAnswer = null;
     ssoOptions.length = 0;
     returnedSsoError = undefined;
+    passwords = loaded;
 });
 
 // A copy, because mock.module rewrites a loaded module's exports in place, and afterAll puts the original back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 mock.module('@workspace/lib/auth', () => ({
     ...realAuth,
-    useAppPasswords: () => ({ data: PASSWORDS }),
+    useAppPasswords: () => passwords,
     useCreateAppPassword: () => createAppPassword,
     useDeleteAppPassword: () => deleteAppPassword,
     useSsoSignIn: (options?: { confirm: boolean }) => {
@@ -102,6 +105,13 @@ test('Generate shows the new password once and clears the name', async () => {
     expect(createAppPassword.mutateAsync.mock.calls).toEqual([['Thunderbird']]);
     expect(field('App password').value).toBe('eigen_secret_key');
     expect(nameField().value).toBe('');
+});
+
+test('passwords that fail to load say so, and one can still be made', async () => {
+    passwords = { error: new Error('Server error (500)') };
+    const { container } = await renderCard();
+    expect(container.textContent).toContain('Could not load your app passwords.');
+    expect(nameField()).not.toBeNull();
 });
 
 test('the name stops at the length better-auth takes', async () => {

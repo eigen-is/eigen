@@ -3,10 +3,12 @@ import { cpSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { Mount } from '../../lib/mount/mount';
 import { pendingMoves } from '../../lib/mount/schema';
+import { errnoOf } from '../../lib/storage';
 import { createGetLocalDatabase } from '../fault-storage-helpers';
 import { createTestMountConfig, seedFile, withFailingWrite } from '../mount-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import { present } from '../wait-test-helpers';
 
 const DIR = join(TEST_DATA_DIR, 'mount-pending-moves');
@@ -169,6 +171,38 @@ describe('a move that cannot be undone', () => {
         expect(await readText(stuck, inside)).toBe('inside.txt');
         expect(stuck.db.select().from(pendingMoves).all()).toEqual([]);
     });
+});
+
+testUnlessRoot('a move the disk refuses to undo says in the log where the bytes are', async () => {
+    const baseDir = newBaseDir();
+    const mount = await openMount(baseDir);
+    const { file, target } = await seedDrive(mount);
+    const left = await killedAt(mount, baseDir, 'after', () => mount.updatePath(file, { parentId: target }));
+    const stuck = await Mount.open('moves-owner', left, CONFIG, createGetLocalDatabase(left));
+    const log = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+        await whileUnreadable(join(stuck.dataDir, 'Folder'), 'folder', () => stuck.init());
+        expect(log.mock.calls.map(([line]) => line)).toContain(
+            '[Mount] Could not move Target/file.txt back to Folder/file.txt:',
+        );
+    } finally {
+        log.mockRestore();
+    }
+});
+
+// Only its row would else move, and then it names the file somebody left at the new place.
+testUnlessRoot('a file the disk refuses to look at does not take a leftover for its own bytes', async () => {
+    const mount = await openMount(newBaseDir());
+    const { file, folder, target } = await seedDrive(mount);
+    const stored = join(mount.dataDir, await mount.getStorageKey(file));
+    await Bun.write(join(mount.dataDir, 'Target', 'file.txt'), 'leftover');
+
+    await whileUnreadable(stored, 'folder', async () => {
+        expect(errnoOf(await rejectionOf(mount.updatePath(file, { parentId: target })))).toBe('EACCES');
+    });
+
+    expect((await mount.getPath(file))?.parentId).toBe(folder);
+    expect(await readText(mount, file)).toBe('file.txt');
 });
 
 test('a listing that a full disk kept is gone with the next move', async () => {

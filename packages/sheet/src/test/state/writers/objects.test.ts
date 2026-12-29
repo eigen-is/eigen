@@ -22,8 +22,10 @@ import {
     anchorComment,
     cropFloatingImage,
     deleteFloatingObject,
+    deleteImages,
     duplicateFloatingObject,
     flipFloatingImage,
+    imagePlace,
     insertChart,
     insertImages,
     pasteCharts,
@@ -114,7 +116,7 @@ const recordOps = (batch: Op[] | undefined): RecordOp[] =>
 describe('insertImages', () => {
     test('an insert is one record above every image and chart, at the selected cell, under a new id', () => {
         const { ctx, apply, batches, sheet } = grid(at(2, 1), objects);
-        expect(insertImages(ctx, apply, [{ mediaName: 'dog.png', width: 40, height: 30 }])).toBe(true);
+        expect(insertImages(ctx, apply, [{ mediaName: 'dog.png', width: 40, height: 30 }], imagePlace(ctx))).toBe(true);
         const [op, ...rest] = recordOps(batches[0]);
         expect(rest).toEqual([]);
         expect(op).toMatchObject({ type: 'image', whole: 1 });
@@ -126,9 +128,12 @@ describe('insertImages', () => {
 
     test('a large image is scaled down whole to the largest side, and a merged cell lands it at the corner', () => {
         const { ctx, apply, batches, sheet } = grid(at(3, 2), { id: 's1', merges: ['B2:C4'] });
-        insertImages(ctx, apply, [
-            { mediaName: 'wide.png', width: CHART_MAX_SIDE * 2, height: CHART_MAX_SIDE, angle: 15 },
-        ]);
+        insertImages(
+            ctx,
+            apply,
+            [{ mediaName: 'wide.png', width: CHART_MAX_SIDE * 2, height: CHART_MAX_SIDE, angle: 15 }],
+            imagePlace(ctx),
+        );
         const [op] = recordOps(batches[0]);
         expect(sheet().records('image').get(op.id)).toMatchObject({
             x: 100,
@@ -141,10 +146,15 @@ describe('insertImages', () => {
 
     test('several images go in as one batch, each above the one before, and its undo takes them all back', () => {
         const { ctx, apply, batches, sheet, undo } = grid(at(0, 0), objects);
-        insertImages(ctx, apply, [
-            { mediaName: 'a.png', width: 10, height: 10 },
-            { mediaName: 'b.png', width: 20, height: 20 },
-        ]);
+        insertImages(
+            ctx,
+            apply,
+            [
+                { mediaName: 'a.png', width: 10, height: 10 },
+                { mediaName: 'b.png', width: 20, height: 20 },
+            ],
+            imagePlace(ctx),
+        );
         expect(batches).toHaveLength(1);
         const [first, second] = recordOps(batches[0]).map(({ id }) => sheet().records('image').get(id));
         expect([first?.mediaName, second?.mediaName]).toEqual(['a.png', 'b.png']);
@@ -156,11 +166,16 @@ describe('insertImages', () => {
     test('a pasted image keeps its crop and its flips, and one without stores neither', () => {
         const { ctx, apply, sheet } = grid(at(0, 0), { id: 's1' });
         const box = { width: 100, height: 50 };
-        insertImages(ctx, apply, [
-            { mediaName: 'a.png', ...box, crop: '0.1 0 0.25 0', flipH: true, flipV: false },
-            { mediaName: 'b.png', ...box, flipV: true },
-            { mediaName: 'c.png', ...box },
-        ]);
+        insertImages(
+            ctx,
+            apply,
+            [
+                { mediaName: 'a.png', ...box, crop: '0.1 0 0.25 0', flipH: true, flipV: false },
+                { mediaName: 'b.png', ...box, flipV: true },
+                { mediaName: 'c.png', ...box },
+            ],
+            imagePlace(ctx),
+        );
         const stored = [...sheet().records('image').values()].map(({ index: _index, x, y, angle, ...image }) => image);
         expect(stored).toEqual([
             { mediaName: 'a.png', ...box, crop: '0.1 0 0.25 0', flipH: 1 },
@@ -171,12 +186,47 @@ describe('insertImages', () => {
 
     test('none, or a viewer, writes nothing, and a viewer is told the images did not land', () => {
         const editor = grid(at(0, 0), objects);
-        expect(insertImages(editor.ctx, editor.apply, [])).toBe(false);
+        expect(insertImages(editor.ctx, editor.apply, [], imagePlace(editor.ctx))).toBe(false);
         expect(editor.batches).toEqual([]);
         const { ctx, apply, batches } = grid({ ...at(0, 0), allowEdit: false }, objects);
-        expect(insertImages(ctx, apply, [{ mediaName: 'dog.png', width: 40, height: 30 }])).toBe(false);
+        const dog = { mediaName: 'dog.png', width: 40, height: 30 };
+        expect(insertImages(ctx, apply, [dog], imagePlace(ctx))).toBe(false);
         expect(batches).toEqual([]);
+        expect(ctx.warning).toBeUndefined();
     });
+
+    test('an image lands on the cell and sheet it was put at, wherever the person has gone since', () => {
+        const { ctx, apply, sheet } = grid(at(2, 1), { id: 's1' }, { id: 's2' });
+        const place = imagePlace(ctx);
+        Object.assign(ctx, at(5, 5), { currentSheetId: 's2' });
+        insertImages(ctx, apply, [{ mediaName: 'dog.png', width: 40, height: 30 }], place);
+        expect([...sheet('s1').records('image').values()]).toMatchObject([{ x: 100, y: 40 }]);
+        expect(sheet('s2').records('image').size).toBe(0);
+    });
+
+    test('a grid that still loads says so', () => {
+        const { ctx, apply } = grid({ ...at(0, 0), allowEdit: false, loading: true }, objects);
+        const dog = { mediaName: 'dog.png', width: 40, height: 30 };
+        expect(insertImages(ctx, apply, [dog], imagePlace(ctx))).toBe(false);
+        expect(ctx.warning).toBe('The sheet is still loading.');
+    });
+});
+
+test('deleteImages takes every image of one file off every sheet, a hidden one too, as one step', () => {
+    const dog = { ...image, mediaName: 'dog.png' };
+    const { ctx, apply, batches, sheet, undo } = grid(
+        at(0, 0),
+        { id: 's1', records: { image: { i1: image, i2: dog, i3: dog } } },
+        { id: 's2', fields: { hide: 1 }, records: { image: { i4: dog } } },
+    );
+    const left = () => ['s1', 's2'].map((id) => [...sheet(id).records('image').keys()].sort());
+    deleteImages(ctx, apply, 'dog.png');
+    expect(left()).toEqual([['i1'], []]);
+    expect(batches).toHaveLength(1);
+    undo();
+    expect(left()).toEqual([['i1', 'i2', 'i3'], ['i4']]);
+    deleteImages(ctx, apply, 'gone.png');
+    expect(batches).toHaveLength(1);
 });
 
 describe.each([

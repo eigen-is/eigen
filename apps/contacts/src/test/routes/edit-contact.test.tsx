@@ -1,6 +1,7 @@
 // Two clients on one contact, through the real route and hooks against a server stub that judges etags as the API does.
 // Edit contact keeps what was typed and follows the rest. A sync moves only the fields nobody touched and can't let
-// typed edits overwrite a change unseen. A refused Save keeps the form, and the next one sends the new etag.
+// typed edits overwrite a change unseen. A refused Save keeps the form, and the next one sends the new etag. A book that
+// fails to load says so and is not asked for without end.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import type { Contact, UpdateContactInput } from '@workspace/lib/types/contact';
 import { field, type } from '@workspace/ui/test/form-contract';
@@ -8,7 +9,9 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
-installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
+const { happyDOM } = installHappyDom();
+const DESKTOP = { width: 1440, height: 900 };
+happyDOM.setViewport(DESKTOP);
 
 const ada: Contact = {
     id: 'c1',
@@ -24,7 +27,7 @@ const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', n
 const labels = { data: [] };
 
 // The one card on the server, and the etag every update reached it with.
-const server = { contact: ada, revision: 1, writes: [] as string[] };
+const server = { contact: ada, revision: 1, writes: [] as string[], broken: false, reads: 0 };
 const changeElsewhere = (fields: Partial<Contact>) => {
     server.revision += 1;
     server.contact = { ...server.contact, ...fields, etag: `v${server.revision}` };
@@ -41,7 +44,14 @@ const contactsApi = () => ({
                 return { data: server.contact, error: null, status: 200 };
             },
         }),
-        { get: async () => ({ data: [{ ...server.contact }], error: null, status: 200 }) },
+        {
+            get: async () => {
+                server.reads++;
+                return server.broken
+                    ? { data: null, error: { status: 400, value: 'Service unavailable' }, status: 400 }
+                    : { data: [{ ...server.contact }], error: null, status: 200 };
+            },
+        },
     ),
 });
 
@@ -65,7 +75,7 @@ afterAll(() => {
     mock.module('sonner', () => realSonner);
 });
 
-const { useQueryClient } = await import('@tanstack/react-query');
+const { QueryClient, QueryClientProvider, useQueryClient } = await import('@tanstack/react-query');
 const { act, createElement } = await import('react');
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { invalidateContactList } = await import('@workspace/lib/contacts');
@@ -91,11 +101,16 @@ function SyncButton() {
 }
 
 let unmount = async () => {};
-afterEach(() => unmount());
+afterEach(async () => {
+    await unmount();
+    happyDOM.setViewport(DESKTOP);
+});
 beforeEach(() => {
     server.contact = ada;
     server.revision = 1;
     server.writes = [];
+    server.broken = false;
+    server.reads = 0;
     toasts.length = 0;
 });
 
@@ -112,7 +127,11 @@ async function open(url = '/edit/book/all?contactId=c1') {
     });
     await router.load();
     const rendered = await renderInDocument(
-        createElement(UploadProvider, null, createElement(SyncButton), createElement(RouterProvider, { router })),
+        createElement(
+            QueryClientProvider,
+            { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+            createElement(UploadProvider, null, createElement(SyncButton), createElement(RouterProvider, { router })),
+        ),
     );
     unmount = rendered.unmount;
     await settle();
@@ -146,6 +165,24 @@ test('the page edits a contact that exists: without one it leaves for the list',
         expect(page.pathname()).toBe('/book/all');
         await unmount();
     }
+});
+
+test("a book that fails to load keeps the edit page with the reason, and a phone's way back", async () => {
+    happyDOM.setViewport({ width: 390, height: 844 });
+    server.broken = true;
+    const page = await open();
+    expect(page.pathname()).toBe('/edit/book/all');
+    expect(page.text()).toContain('Could not load this contact. Service unavailable');
+    await act(async () => document.querySelector<HTMLElement>('button[aria-label="Back"]')?.click());
+    expect(page.pathname()).toBe('/book/all');
+});
+
+test('the contacts page asks once for a book that fails to load', async () => {
+    server.broken = true;
+    const page = await open('/book/all');
+    await settle();
+    expect(page.text()).toContain('Could not load contacts. Service unavailable');
+    expect(server.reads).toBe(1);
 });
 
 test('a refused Save keeps what was typed and follows the rest, and the next Save sends the new etag', async () => {

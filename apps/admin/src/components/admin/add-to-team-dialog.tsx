@@ -1,7 +1,7 @@
-// The dialog that adds one or more users to a team, such as the selection the users list's "Add to
-// team…" menu entry passes, or the one user whose detail shows it. The admin searches the
-// organization's teams and clicks one, and every user joins it through useAddTeamMembers. A team
-// every user is already in is left out, and so is the default team, which every user joins.
+// The dialog that adds one or more users to a team, such as the selection the users list's "Add to team…" menu entry
+// passes, or the one user whose detail shows it. The admin searches the organization's teams and clicks one, and every
+// user joins it through useAddTeamMembers. A team every user is already in is left out, and so is the default team,
+// which every user joins.
 
 import { useAddTeamMembers, useTeams } from '@workspace/lib/admin';
 import { usePublicConfig } from '@workspace/lib/public';
@@ -10,6 +10,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import { Button } from '@workspace/ui/components/button';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
 import { Input } from '@workspace/ui/components/input';
+import { LoadStatus } from '@workspace/ui/components/layout/app';
 import { UserAvatar } from '@workspace/ui/components/user';
 import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -54,10 +55,13 @@ type TeamPickerProps = {
 
 function TeamPicker({ users, organizationId, defaultTeamId, onAdded }: TeamPickerProps) {
     const [search, setSearch] = useState('');
-    const { data: orgTeams = [] } = useTeams(organizationId);
+    const { data: orgTeams, error } = useTeams(organizationId);
     const addMembers = useAddTeamMembers();
 
-    const teams = useMemo(() => orgTeams.filter((team) => team.id !== defaultTeamId), [orgTeams, defaultTeamId]);
+    const teams = useMemo(
+        () => (orgTeams ?? []).filter((team) => team.id !== defaultTeamId),
+        [orgTeams, defaultTeamId],
+    );
     const available = useMemo(
         () =>
             teams
@@ -70,6 +74,10 @@ function TeamPicker({ users, organizationId, defaultTeamId, onAdded }: TeamPicke
         const q = search.toLowerCase();
         return available.filter((t) => t.name.toLowerCase().includes(q));
     }, [available, search]);
+
+    let emptyText = 'No teams match your search.';
+    if (teams.length === 0) emptyText = 'There are no teams yet.';
+    else if (available.length === 0) emptyText = 'Already in every team.';
 
     // A user already in the team is left out, since better-auth refuses a second add. The dialog closes
     // when every add has settled; a refused one has its toast.
@@ -88,14 +96,10 @@ function TeamPicker({ users, organizationId, defaultTeamId, onAdded }: TeamPicke
                 autoFocus
             />
             <div className="app-gutter-bleed max-h-64 overflow-y-auto">
-                {filtered.length === 0 ? (
-                    <p className="text-sm text-muted-foreground text-center py-4">
-                        {teams.length === 0
-                            ? 'There are no teams yet.'
-                            : available.length === 0
-                              ? 'Already in every team.'
-                              : 'No teams match your search.'}
-                    </p>
+                {!orgTeams ? (
+                    <LoadStatus what="teams" error={error} />
+                ) : filtered.length === 0 ? (
+                    <p className="text-sm text-muted-foreground text-center py-4">{emptyText}</p>
                 ) : (
                     filtered.map((team) => {
                         const adding = addMembers.isPending && addMembers.variables?.teamId === team.id;

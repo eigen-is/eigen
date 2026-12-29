@@ -3,18 +3,13 @@
 // editing, paste and drop, and the keyboard. A gesture previews in local state and writes one Yjs transaction when it
 // ends, so one gesture is one undo step.
 
-import {
-    isPendingMediaName,
-    useCopyToMediaFolder,
-    useMediaResolver,
-    useUploadFile,
-    useZombieMediaSweep,
-} from '@workspace/lib/drive';
+import { resolveMediaUrlByPath, useCopyToMediaFolder, useMediaResolver } from '@workspace/lib/drive';
 import { useIsCoarsePointer } from '@workspace/lib/media';
 import type { ChartPresetName } from '@workspace/lib/types/chart';
 import type { CommentCard, CommentHoverTarget } from '@workspace/lib/types/comments';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { stripEigenExtension } from '@workspace/lib/types/drive';
+import { newMediaName } from '@workspace/lib/validation';
 import type {
     Box,
     CanvasViewport,
@@ -36,6 +31,7 @@ import {
     boxCenter,
     canvasImageName,
     computeSnapTargets,
+    cornerRadius,
     elementBounds,
     elementsInFrame,
     FRAME_CARD_BORDER,
@@ -85,6 +81,7 @@ import {
 } from '../context-menu';
 import { FileDropOverlay } from '../file-drop-overlay';
 import { HintPill } from '../hint-pill';
+import { ImagePlaceholder } from '../media/image-placeholder';
 import { readImageSize, readImageSizeFromUrl } from '../media/read-image-size';
 import { pressClosesMenu } from '../menubar';
 import { CropOverlay } from '../transform/crop-overlay';
@@ -282,7 +279,7 @@ export function CanvasEditor({
         updateElements,
         updateElementsUntracked,
         deleteElements,
-        deleteElementsUntracked,
+        deleteImagesUntracked,
         duplicateElements,
         replaceElement,
         reorderElements,
@@ -332,9 +329,7 @@ export function CanvasEditor({
     });
     // A coarse pointer, a finger or a stylus, gets a larger hit slop and drives the touch policy below.
     const coarse = useIsCoarsePointer();
-    const { resolveMediaUrl, resolveMediaUrlByPath, resolveMediaPath, startUpload, mediaFolderId } = useMediaResolver();
-    // A paste from another mount uploads a copied image's bytes into our media folder. mutateAsync is stable.
-    const uploadFile = useUploadFile(ownerId, mountId);
+    const { resolveMediaUrl, resolveMediaPath, isMediaMissing, startUpload, mediaFolderId } = useMediaResolver();
     // The toolbar's Add image copies a Drive pick into the media folder first. mutateAsync is stable.
     const { mutateAsync: copyToMediaFolder } = useCopyToMediaFolder(ownerId, mountId);
 
@@ -463,6 +458,7 @@ export function CanvasEditor({
     const dialogOpen = useDialogOpen();
     const focusInDetail = useFocusInDetail();
     const keysElsewhere = dialogOpen || focusInDetail;
+    const menuOpen = useMenuOpen();
     // `busy` hides the point handles while any canvas gesture or overlay owns the surface.
     const drawing = useDrawingTools({
         tool,
@@ -486,7 +482,7 @@ export function CanvasEditor({
         deleteElements,
         setSelectedIds,
         undoManager,
-        keysElsewhere,
+        keysElsewhere: keysElsewhere || menuOpen,
     });
 
     // The elements with their live preview boxes: the map a bound arrow follows while its shape is dragged. It is built
@@ -523,7 +519,6 @@ export function CanvasEditor({
     // All hotkeys stand down for a text editor too, whose ⌘Z would undo here as well. An open menu keeps only undo and
     // redo.
     const keysEnabled = canEdit && !textEditing && !keysElsewhere;
-    const menuOpen = useMenuOpen();
     useCanvasKeyboard({
         enabled: keysEnabled,
         menuOpen,
@@ -645,7 +640,7 @@ export function CanvasEditor({
     };
 
     // What this canvas shows, one frame's elements in frame mode. The snap targets and the resize and move paths read
-    // it. `elementsRef` stays the whole scene, because a pending image on another frame is still this tab's to sweep.
+    // it. `elementsRef` is the whole scene, for a text box on the slide the user just left.
     const visibleRef = useRef(visibleElements);
     visibleRef.current = visibleElements;
     const elementsRef = useRef(elements);
@@ -697,23 +692,6 @@ export function CanvasEditor({
         [selectedIds, buildSnapTargets, viewportRef],
     );
 
-    // The editor mounts once the doc has synced, so only a reader is held back: the server drops a reader's delete. An
-    // id is checked again at removal, as another tab may have finished it, and the untracked delete can't be undone.
-    useZombieMediaSweep({
-        ready: canEdit,
-        scan: () =>
-            elementsRef.current
-                .filter((el) => el.type === 'image' && isPendingMediaName(el.mediaName))
-                .map((el) => el.id),
-        remove: (ids) => {
-            const stale = ids.filter((id) => {
-                const el = elementsRef.current.find((e) => e.id === id);
-                return el?.type === 'image' && isPendingMediaName(el.mediaName);
-            });
-            if (stale.length) deleteElementsUntracked(stale);
-        },
-    });
-
     // One label session is one Yjs write, sealed so it is its own undo step. It reads the live session from a ref, not
     // a closure, so the callback stays stable and its side effects run once, never inside a state updater.
     const commitEditing = useCallback(
@@ -740,8 +718,7 @@ export function CanvasEditor({
         setRichTextEditId(id);
     };
 
-    // An empty text box that paints nothing is deleted; a shape stays, because the user drew it. It looks in
-    // the whole scene, since the box can be on the slide the user just left.
+    // An empty text box that paints nothing is deleted; a shape stays, because the user drew it.
     const closeRichText = useCallback(() => {
         const id = richTextEditRef.current;
         richTextEditRef.current = null;
@@ -790,8 +767,7 @@ export function CanvasEditor({
         [containerRef, viewportRef],
     );
 
-    // Their sizes are read first, so the adds run as one synchronous batch and one undo step: an await between adds
-    // could split it past the undo window.
+    // Their sizes are read first, so the images go in with one write.
     const insertImageFiles = useCallback(
         async (files: File[], anchor: Point) => {
             if (!mediaFolderId) return; // no folder to upload into
@@ -809,36 +785,18 @@ export function CanvasEditor({
             );
 
             // The whole batch is one undo step.
-            const pending: { id: string; promise: Promise<DrivePath | null> }[] = [];
-            sealed(undoManager, () => {
-                for (const [i, { file }] of measured.entries()) {
-                    const { pendingName, promise } = startUpload(file);
-                    const id = addElement({ type: 'image', ...boxes[i], mediaName: pendingName });
-                    if (id) pending.push({ id, promise });
-                }
-            });
-            setSelectedIds(pending.map((p) => p.id));
-
-            for (const { id, promise } of pending) {
-                promise
-                    // Untracked, so the drop's insert stays its one undo step, as a paste's does. Peers still receive
-                    // the real name.
-                    .then((result) =>
-                        result ? updateElementUntracked(id, { mediaName: result.name }) : deleteElementsUntracked([id]),
-                    )
-                    .catch(() => {});
-            }
+            const ids = sealed(undoManager, () =>
+                addElements(
+                    measured.map(({ file }, i) => {
+                        const mediaName = newMediaName(file.name);
+                        startUpload(file, mediaName, deleteImagesUntracked);
+                        return { type: 'image' as const, ...boxes[i], mediaName };
+                    }),
+                ),
+            );
+            setSelectedIds(ids);
         },
-        [
-            mediaFolderId,
-            imagePlacements,
-            startUpload,
-            addElement,
-            updateElementUntracked,
-            deleteElementsUntracked,
-            setSelectedIds,
-            undoManager,
-        ],
+        [mediaFolderId, imagePlacements, startUpload, addElements, deleteImagesUntracked, setSelectedIds, undoManager],
     );
 
     // They are measured by the copy's own path, because by name the media listing from before the copy would miss them.
@@ -866,7 +824,6 @@ export function CanvasEditor({
         [
             mediaFolderId,
             copyToMediaFolder,
-            resolveMediaUrlByPath,
             viewportCenterScene,
             imagePlacements,
             addElements,
@@ -904,14 +861,10 @@ export function CanvasEditor({
         updateElements,
         updateElementsUntracked,
         deleteElements,
-        deleteElementsUntracked,
+        deleteImagesUntracked,
         undoManager,
         viewportCenterScene,
         insertImageFiles,
-        mediaFolderId,
-        resolveMediaPath,
-        resolveMediaUrl,
-        uploadFile: uploadFile.mutateAsync,
     });
 
     // The menus act on the whole selection through the same writes as the keys, each in one undo step.
@@ -1445,6 +1398,18 @@ export function CanvasEditor({
                             onChange={(fields) => updateElement(el.id, fields)}
                             onExit={closeRichText}
                         />,
+                    );
+                }
+                // The dashed box the kind draws hardly shows on a colored slide, so the live canvas fills it.
+                if (el.type === 'image' && el.mediaName !== '' && !resolveMediaUrl(el.mediaName)) {
+                    return node(
+                        renderEl(el),
+                        <div
+                            className="size-full overflow-hidden"
+                            style={{ borderRadius: cornerRadius(el, 'rectangle') }}
+                        >
+                            <ImagePlaceholder missing={isMediaMissing(el.mediaName)} />
+                        </div>,
                     );
                 }
                 return node(renderEl(el));

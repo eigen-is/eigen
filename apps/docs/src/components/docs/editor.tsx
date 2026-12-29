@@ -220,7 +220,7 @@ const TiptapEditor = ({
     onAccessDialogOpen: () => void;
     initialSearchTerm?: string;
 }) => {
-    const media = useDocMedia(path);
+    const media = useDocMedia(path, yDoc);
     const { isMobile } = useLayout();
     const outline = useOutlineShown(isMobile);
     const outlinePaneOpen = isMobile && outline.shown;
@@ -452,10 +452,8 @@ const TiptapEditor = ({
         applyPageNumberPreset(bands, preset, pageSetup, writeSetup);
         enterBand(entryBand(preset.band));
     };
-    // An image goes where the caret is and settles into that editor. A story's settles in the body, which holds every
-    // story.
+    // An image goes where the caret is.
     const insertTarget = () => activeEditor;
-    const settleTarget = storyEditor ? () => editor : insertTarget;
 
     // A note's and a text box's history is the body's.
     const history = editingBand
@@ -808,9 +806,7 @@ const TiptapEditor = ({
                                     activityOpen={column.activityOpen}
                                     assignedCommentCount={assignedCount}
                                     onImageUpload={
-                                        mediaFolderId
-                                            ? (file) => media.uploadImage(insertTarget, file, settleTarget)
-                                            : undefined
+                                        mediaFolderId ? (file) => media.uploadImage(insertTarget, file) : undefined
                                     }
                                     onImagePickFromDrive={
                                         mediaFolderId
@@ -1070,7 +1066,7 @@ const TiptapEditor = ({
                 title="Replace image"
                 canPick={(item) => isImageMime(item.mimeType)}
                 onPickFromDrive={(paths) => media.replaceFromDrive(insertTarget, paths)}
-                onPickFromDevice={(files) => files[0] && media.replaceImage(insertTarget, files[0], settleTarget)}
+                onPickFromDevice={(files) => files[0] && media.replaceImage(insertTarget, files[0])}
                 accept="image/*"
             />
 

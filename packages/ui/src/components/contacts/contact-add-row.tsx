@@ -31,7 +31,7 @@ export function ContactAddRow({
     onPick,
     error,
     excludeIds,
-    placeholder = 'Enter email addresses',
+    placeholder = 'Add people by name or email…',
     emptySubmitsForm,
     id,
     className,

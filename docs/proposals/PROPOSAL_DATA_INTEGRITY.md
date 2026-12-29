@@ -148,12 +148,6 @@ good bytes**, and its cost is proportional to seam frequency.
 Container `comments.db` files (comments.db v3, in-document search) ride the same managed
 document-DB lifecycle as `data.db` — seams A–C cover them with no extra work.
 
-One ordering fix rides along with seam A: `snapshotDataDbToVersionStaged` creates the
-`versions/<iso-ts>.db` row (`touchFile`) *before* staging + enqueueing, so a probe that throws in
-`enqueueStaged` would strand a version row with no object and no pending upload — and a retry mints
-a new timestamp, leaving the orphan until retention prunes it. On that path, probe the staged copy
-before `touchFile` (or delete the row on throw).
-
 Two deliberate *non*-checks, because the grounded failure modes say so:
 
 - **No byte-size-ratio check on staged copies.** `VACUUM INTO` legitimately shrinks a bloated

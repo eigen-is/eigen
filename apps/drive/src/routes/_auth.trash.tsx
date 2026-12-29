@@ -95,7 +95,7 @@ function TrashRoute() {
                         {!error && failedDrives.length > 0 && (
                             <Alert variant="warning" className="shrink-0 rounded-none border-x-0 border-t-0">
                                 <AlertDescription>
-                                    Could not load the trash of {failedDrives.join(', ')}
+                                    Could not load the trash of {failedDrives.join(', ')}.
                                 </AlertDescription>
                             </Alert>
                         )}

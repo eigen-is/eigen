@@ -6,7 +6,7 @@ category: Sharing
 tags: [slides, sharing, permissions, comments, collaboration]
 related: [slides/get-started, drive/share-a-file]
 order: 80
-updated: 2026-12-21
+updated: 2026-12-29
 ---
 
 Presentations are private to you until you share them. Share with people, with a team, or with anyone who has the link, and choose whether they can view or edit. With editor access, you can also comment on the objects on a slide.
@@ -26,7 +26,7 @@ To share with a team, click **Share with team** at the bottom of the dialog and 
 
 Under **General access**, a presentation starts as **Restricted**: only the people you added can open it. To share more widely, pick another choice:
 
-- **Anyone signed in with the link**: anyone who has the link and signs in to Eigen. Choose **Can view** or **Can edit** beside it.
+- **Anyone signed in with the link**: anyone who has the link and signs in to Eigen. Choose **Editor** or **Viewer** beside it.
 - **Anyone with the link**: anyone who has the link can view it, without an account. See [Share with a public link](/support/drive/share-with-a-public-link).
 
 To have the link stop working on a day you choose, see [Give the link an expiry date](/support/drive/share-a-file#give-the-link-an-expiry-date).

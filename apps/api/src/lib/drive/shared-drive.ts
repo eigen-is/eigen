@@ -88,13 +88,10 @@ export class SharedDrive {
     }
 
     // A method that makes more than one check looks up the memberships once and passes them to each.
-    private async requireRead(
-        mountId: string,
-        pathId: string,
-        memberships?: Memberships,
-        message = 'No read permission',
-    ): Promise<void> {
-        if (!(await this.canRead(mountId, pathId, this.user, memberships))) throw new ApiError(403, message);
+    private async requireRead(mountId: string, pathId: string, memberships?: Memberships): Promise<void> {
+        if (!(await this.canRead(mountId, pathId, this.user, memberships))) {
+            throw new ApiError(403, 'No read permission');
+        }
     }
 
     private async requireWrite(

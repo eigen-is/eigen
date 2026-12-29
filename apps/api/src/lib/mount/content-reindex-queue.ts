@@ -80,64 +80,67 @@ export class ContentReindexQueue {
 
     // Drains the dirty rows that are due, and resolves when it is done. A call during a drain joins it.
     public drain(): Promise<void> {
-        if (this.draining) return this.draining;
-        this.draining = this.runDrainLoop().finally(() => {
-            this.draining = null;
-        });
+        this.draining ??= this.runDrainLoop();
         return this.draining;
     }
 
     private async runDrainLoop(): Promise<void> {
-        if (this.retryTimer) {
-            clearTimeout(this.retryTimer);
-            this.retryTimer = null;
-        }
-        while (!this.stopped) {
-            const batch = getContentDirtyPaths(this.mount, CONTENT_REINDEX_CAP_SECONDS, REINDEX_BATCH);
-            if (batch.length === 0) break;
-            for (const path of batch) {
-                // A small file on a local disk is read without a wait, so thousands would hold the event loop.
-                await eventLoopTurn();
-                if (this.stopped) return;
-                // Cleared before the extract, so a write that lands while it runs sets the bit again, and
-                // the body this extract misses is read on a later pass.
-                clearContentDirty(this.mount, path.id);
-                try {
-                    const body = await this.extract(this.mount, path).catch((err: unknown) => {
-                        // A gone object answers 410 to every open. It is indexed as empty, and a version
-                        // restore marks it dirty again.
-                        if (err instanceof ApiError && err.status === 410) return '';
-                        throw err;
-                    });
-                    if (body) upsertPathContent(this.mount, path.id, body);
-                    else clearPathContent(this.mount, path.id);
-                } catch (err) {
-                    this.mount.markContentDirty(path.id);
-                    // An aborted read says nothing about the body: leave the row due.
-                    if (this.stopped) return;
-                    // A row trashed or deleted since the batch read has no body to read. A restore drains it again.
-                    const row = await this.mount.getPath(path.id);
-                    if (!row || row.trashedAt) continue;
-                    // A busy runner would refuse the rest of the batch too, and has logged its refusal, so the
-                    // pass ends and the queue drains again once this row is due.
-                    if (err instanceof ApiError && err.message === BUSY_MESSAGE) {
-                        markContentIndexed(this.mount, path.id);
-                        this.scheduleRetry(CONTENT_REINDEX_CAP_SECONDS * 1000);
-                        return;
-                    }
-                    // The index can always be built again, so one bad body only logs and never stops the loop.
-                    console.error(`[content-reindex] extract failed for ${path.id}:`, err);
-                }
-                // Stamped after a failure too, so the cap holds off the retry and a short storage outage is
-                // retried on a later drain.
-                markContentIndexed(this.mount, path.id);
+        // drain() sets `draining` first, as the loop clears it in the tick it ends: a kick right after starts anew.
+        await null;
+        try {
+            if (this.retryTimer) {
+                clearTimeout(this.retryTimer);
+                this.retryTimer = null;
             }
+            while (!this.stopped) {
+                const batch = getContentDirtyPaths(this.mount, CONTENT_REINDEX_CAP_SECONDS, REINDEX_BATCH);
+                if (batch.length === 0) break;
+                for (const path of batch) {
+                    // A small file on a local disk is read without a wait, so thousands would hold the event loop.
+                    await eventLoopTurn();
+                    if (this.stopped) return;
+                    // Cleared before the extract, so a write that lands while it runs sets the bit again, and
+                    // the body this extract misses is read on a later pass.
+                    clearContentDirty(this.mount, path.id);
+                    try {
+                        const body = await this.extract(this.mount, path).catch((err: unknown) => {
+                            // A gone object answers 410 to every open. It is indexed as empty, and a version
+                            // restore marks it dirty again.
+                            if (err instanceof ApiError && err.status === 410) return '';
+                            throw err;
+                        });
+                        if (body) upsertPathContent(this.mount, path.id, body);
+                        else clearPathContent(this.mount, path.id);
+                    } catch (err) {
+                        this.mount.markContentDirty(path.id);
+                        // An aborted read says nothing about the body: leave the row due.
+                        if (this.stopped) return;
+                        // A row trashed or deleted since the batch read has no body to read. A restore drains it again.
+                        const row = await this.mount.getPath(path.id);
+                        if (!row || row.trashedAt) continue;
+                        // A busy runner would refuse the rest of the batch too, and has logged its refusal, so the
+                        // pass ends and the queue drains again once this row is due.
+                        if (err instanceof ApiError && err.message === BUSY_MESSAGE) {
+                            markContentIndexed(this.mount, path.id);
+                            this.scheduleRetry(CONTENT_REINDEX_CAP_SECONDS * 1000);
+                            return;
+                        }
+                        // The index can always be built again, so one bad body only logs and never stops the loop.
+                        console.error(`[content-reindex] extract failed for ${path.id}:`, err);
+                    }
+                    // Stamped after a failure too, so the cap holds off the retry and a short storage outage is
+                    // retried on a later drain.
+                    markContentIndexed(this.mount, path.id);
+                }
+            }
+            if (this.stopped) return;
+            // A row marked dirty again inside the cap window is not due yet. The queue's own timer drains
+            // again when the earliest one is due. A row marked dirty for the first time is due at once.
+            const dueAt = earliestPendingReindexAt(this.mount, CONTENT_REINDEX_CAP_SECONDS);
+            if (dueAt !== null) this.scheduleRetry(Math.max(0, dueAt - Date.now()));
+        } finally {
+            this.draining = null;
         }
-        if (this.stopped) return;
-        // A row marked dirty again inside the cap window is not due yet. The queue's own timer drains
-        // again when the earliest one is due. A row marked dirty for the first time is due at once.
-        const dueAt = earliestPendingReindexAt(this.mount, CONTENT_REINDEX_CAP_SECONDS);
-        if (dueAt !== null) this.scheduleRetry(Math.max(0, dueAt - Date.now()));
     }
 
     private scheduleRetry(delayMs: number): void {

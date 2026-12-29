@@ -15,7 +15,7 @@ export function validateCommand(raw: string): ChatCommand {
     const trimmed = raw.trim();
 
     if (!trimmed.startsWith('/')) {
-        return { kind: 'error', error: 'Command must start with /' };
+        return { kind: 'error', error: 'A command starts with a plain /, with nothing before it' };
     }
 
     const spaceIdx = trimmed.indexOf(' ');
@@ -77,5 +77,5 @@ export function validateCommand(raw: string): ChatCommand {
     }
 
     const cmd = trimmed.split(' ')[0];
-    return { kind: 'error', error: `Unknown command: ${cmd}` };
+    return { kind: 'error', error: `Unknown command: ${cmd}\nType /help to see available commands.` };
 }

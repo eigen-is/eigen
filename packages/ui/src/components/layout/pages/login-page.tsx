@@ -6,6 +6,7 @@
 
 import { useRouter } from '@tanstack/react-router';
 import { getDemoEnterUrl } from '@workspace/lib/api';
+import { SERVER_UNREACHABLE } from '@workspace/lib/api-error';
 import {
     isRefusedAccount,
     isRefusedAddress,
@@ -21,7 +22,7 @@ import {
     useVerifyGuestCode,
     withoutSsoError,
 } from '@workspace/lib/auth';
-import { SIGN_IN_CODE_LENGTH } from '@workspace/lib/constants/auth';
+import { GUEST_CODE_LENGTH } from '@workspace/lib/constants/auth';
 import { useDemoMode, usePublicConfig } from '@workspace/lib/public';
 import { FIELD_MESSAGES, memberAddress, validateEmailAddress, wireAddress } from '@workspace/lib/validation';
 import type { MouseEvent, ReactNode } from 'react';
@@ -101,7 +102,7 @@ export function LoginPage({ email: initialEmail, adminsOnly = false }: { email?:
     } else if (isError) {
         formContent = (
             <ErrorState
-                message="Can't reach the server."
+                message={`${SERVER_UNREACHABLE}.`}
                 action={
                     <Button pending={isFetching} onClick={() => refetch()}>
                         Try again
@@ -322,17 +323,23 @@ function SignInForm({
     );
 }
 
-// The address the code went to is what the code step sends with it.
-function GuestLoginForm({ initialEmail }: { initialEmail?: string }) {
-    const [sentTo, setSentTo] = useState<string | null>(null);
-    return sentTo === null ? (
-        <GuestEmailForm initialEmail={initialEmail} onSent={setSentTo} />
-    ) : (
-        <GuestCodeForm email={sentTo} />
+// The address the code went to is what the code step sends with it, and what asking again starts from.
+function GuestLoginForm({ initialEmail = '' }: { initialEmail?: string }) {
+    const [email, setEmail] = useState(initialEmail);
+    const [codeSent, setCodeSent] = useState(false);
+    if (codeSent) return <GuestCodeForm email={email} onAskAgain={() => setCodeSent(false)} />;
+    return (
+        <GuestEmailForm
+            initialEmail={email}
+            onSent={(sentTo) => {
+                setEmail(sentTo);
+                setCodeSent(true);
+            }}
+        />
     );
 }
 
-function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; onSent: (email: string) => void }) {
+function GuestEmailForm({ initialEmail, onSent }: { initialEmail: string; onSent: (email: string) => void }) {
     const requestCode = useRequestGuestCode();
     const [email, setEmail] = useState(initialEmail);
     const problem = !validateEmailAddress(email) && FIELD_MESSAGES.invalidEmail;
@@ -368,10 +375,12 @@ function GuestEmailForm({ initialEmail = '', onSent }: { initialEmail?: string; 
     );
 }
 
-function GuestCodeForm({ email }: { email: string }) {
+function GuestCodeForm({ email, onAskAgain }: { email: string; onAskAgain: () => void }) {
     const verifyCode = useVerifyGuestCode();
-    const [otp, setOtp] = useState('');
-    const problem = otp.length !== SIGN_IN_CODE_LENGTH && FIELD_MESSAGES.codeIncomplete;
+    const [typed, setTyped] = useState('');
+    // A copied code brings spaces or a line break along, and small letters are fine.
+    const otp = typed.replace(/[^a-z]/gi, '').toUpperCase();
+    const problem = otp.length !== GUEST_CODE_LENGTH && FIELD_MESSAGES.guestCodeIncomplete;
 
     const onSubmit = async () => {
         if (problem) return false;
@@ -386,29 +395,37 @@ function GuestCodeForm({ email }: { email: string }) {
     };
 
     return (
-        <SignInForm
-            onSubmit={onSubmit}
-            submitLabel="Verify"
-            refusal={isRefusedAccount(verifyCode.error) && verifyCode.error.message}
-        >
-            <TextField
-                label="One-time code"
-                name="otp"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="123456"
-                maxLength={SIGN_IN_CODE_LENGTH}
-                autoFocus
-                value={otp}
-                onChange={(value) => {
-                    setOtp(value);
-                    if (verifyCode.error) verifyCode.reset();
-                }}
-                description={`Check your email for the ${SIGN_IN_CODE_LENGTH}-digit code. If you asked for more than one, use the newest.`}
-                problem={problem}
-                error={isRefusedCode(verifyCode.error) && verifyCode.error.message}
-            />
-        </SignInForm>
+        <>
+            <SignInForm
+                onSubmit={onSubmit}
+                submitLabel="Verify"
+                refusal={isRefusedAccount(verifyCode.error) && verifyCode.error.message}
+            >
+                <TextField
+                    label="One-time code"
+                    name="otp"
+                    type="text"
+                    autoComplete="one-time-code"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    inputClassName="uppercase"
+                    autoFocus
+                    value={typed}
+                    onChange={(value) => {
+                        setTyped(value);
+                        if (verifyCode.error) verifyCode.reset();
+                    }}
+                    description={`We sent ${GUEST_CODE_LENGTH} letters to ${email}. It can take a few minutes, so look in your spam folder too.`}
+                    problem={problem}
+                    error={isRefusedCode(verifyCode.error) && verifyCode.error.message}
+                />
+            </SignInForm>
+            <div className="mt-2 text-center">
+                <Button variant="link" size="sm" onClick={onAskAgain}>
+                    Ask for a code again
+                </Button>
+            </div>
+        </>
     );
 }

@@ -40,6 +40,8 @@ import { normalizeSelection, rectAround } from '../../modules/selection';
 import { NOTICES } from '../../notices';
 import type { Apply, Derive } from '../../session';
 import type { Selection } from '../../types';
+import { endingAt } from '../../utils';
+import { shownGrid } from '../../view';
 import { moveCells, refused } from '../cells';
 import { indexed, TOO_LONG, typedCells, valueContent } from '../typing';
 import { readHtmlTable } from './html-table';
@@ -66,17 +68,26 @@ export function pasteCells(
     if (!sheet || !selection || !ctx.allowEdit) return;
     const html = clipboard.getData('text/html');
     const text = clipboard.getData('text/plain');
-    const { copyState } = ctx;
-    const copied = copyState && ctx.book.sheet(copyState.dataSheetId);
+    const copied = ctx.copyState && ctx.book.sheet(ctx.copyState.dataSheetId);
+    const copyState = ctx.copyState && copied && grown(ctx.copyState, copied, sheet);
     const [file] = Array.from(clipboard.files);
-    if (copyState && copied && html.includes(`data-copy-id="${copyState.id}"`)) {
+    if (copyState && html.includes(`data-copy-id="${copyState.id}"`)) {
         if (copyState.cut) pasteCut(ctx, apply, copyState, selection);
         else pasteCopy(ctx, apply, sheet, copied, copyState, selection);
-    } else if (valuesOnly && copyState && copied && text !== '' && oneLineEnd(text) === oneLineEnd(copyState.text)) {
+    } else if (valuesOnly && copyState && text !== '' && oneLineEnd(text) === oneLineEnd(copyState.text)) {
         pasteValues(ctx, derive, sheet, copyState, selection);
     } else if (/<table\b/i.test(html)) pasteTable(ctx, apply, sheet, html, selection);
     else if (clipboard.files.length === 1 && file.type.startsWith('image')) onImageFile?.(file);
     else pasteText(ctx, apply, sheet, text, selection);
+}
+
+// A whole row or column copied or cut brings what its sheet holds now, also the rows a peer added since. It is as long as
+// the longer of its sheet and the one it lands on, so it leaves none of the old cells there, as in Excel.
+function grown(copyState: CopyState, copied: Sheet, sheet: Sheet): CopyState {
+    const [from, onto] = [shownGrid(copied), shownGrid(sheet)];
+    const lastRow = Math.max(from.rows, onto.rows) - 1;
+    const lastColumn = Math.max(from.columns, onto.columns) - 1;
+    return { ...copyState, copyRange: copyState.copyRange.map((range) => endingAt(range, lastRow, lastColumn)) };
 }
 
 // A cut lands once, as a move, and is over: the clipboard still holds its cells, and a next paste lands them as a table.
@@ -102,7 +113,7 @@ function placeCopy(ctx: Context, sheet: Sheet, { dataSheetId, copyRange }: CopyS
     const { rows, columns } = lines;
     const [top, bottom] = at.row;
     const [left, right] = at.column;
-    // Whole columns or rows fit each other whatever their length, which is the view's as each was selected.
+    // Whole columns or rows fit each other whatever their length, as one ends where its own sheet does.
     const wholeColumns = at.column_select && copyRange.every(({ column_select }) => column_select);
     const wholeRows = at.row_select && copyRange.every(({ row_select }) => row_select);
     const height = wholeColumns ? rows.length : bottom - top + 1;

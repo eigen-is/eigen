@@ -2,7 +2,7 @@
 // and the server-side previews of some file kinds, keyed by driveKeys so write hooks and drive events refresh
 // them. Views across the apps, such as Drive's folder view and a document app's index, read through them.
 
-import type { UseQueryResult } from '@tanstack/react-query';
+import type { QueryObserverResult, UseQueryResult } from '@tanstack/react-query';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { driveApi } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
@@ -13,6 +13,7 @@ import { STALE_TIME } from '@workspace/lib/constants/stale-time';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveLocationValue } from '@workspace/lib/types/drive-view';
 import { DEFAULT_MOUNT_ID } from '@workspace/lib/types/mount';
+import { mayStillUpload } from '@workspace/lib/validation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppError, retryWhenTransformBusy } from '../../api-error';
 import { driveKeys } from './keys';
@@ -68,19 +69,33 @@ export function useFolderContent(ownerId: string, mountId: string, pathId: strin
     return useQuery(folderContentQueryConfig(ownerId, mountId, pathId));
 }
 
-// A collaborator's upload reaches a document's Yjs state before this cache, so a name that misses refetches
-// the folder once, and isMissing turns true when that refetch settled without it.
+// Most pictures land within seconds, so the first minute asks often.
+const UPLOAD_REFRESH_MS = 30_000;
+const NEW_UPLOAD_REFRESH_MS = 3_000;
+const NEW_UPLOAD_MS = 60_000;
+
+// A collaborator's edit can name a file before this cache holds it, so a name that misses refetches the folder. It is
+// missing when that refetch settled without it, and while it may still be uploading, the folder is asked again.
 export function useFolderLookup(
     ownerId: string,
     mountId: string,
     folderId: string | null,
 ): {
-    contents: DrivePath[];
     findByName: (name: string) => DrivePath | undefined;
     isMissing: (name: string) => boolean;
+    refetch: () => Promise<QueryObserverResult<DrivePath[]>>;
 } {
-    const { data = [], refetch } = useFolderContent(ownerId, mountId, folderId || '');
     const attemptedRef = useRef(new Set<string>());
+    const { data = [], refetch } = useQuery({
+        ...folderContentQueryConfig(ownerId, mountId, folderId || ''),
+        // An event tells most tabs that an upload landed. A visitor's gets none, so it asks while it waits for one, also
+        // when its first look failed, which leaves the name out of `missing`.
+        refetchInterval: ({ state }) => {
+            const awaited = [...attemptedRef.current].filter((name) => !state.data?.some((f) => f.name === name));
+            if (awaited.some((name) => mayStillUpload(name, NEW_UPLOAD_MS))) return NEW_UPLOAD_REFRESH_MS;
+            return awaited.some((name) => mayStillUpload(name)) && UPLOAD_REFRESH_MS;
+        },
+    });
     const refetchQueuedRef = useRef(false);
     const [missing, setMissing] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -125,7 +140,7 @@ export function useFolderLookup(
     const isMissing = useCallback((name: string): boolean => missing.has(name), [missing]);
 
     // A context value memoizes on this object, and a fresh one per render would re-render every subscriber.
-    return useMemo(() => ({ contents: data, findByName, isMissing }), [data, findByName, isMissing]);
+    return useMemo(() => ({ findByName, isMissing, refetch }), [findByName, isMissing, refetch]);
 }
 
 // The signed-in user's files of one type over their own drive and every team's, merged on the server, and

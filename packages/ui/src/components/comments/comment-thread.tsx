@@ -105,6 +105,7 @@ function CommentThreadInner({
                 }
                 messages={chat.messages}
                 isLoading={chat.isLoading && hasReplies}
+                error={chat.messagesError}
                 viewer={chat.viewer}
                 ownerId={ownerId}
                 mountId={mountId}
@@ -148,7 +149,6 @@ function CommentThreadInner({
                 onOpenChange={setFilePickerOpen}
                 title="Attach file"
                 multiSelect
-                multiple
                 onPickFromDrive={chat.addDriveAttachments}
                 onPickFromDevice={(files) => inputRef.current?.addFiles(files)}
             />

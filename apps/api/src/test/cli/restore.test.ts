@@ -34,8 +34,9 @@ import {
     withUnpackSlack,
 } from '../../lib/backup/archive';
 import { ARCHIVE_MANIFEST_FILE, getBackupsDir, SERVER_ARCHIVE_SERVER_MEMBER } from '../../lib/backup/paths';
-import { stageBytesNeeded } from '../../lib/backup/restore-server';
+import { stageBytesNeeded, stageServerArchive } from '../../lib/backup/restore-server';
 import { startServerBackup } from '../../lib/backup/server-job';
+import * as verifyModule from '../../lib/backup/verify';
 import { DATA_LOCK_FILE, lockDataDir } from '../../lib/config/data-lock';
 import {
     GUEST_HOMES_DIR,
@@ -88,6 +89,7 @@ import {
     openMetadataFile,
 } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
+import { testUnlessRoot } from '../unreadable-test-helpers';
 import {
     ageMountToV9,
     ageNotificationsToV2,
@@ -119,6 +121,13 @@ const dirs: string[] = [];
 afterEach(() => {
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+// Every file below `dir`, as whole paths.
+function listFiles(dir: string): string[] {
+    return readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => join(entry.parentPath, entry.name));
+}
 
 function scratch(prefix: string): string {
     const dir = mkdtempSync(join(TEST_DATA_DIR, prefix));
@@ -664,7 +673,9 @@ describe('restore --stage and --swap', () => {
         const { name } = findOrFail(manifest.homes, (home) => home.ownerId === alice.id);
         const staged = await stage(dir, warned);
         expect(staged.code).toBe(0);
-        expect(staged.stdout).toContain(`; not in it: Gone (disk full); with warnings: ${name} (mount x: a.png)`);
+        expect(staged.stdout).toContain(
+            `; not in it: Gone (disk full); with warnings: ${name} (mount x: a.png; mount y: b)`,
+        );
     });
 
     test('an archive named with a level this version does not have is refused like any other unreadable archive', async () => {
@@ -1676,6 +1687,50 @@ for (const [what, archive] of [
             );
             expect(existsSync(join(staged, PATHS.DRIVE.DATA_DIR))).toBe(false);
         });
+
+        // The folder of the files goes right after, so an upload passed over as missing would be gone from the stage.
+        testUnlessRoot(
+            'an upload the disk refuses to look at is staged, not counted as one the archive lacks',
+            async () => {
+                const { manifest, members } = await readServerManifest(archive());
+                const restoring = scratch('restore-refused-');
+                const locked = join(scratch('restore-locked-'), 'folder');
+                const verify = verifyModule.verifyFolder;
+                // The archive is unpacked and moved in one call, so its last check is the moment to lock the file.
+                const spy = spyOn(verifyModule, 'verifyFolder').mockImplementation(async (folder) => {
+                    const record = await verify(folder);
+                    const uploads = listFiles(folder).filter(
+                        (file) => readFileSync(file, 'utf8') === 'not in the bucket yet',
+                    );
+                    for (const file of uploads) {
+                        mkdirSync(locked);
+                        renameSync(file, join(locked, 'upload'));
+                        symlinkSync(join(locked, 'upload'), file);
+                        chmodSync(locked, 0);
+                    }
+                    return record;
+                });
+                try {
+                    const missing = await stageServerArchive(
+                        {
+                            name: basename(archive()),
+                            manifest,
+                            members: new Map(members.map((member) => [member.name, member])),
+                        },
+                        restoring,
+                        { s3FromArchive: false, onStep: () => {} },
+                    );
+                    expect(missing).toBe(0);
+                } finally {
+                    spy.mockRestore();
+                    chmodSync(locked, 0o700);
+                }
+                const mount = join(restoring, 'data/home', s3User.id, 'mounts', S3_MOUNT_ID);
+                expect(readFileSync(join(mount, PATHS.DRIVE.STAGING_DIR, stagedUploadName), 'utf8')).toBe(
+                    'not in the bucket yet',
+                );
+            },
+        );
     });
 }
 
@@ -1727,6 +1782,24 @@ describe('the swap decides which pending uploads of an s3 mount are replayed', (
         } finally {
             db.close();
         }
+    });
+
+    test('a pending row whose staged name is a path deletes nothing outside staging/', async () => {
+        const dir = scratch('restore-staged-path-');
+        cpSync(staged, dir, { recursive: true });
+        const stagedMount = mountIn(homeDirUnder(join(dir, 'data/.restoring/data'), s3User.id));
+        const db = new Database(join(stagedMount, PATHS.DRIVE.METADATA_DB));
+        try {
+            db.run('UPDATE pending_uploads SET stagingPath = ?', [`../${PATHS.DRIVE.METADATA_DB}`]);
+        } finally {
+            db.close();
+        }
+        liveS3Mount(dir, {});
+
+        const swapped = await swap(dir);
+        expect(swapped.code).toBe(0);
+        expect(swapped.stdout).not.toContain('pending upload');
+        expect(existsSync(join(mountIn(homeDirOf(dir, s3User.id)), PATHS.DRIVE.METADATA_DB))).toBe(true);
     });
 
     test('an ack that a killed API left in the -wal alone counts as uploaded, and the swap leaves the live files as they were', async () => {

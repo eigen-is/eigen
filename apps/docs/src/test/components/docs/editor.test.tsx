@@ -7,6 +7,7 @@ import type { TiptapEditorHTMLElement } from '@tiptap/core';
 import { yUndoPluginKey } from '@tiptap/y-tiptap';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import type { BandRoot } from '@workspace/lib/docs/eigendoc';
+import { answerUploads } from '@workspace/lib/test/answered-upload';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { receivePeers } from '@workspace/ui/test/awareness-peers';
 import { stubCanvasImageFonts } from '@workspace/ui/test/canvas-image';
@@ -16,7 +17,6 @@ import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { LAYOUT } from '@workspace/ui/test/layout-value';
 import { menuRows } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
-import { answerUploads } from '../../fixtures/answered-upload';
 import { withBrowserFrames } from '../../fixtures/browser-frames';
 
 // happy-dom lays nothing out: a test that needs the editor's width stubs it and fires these.
@@ -90,9 +90,9 @@ const path = drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC });
 
 // Every request answers empty, but the chat folder, which lists one thread, the thread's own path, which an open card
 // reads for its name, the thread's permissions, which let the writer reply, a new thread, which waits for
-// `threadMade`, and an upload, which answers when the test lets it.
+// `threadMade`, and an upload, which never answers.
 const thread = { ...path, id: 'chat-a', name: 'thread-1.eigenchat', parentId: 'chat', mimeType: DRIVE_MIME_CHAT };
-const finishUpload = answerUploads(path);
+answerUploads(path);
 let commentRows: object[] = [];
 let threadsAsked = 0;
 let threadMade = Promise.resolve();
@@ -858,7 +858,15 @@ test('the toolbar, the menus and undo act on the band being edited', async () =>
     expect(button(`Bold (${hotkeyLabel('Mod+B')})`)?.getAttribute('data-variant')).toBe('ghost');
 });
 
-test('in a band, Insert greys out the page break, and an image goes into the band and lands there after leaving', async () => {
+// A picture picked from the device, through Insert › Image's own file input.
+async function pickImage() {
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (!input) throw new Error('no image input');
+    Object.defineProperty(input, 'files', { value: [new File(['png'], 'logo.png', { type: 'image/png' })] });
+    await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
+}
+
+test('in a band, Insert greys out the page break, and an image goes into the band', async () => {
     await render({ ...WRITER, mediaFolderId: 'media' });
     await openMenu('Insert');
     expect(menuItems()).toContain(`Page break${hotkeyLabel('Mod+Enter')}`);
@@ -874,19 +882,9 @@ test('in a band, Insert greys out the page break, and an image goes into the ban
     expect(greyed('Table')).not.toBe('true');
     await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
 
-    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
-    if (!input) throw new Error('no image input');
-    Object.defineProperty(input, 'files', { value: [new File(['png'], 'logo.png', { type: 'image/png' })] });
-    await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
-    expect(doc.getXmlFragment('header').toString()).toContain('mediaName="pending:');
+    await pickImage();
+    expect(doc.getXmlFragment('header').toString()).toContain('mediaName="logo~');
     expect(doc.getXmlFragment('default').toString()).not.toContain('figure');
-
-    await pressEscape(bandView('header'));
-    await act(async () => finishUpload('logo-1.png'));
-    await waitUntil(
-        () => doc.getXmlFragment('header').toString().includes('mediaName="logo-1.png"'),
-        'the uploaded name',
-    );
 });
 
 test('Different first page stacks both headers, keeps what was typed in the other pages’ one and edits the new first page’s', async () => {
@@ -2329,6 +2327,19 @@ test.each([
 
     await pressEscape(story);
     expect(document.activeElement === bodyView()).toBe(true);
+});
+
+test('an image picked while a note is open goes into the note', async () => {
+    write('default', 'Hello');
+    await render({ ...WRITER, mediaFolderId: 'media' });
+    await act(async () => void bodyEditor().commands.setTextSelection(6));
+    await openMenu('Insert');
+    await openSubmenu('Page elements');
+    await pick(`Footnote${hotkeyLabel('Mod+Alt+F')}`);
+    const note = document.activeElement?.closest<HTMLElement>('.ProseMirror');
+    if (!note || note === bodyView()) throw new Error('no note open');
+    await pickImage();
+    expect(doc.getXmlFragment('default').toString()).toMatch(/<footnote[^>]*>.*mediaName="logo~.*<\/footnote>/);
 });
 
 // The outline: Tools › Show outline on a desktop, remembered per browser, and the kebab's pane on a phone.

@@ -12,34 +12,33 @@ import type { EmlPreview } from '@workspace/lib/types/preview';
 import { AttachmentStrip } from '../attachment/attachment-strip';
 import { SimpleAttachmentChip } from '../attachment/simple-attachment-chip';
 import { MessageView } from '../mail/message-view';
-import type { PreviewStatus } from './preview-pane';
 import { PREVIEW_BODY_CLASS, PreviewCounts, PreviewPane } from './preview-pane';
 
 export function EmlPreviewContent({ path }: { path: DrivePath }) {
-    const { data, status } = useEmlPreview(path.ownerId, path.mountId, path.id, path.updatedAt, path.size);
-    return <EmlMessage data={data} status={status} oversize={path.size > EML_MAX_BYTES} />;
+    const { data, error } = useEmlPreview(path.ownerId, path.mountId, path.id, path.updatedAt, path.size);
+    return <EmlMessage data={data} error={error} oversize={path.size > EML_MAX_BYTES} />;
 }
 
 export function MailEmlPreviewContent({ part, size }: { part: MailPartRef; size: number }) {
     const oversize = size > EML_MAX_BYTES;
-    const { data, status } = useMailEmlPreview(part.ownerId, part.messageId, part.index, !oversize);
-    return <EmlMessage data={data} status={status} oversize={oversize} ownerId={part.ownerId} />;
+    const { data, error } = useMailEmlPreview(part.ownerId, part.messageId, part.index, !oversize);
+    return <EmlMessage data={data} error={error} oversize={oversize} ownerId={part.ownerId} />;
 }
 
 function EmlMessage({
     data,
-    status,
+    error,
     oversize,
     ownerId,
 }: {
     data: EmlPreview | undefined;
-    status: PreviewStatus;
+    error: Error | null;
     oversize: boolean;
     // The mail account that holds the message, which a file in Drive has none of.
     ownerId?: string;
 }) {
     return (
-        <PreviewPane oversize={oversize} maxBytes={EML_MAX_BYTES} status={status}>
+        <PreviewPane oversize={oversize} maxBytes={EML_MAX_BYTES} error={error}>
             {data && (
                 <div className={PREVIEW_BODY_CLASS}>
                     <MessageView

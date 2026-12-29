@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'b
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { DatabaseConfig } from '../../lib/core';
+import { eventLoopTurn } from '../../lib/core';
 import type { Mount } from '../../lib/mount/mount';
 import { buildStorageKey } from '../../lib/mount/names';
 import type { FaultStorage, ParkedWrite } from '../fault-storage-helpers';
@@ -251,6 +252,40 @@ describe('orphaned-PUT reorder (performUpload timeout → trackOrphan repair)', 
         newest.respond();
         await eventually(() => pendingUploadCount(mount) === 0, 'the re-PUT to empty the queue');
         expect(await countBackingRows(mount, fault, dataDbId)).toBe(3); // newest bytes re-asserted
+    });
+
+    // A PUT of {1} and one of {1,2} time out. The first lands before {1,2,3} acks, the second only after it.
+    test('two timed-out PUTs of one key: the last to land is repaired too', async () => {
+        const { mount, fault } = await createS3Mount('orphan-pair');
+        await mount.init();
+        const { dataDbId } = await provisionDoc(mount);
+        const managed = await mount.createDatabase(docConfig, dataDbId);
+        await mount.uploadQueue?.drain({ flushNow: true }); // ack the create-time schema PUT
+        fault.parkWrites = true;
+        for (const id of [1, 2]) {
+            managed.db.insert(docSchema.items).values({ id, data: 'x' }).run();
+            await passPutDeadline(
+                () => managed.flush(),
+                () => fault.parkedCount === id,
+            );
+            await mount.uploadQueue?.drain(); // returns once the row backed off
+        }
+        await (await parkedWithRows(fault, 1)).land();
+        await eventLoopTurn();
+
+        managed.db.insert(docSchema.items).values({ id: 3, data: 'x' }).run();
+        await managed.flush();
+        await (await parkedWithRows(fault, 3)).land();
+        await eventually(() => pendingUploadCount(mount) === 0, 'the upload queue to empty');
+        fault.parkWrites = false; // the repair PUT must go straight through
+        const last = await parkedWithRows(fault, 2);
+        const writesBefore = fault.writeCount;
+        await last.land();
+        await eventually(
+            () => fault.writeCount > writesBefore && pendingUploadCount(mount) === 0,
+            'the repair PUT to finish',
+        );
+        expect(await countBackingRows(mount, fault, dataDbId)).toBe(3);
     });
 });
 

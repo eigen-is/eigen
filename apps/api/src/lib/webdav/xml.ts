@@ -1,3 +1,7 @@
+// The XML the WebDAV handlers answer with: a multistatus with a propstat per group of properties, and the live
+// properties of a file or folder, such as its size, its ETag and the locks on it. PROPFIND and PROPPATCH build their
+// answers from it, and LOCK takes its lockdiscovery from here.
+
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { escapeXml } from '@workspace/lib/xml';
 import { computeEtag } from '../core/http';
@@ -19,9 +23,9 @@ export function propstatStatus(status: number, statusText: string, props: string
     return `<D:propstat>\n<D:prop>\n${props.join('\n')}\n</D:prop>\n<D:status>HTTP/1.1 ${status} ${statusText}</D:status>\n</D:propstat>`;
 }
 
-export function buildXmlResponse(body: string, status = 207): Response {
+export function buildXmlResponse(body: string): Response {
     return new Response(body, {
-        status,
+        status: 207,
         headers: { 'Content-Type': XML_CONTENT_TYPE },
     });
 }

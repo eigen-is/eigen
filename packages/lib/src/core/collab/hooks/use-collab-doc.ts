@@ -83,8 +83,8 @@ export type CollabDoc = {
     // missing, so the hook stopped retrying.
     storageGone: boolean;
     // The stored state failed in a way another try would not change, such as a 413 for a document too large to show:
-    // the server's message, and the hook stopped retrying.
-    loadError: string | null;
+    // the server's answer, and the hook stopped retrying.
+    loadError: Error | null;
     // Edits may not have reached the server; render `<UnsyncedEditsGuard active>` so leaving warns first.
     unsyncedEdits: boolean;
 };
@@ -305,10 +305,7 @@ export function useCollabDoc(options: UseCollabDocOptions): CollabDoc {
         // A stored state that failed is asked again for as long as the failure count stands.
         storageUnavailable: storageUnavailable || (stored.isFetching && stored.failureCount > 0),
         storageGone: storageGone || storedStatus === 410,
-        loadError:
-            storedStatus === 401 || storedStatus === 403 || storedStatus === 410
-                ? null
-                : (storedError?.message ?? null),
+        loadError: storedStatus === 401 || storedStatus === 403 || storedStatus === 410 ? null : (storedError ?? null),
         unsyncedEdits,
     };
 }

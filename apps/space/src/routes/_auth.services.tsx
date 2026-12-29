@@ -1,7 +1,7 @@
 // Space's Integrations page: the username and app passwords a calendar, contacts, mail or file app signs in to Eigen
 // with, and the addresses it connects to. A confirm with SSO comes back here, with the code of its failure when it
 // failed, for the Sign-in section to show. Mail's section shows only to a user with a mailbox here, their own or a
-// team's, and names each team's address, since the Sign-in section has the user's own.
+// team's, and names each team's address, since the Sign-in section has the user's own. A list that fails to load says so.
 
 import { createFileRoute } from '@tanstack/react-router';
 import { API_HOST, DAV_HOST, SERVER_HOSTNAME } from '@workspace/lib/api';
@@ -11,7 +11,7 @@ import { useMyTeams } from '@workspace/lib/home';
 import { useMailAccounts } from '@workspace/lib/mail';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { CopyInput } from '@workspace/ui/components/copy-input';
-import { SettingsPage, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
+import { LoadErrorLine, SettingsPage, SettingsRows, SettingsSection } from '@workspace/ui/components/layout/app';
 import { AppPasswords } from '../components/space/app-passwords';
 
 export const Route = createFileRoute('/_auth/services')({
@@ -23,10 +23,10 @@ function ServicesComponent() {
     const { accounts: mailAccounts } = useMailAccounts();
     const teamMailboxes = mailAccounts.filter((account) => account.ownerId !== user.id);
     const webdavBase = `${API_HOST}/webdav`;
-    const { data: personalMounts } = useMounts(user.id);
+    const { data: personalMounts, error: mountsError } = useMounts(user.id);
     // CalDAV serves the viewer's own calendars only, so the per-calendar addresses list no shared or team calendar.
-    const { data: calendars } = useCalendars(user.id);
-    const { data: teams } = useMyTeams();
+    const { data: calendars, error: calendarsError } = useCalendars(user.id);
+    const { data: teams, error: teamsError } = useMyTeams();
 
     return (
         <SettingsPage title="Integrations">
@@ -54,6 +54,7 @@ function ServicesComponent() {
                         />
                     ))}
                 </SettingsRows>
+                {!calendars && calendarsError && <LoadErrorLine what="your calendars" />}
             </SettingsSection>
 
             <SettingsSection title="Contacts (CardDAV)">
@@ -104,6 +105,8 @@ function ServicesComponent() {
                         )),
                     )}
                 </SettingsRows>
+                {!personalMounts && mountsError && <LoadErrorLine what="your drives" />}
+                {!teams && teamsError && <LoadErrorLine what="your team drives" />}
             </SettingsSection>
         </SettingsPage>
     );

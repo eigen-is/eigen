@@ -6,6 +6,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { and, eq, isNull } from 'drizzle-orm';
+import { isGone } from '../core';
 import { nameTakenError } from './helpers';
 import type { Mount } from './mount';
 import { trashStorageKey } from './names';
@@ -47,7 +48,8 @@ export async function undoPendingMove(mount: Mount): Promise<void> {
     const move = mount.db.select().from(pendingMoves).get();
     if (!move) return;
     const fromKey = await mount.getStorageKey(move.pathId);
-    if (!onDisk(mount, fromKey) && onDisk(mount, move.toKey)) {
+    // An old key the disk refuses is tried too, so its error says in the log where the bytes stand.
+    if (!fs.existsSync(path.join(mount.dataDir, fromKey)) && onDisk(mount, move.toKey)) {
         await renameKey(mount, move.toKey, fromKey).catch((e: unknown) => {
             console.error(`[Mount] Could not move ${move.toKey} back to ${fromKey}:`, e);
         });
@@ -99,9 +101,10 @@ async function keyOccupant(
     return siblings.some((s) => sameInode(stat(path.posix.join(parentKey, s.file)))) ? 'live' : 'leftover';
 }
 
-// A folder's key is a directory, which storage.exists() misses.
+// A folder's key is a directory, which storage.exists() misses. A key it can't check counts as there, or a move
+// would write only the row and leave the bytes behind.
 function onDisk(mount: Mount, key: string): boolean {
-    return fs.existsSync(path.join(mount.dataDir, key));
+    return !isGone(path.join(mount.dataDir, key));
 }
 
 async function renameKey(mount: Mount, fromKey: string, toKey: string): Promise<void> {

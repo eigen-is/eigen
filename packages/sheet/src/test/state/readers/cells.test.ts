@@ -168,10 +168,9 @@ describe('the frozen panes and the used extent', () => {
         );
         const column = { row: [0, 19], column: [1, 1], row_focus: 0, column_focus: 1, column_select: true };
         const row = { row: [1, 1], column: [0, 9], row_focus: 1, column_focus: 0, row_select: true };
-        const [down, across] = clipToUsedExtent(ctx, [column, row]);
-        expect(down.row).toEqual([0, 11]);
-        expect(across.column).toEqual([0, 5]);
+        expect(clipToUsedExtent(ctx, column).row).toEqual([0, 11]);
+        expect(clipToUsedExtent(ctx, row).column).toEqual([0, 5]);
         const other = { ...column, column: [0, 0] };
-        expect(clipToUsedExtent(ctx, [other])[0].row).toEqual([0, 6]);
+        expect(clipToUsedExtent(ctx, other).row).toEqual([0, 6]);
     });
 });

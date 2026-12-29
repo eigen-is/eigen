@@ -56,40 +56,46 @@ import { ResizeDialog } from '../ResizeDialog';
 // opens the shared ContextMenuAnchor at the pointer.
 export function useSheetContextMenu(area: SheetMenuArea): {
     onContextMenu: (e: React.MouseEvent) => void;
-    openAtPoint: (x: number, y: number) => void;
+    openAtPoint: (x: number, y: number) => boolean;
     anchor: React.ReactNode;
 } {
-    const { getContext, setContext, refs } = useContext(WorkbookContext);
+    const { setContext, refs } = useContext(WorkbookContext);
     const contextMenu = useContextMenu<boolean>();
     const refocusCellEditor = useCellEditorRefocus();
     const openMenu = contextMenu.handleContextMenu;
     const openMenuAt = contextMenu.openAt;
 
+    // Whether the press selected something for a menu to act on.
     const select = useCallback(
-        (point: ContextMenuPoint) =>
-            setContext((d) => {
+        (point: ContextMenuPoint) => {
+            let opens = false;
+            setContext((ctx, apply) => {
                 const cellArea = refs.cellArea.current;
-                if (cellArea) handleContextMenu(d, point, cellArea, area);
-            }),
+                if (cellArea) opens = handleContextMenu(ctx, apply, point, cellArea, area);
+            });
+            return opens;
+        },
         [setContext, refs.cellArea, area],
     );
 
     const onContextMenu = useCallback(
         (e: React.MouseEvent) => {
-            select(e.nativeEvent);
-            if (getContext().pickingRange) e.preventDefault();
-            else openMenu(e, true);
+            // React passes on a press on the popups of a formula, which are drawn outside the grid.
+            if (e.target instanceof Node && !e.currentTarget.contains(e.target)) return;
+            if (select(e.nativeEvent)) openMenu(e, true);
+            else e.preventDefault();
         },
-        [getContext, select, openMenu],
+        [select, openMenu],
     );
 
     // A long press on touch selects and opens the same way, at a point on screen.
     const openAtPoint = useCallback(
         (x: number, y: number) => {
-            select({ clientX: x, clientY: y });
-            if (!getContext().pickingRange) openMenuAt(true, x, y);
+            const opens = select({ clientX: x, clientY: y });
+            if (opens) openMenuAt(true, x, y);
+            return opens;
         },
-        [getContext, select, openMenuAt],
+        [select, openMenuAt],
     );
 
     return {
@@ -220,14 +226,14 @@ function ClipboardItems() {
             onCut={
                 allowEdit
                     ? () =>
-                          setContext((d) => {
+                          saveEditThen(setContext, (d) => {
                               handleCut(d);
                               flushPendingCopy();
                           })
                     : undefined
             }
             onCopy={() =>
-                setContext((d) => {
+                saveEditThen(setContext, (d) => {
                     if ((d.selections?.length ?? 0) > 1) {
                         d.warning =
                             'Cannot perform this operation on multiple selection areas, please select a single area';
@@ -271,7 +277,7 @@ function DeleteItem({ axis, label }: { axis: Axis; label: string }) {
 function ClearItem({ label }: { label: string }) {
     const { setContext } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext(clearCells)}>
+        <DropdownMenuItem onClick={() => saveEditThen(setContext, clearCells)}>
             <X className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -359,7 +365,7 @@ function TickBoxItem() {
     const { setContext } = useContext(WorkbookContext);
     const selected = useWorkbook((c) => c.selections?.[0] != null);
     return (
-        <DropdownMenuItem disabled={!selected} onClick={() => setContext(insertTickBox)}>
+        <DropdownMenuItem disabled={!selected} onClick={() => saveEditThen(setContext, insertTickBox)}>
             <SquareCheck className="size-4" />
             Tick box
         </DropdownMenuItem>
@@ -370,8 +376,8 @@ function CommentItems({ part }: { part: 'rows' | 'delete' }) {
     const { refs } = useContext(WorkbookContext);
     const { hooks } = refs;
     const { getCommentInfo, onAddComment, commentLifecycle } = hooks.current;
-    const row = useWorkbook((c) => activeCell(c.selections)?.row ?? 0);
-    const col = useWorkbook((c) => activeCell(c.selections)?.column ?? 0);
+    const row = useWorkbook((c) => activeCell(c)?.row ?? 0);
+    const col = useWorkbook((c) => activeCell(c)?.column ?? 0);
     const book = useWorkbook((c) => c.book);
     const currentSheetId = useWorkbook((c) => c.currentSheetId);
     const allowEdit = useWorkbook((c) => c.allowEdit);

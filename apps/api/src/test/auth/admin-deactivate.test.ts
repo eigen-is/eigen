@@ -6,7 +6,7 @@ import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
 import { requestOtp, verifyOtpAndSignIn } from '../../lib/auth/guest-auth';
 import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { getUserById } from '../../lib/user';
-import { mailing } from '../mail-test-helpers';
+import { guestCodeIn, mailing } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     app,
@@ -53,8 +53,7 @@ function signInByPassword(email: string): Promise<Response> {
 async function guestCode(email: string, ip: string): Promise<string> {
     return mailing(async ({ sent }) => {
         await requestOtp(email, ip);
-        const text = sent().at(-1)?.text ?? '';
-        return /\b(\d{6})\b/.exec(text)?.[1] ?? '';
+        return guestCodeIn(sent().at(-1));
     });
 }
 

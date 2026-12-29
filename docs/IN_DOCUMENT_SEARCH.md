@@ -10,7 +10,7 @@ A `DocSearchMatch` is an `id`, a `label` (the matched text or card title) and an
 
 ## search is pure, and painting is a separate call
 
-`search` never touches the document. `highlightAll` paints and `reveal` scrolls, so the palette can call `search` and then `reveal` with no paint in between. `highlightAll` is only a hint: docs paints from its own installed `prosemirror-search` query and ignores the array.
+`search` never touches the document. So the palette can list matches with nothing painted. `highlightAll` paints and `reveal` scrolls, and `DocSearchProvider` always paints before it reveals, so a jump never lands on an unmarked match. `highlightAll` is only a hint: docs paints from its own installed `prosemirror-search` query and ignores the array.
 
 ## reveal tolerates stale ids and never moves focus
 
@@ -34,7 +34,7 @@ A surface republishes its controller when its document changes, and the provider
 
 ## Every surface paints with the same classes
 
-The highlight classes live in `packages/ui/src/styles/globals.css`, so a match looks the same everywhere. Text runs get `.eigen-search-match`; objects (stickies cards, canvas elements, slide thumbnails) get `.eigen-search-ring`; each has an `-active` variant, and `.eigen-search-flash` is the one-shot reveal pulse.
+The highlight classes live in `packages/ui/src/styles/globals.css`, so a match looks the same everywhere. Text runs get `.eigen-search-match`; objects (stickies cards, canvas elements, slide thumbnails) get `.eigen-search-ring`; each has an `-active` variant, and `.eigen-search-flash` is the one-shot reveal pulse. A message that Chat jumps to wears `.eigen-search-match` too, as the current match's color is too strong on a surface that large, with `.eigen-search-fade`, which takes the mark away again.
 
 ## Each surface searches its own model
 

@@ -24,8 +24,8 @@ type ElementLayerProps = {
     resolveMedia?: MediaResolver;
     // The whole scene map, so an elbow arrow can resolve its bound shapes and derive its route.
     byId?: Map<string, VectorElement>;
-    // An in-place editor for this element. While it is present the layer takes pointer events, and the kind's own text
-    // body is not drawn, because the user reads the editor instead. The box's paint is still drawn.
+    // What the host draws in this element's box, such as an in-place editor or the placeholder of a picture without its
+    // file. The kind's own text body is then not drawn, because the user reads the editor instead. Its paint still is.
     children?: React.ReactNode;
     // A text box's height follows its text: with a writer, the layer measures its own body and fits the box. Every
     // read-only surface omits it, because a thumbnail must not write.
@@ -76,7 +76,7 @@ function sameRouteContext(
 }
 
 export function sameLayerProps(prev: ElementLayerProps, next: ElementLayerProps): boolean {
-    // A hosted editor is a fresh node every parent render; never memoize it away.
+    // What a layer hosts is a fresh node every parent render; never memoize it away.
     if (prev.children !== next.children) return false;
     // The canvas swaps this to undefined for the length of a gesture, which is how a live resize keeps
     // the auto-fit off the box it is dragging.
@@ -149,7 +149,7 @@ export const ElementLayer = memo(function ElementLayer({
         // display:contents, so the backdrop's absolute viewport resolves against the layer box and the
         // editor stays the layer's last element child, which is the node the auto-fit measures.
         return (
-            <div ref={hostRef} data-element-id={el.id} className="pointer-events-auto absolute" style={style}>
+            <div ref={hostRef} data-element-id={el.id} className="absolute" style={style}>
                 {content.svg === '' ? null : (
                     <span
                         className="contents pointer-events-none"

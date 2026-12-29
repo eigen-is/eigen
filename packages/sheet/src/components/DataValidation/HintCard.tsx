@@ -7,7 +7,7 @@ import { Popover, PopoverContent } from '@workspace/ui/components/popover';
 import { cn } from '@workspace/ui/lib/utils';
 import { useContext } from 'react';
 import { useGrid, useWorkbook, WorkbookContext } from '../../context';
-import { getValidationHint } from '../../state';
+import { activeCell, getValidationHint } from '../../state';
 import { CellAnchor } from '../SheetOverlay/cell-anchor';
 
 export function ValidationHintCard() {
@@ -16,11 +16,9 @@ export function ValidationHintCard() {
     const selections = useWorkbook((c) => c.selections);
     const grid = useGrid();
 
-    const focus = selections?.at(-1);
-    const row = focus?.row_focus;
-    const column = focus?.column_focus;
+    const cell = activeCell({ ...grid, selections });
     // The open list hangs over the same corner the card does.
-    const hint = listOpen || row == null || column == null ? undefined : getValidationHint(grid, row, column);
+    const hint = listOpen || !cell ? undefined : getValidationHint(grid, cell.row, cell.column);
     if (!hint) return null;
 
     return (

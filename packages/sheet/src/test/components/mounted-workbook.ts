@@ -127,7 +127,7 @@ export async function mountWorkbook(specs: SheetSpec[], pane: () => ReactNode, h
         batches,
         // A peer's batch, and the frame that shows it.
         peers: async (...ops: Op[]) => {
-            await act(async () => document.peers(0, { g: 0, now: 45_000, seed: 1, ops }));
+            await act(async () => document.peers(document.log.length, { g: 0, now: 45_000, seed: 1, ops }));
             await shown();
         },
         shown,

@@ -42,7 +42,7 @@ export function DateCalendar({ className, classNames, ...props }: React.Componen
                     'size-(--cell-size) rounded-full',
                     defaultClassNames.button_next,
                 ),
-                month_caption: cn('flex h-(--cell-size) items-center px-2', defaultClassNames.month_caption),
+                month_caption: cn('flex h-(--cell-size) items-center px-2.5', defaultClassNames.month_caption),
                 caption_label: cn('select-none text-sm font-medium', defaultClassNames.caption_label),
                 weekday: cn(
                     'h-(--cell-size) min-w-(--cell-size) select-none text-2xs font-normal text-muted-foreground',
@@ -55,7 +55,7 @@ export function DateCalendar({ className, classNames, ...props }: React.Componen
                     defaultClassNames.day_button,
                 ),
                 today: cn(
-                    '[&>button]:bg-(--app-current-color) [&>button]:text-background [&>button]:hover:bg-(--app-current-color)',
+                    'not-data-selected:[&>button]:bg-(--app-current-color) not-data-selected:[&>button]:text-white not-data-selected:[&>button]:hover:bg-(--app-current-color) not-data-selected:[&>button]:hover:text-white',
                     defaultClassNames.today,
                 ),
                 selected: cn(

@@ -3,10 +3,10 @@
 // or a close, skips when the document is busy or has a version of the last ten minutes. It can also replace the live
 // database with a copy, which is what a restore uses. The restore code decides which version to bring back.
 
-import { constants, Database } from 'bun:sqlite';
+import { constants } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { ApiError, eventLoopTurn, storageGone } from '../core';
+import { ApiError, eventLoopTurn, openDatabaseFile, storageGone } from '../core';
 import { CONTAINER_DATA_DB } from '../mount/container-dbs';
 import { closeInSlot, flushContainerDb, withDocumentDb } from '../mount/document-db';
 import { isViableRecoveryTemp } from '../mount/helpers';
@@ -172,8 +172,8 @@ export async function stageManagedDbCopy(
             if (!row) return false;
             const tempPath = mount.getTempPath(pathId);
             if (!isViableRecoveryTemp(tempPath, row.size ?? 0)) return false;
-            // Read-write: a readonly open of a WAL database with no -wal and no -shm fails. The close folds a -wal in.
-            const db = new Database(tempPath, { readwrite: true, create: false });
+            // The close folds a -wal in.
+            const db = openDatabaseFile(tempPath);
             db.fileControl(constants.SQLITE_FCNTL_PERSIST_WAL, 0);
             try {
                 db.run('VACUUM INTO ?', [destPath]);

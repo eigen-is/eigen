@@ -94,7 +94,7 @@ bun run serve:docs     # Docs and the API
 
 The API reads its settings from `.env.development`; put your own in `.env`, which git ignores.
 
-In development Eigen sends no mail: the API logs each message's sender, recipient and subject. To read the mail itself, such as a sign-in code, run [Mailpit](https://mailpit.axllent.org) and add `SMTP_HOST=localhost` and `SMTP_PORT=1025` to `.env`.
+In development Eigen sends no mail: the API logs each message's sender, recipient and subject. A guest's sign-in code is in the subject. To read the mail itself, run [Mailpit](https://mailpit.axllent.org) and add `SMTP_HOST=localhost` and `SMTP_PORT=1025` to `.env`.
 
 ### Useful commands
 

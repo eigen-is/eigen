@@ -9,16 +9,15 @@ import {
     extractClipboardSvgMetadata,
     inlineClipboardSvgMedia,
     pasteFromClipboard,
-    reUploadImage,
     svgToImageDataUri,
     svgToImageFile,
     writeEigenClipboard,
     writeEigenClipboardAsync,
 } from '@workspace/lib/clipboard';
+import { useMediaResolver } from '@workspace/lib/drive';
 import { textToParagraphHtml } from '@workspace/lib/html';
 import { htmlToPlainText, readDominantTextAlign } from '@workspace/lib/html-dom';
 import type { EigenClipboardImageItem, EigenClipboardItem } from '@workspace/lib/types/clipboard';
-import type { DrivePath } from '@workspace/lib/types/drive';
 import type {
     NewVectorElement,
     Point,
@@ -73,22 +72,18 @@ type CanvasClipboardParams = {
     updateElements: (patches: { id: string; fields: VectorElementPatch }[]) => void;
     updateElementsUntracked: (patches: { id: string; fields: VectorElementPatch }[]) => void;
     deleteElements: (ids: string[]) => void;
-    deleteElementsUntracked: (ids: string[]) => void;
+    deleteImagesUntracked: (mediaName: string) => void;
     undoManager: Y.UndoManager | null;
     viewportCenterScene: () => Point;
     // OS files on the clipboard go through the canvas's own image insert.
     insertImageFiles: (files: File[], anchor: Point) => Promise<void>;
-    mediaFolderId: string | null;
-    resolveMediaPath: (name: string) => DrivePath | undefined;
-    resolveMediaUrl: (name: string) => string | null;
-    uploadFile: (args: { parentId: string; file: File }) => Promise<DrivePath | null>;
 };
 
 export function useCanvasClipboard(params: CanvasClipboardParams) {
     const { canEdit, keysEnabled, containerRef, viewport, frameId, styleDefaults, ordered, meta } = params;
     const { selectedIds, setSelectedIds, addElements, updateElements, updateElementsUntracked } = params;
-    const { deleteElements, deleteElementsUntracked, undoManager, viewportCenterScene } = params;
-    const { insertImageFiles, mediaFolderId, resolveMediaPath, resolveMediaUrl, uploadFile } = params;
+    const { deleteElements, deleteImagesUntracked, undoManager, viewportCenterScene, insertImageFiles } = params;
+    const { mediaFolderId, resolveMediaPath, resolveMediaUrl, uploadPasted } = useMediaResolver();
 
     // The latest rendered scene, for a paste's text boxes measured again after the render that added them.
     const orderedRef = useRef(ordered);
@@ -129,7 +124,7 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
         [fetchMediaBlob],
     );
 
-    // One paste is one undo step, so what lands after it, uploaded images and measured text, is written untracked.
+    // One paste is one undo step, so what follows it, a failed image's delete and measured text, is written untracked.
     const commitPaste = useCallback(
         (plan: PastePlan): boolean => {
             if (!plan.partials.length) return false;
@@ -167,27 +162,15 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
                 if (patches.length > 0) updateElementsUntracked(patches);
             });
 
-            // An image from another media folder is uploaded into ours, and dropped when that fails.
-            const pending = [...plan.crossMount];
+            // An image from another media folder is uploaded into ours, and dropped when it didn't get there.
+            const waiting = [...plan.crossMount];
             const drain = async (): Promise<void> => {
-                const next = pending.shift();
+                const next = waiting.shift();
                 if (!next) return;
-                const id = ids[next.index];
-                if (id && mediaFolderId) {
-                    const result = await reUploadImage(
-                        next.item.sourcePathId,
-                        next.item.sourceOwnerId,
-                        next.item.sourceMountId,
-                        mediaFolderId,
-                        uploadFile,
-                        next.item.mediaName,
-                    ).catch(() => null);
-                    if (result) updateElementsUntracked([{ id, fields: { mediaName: result.mediaName } }]);
-                    else deleteElementsUntracked([id]);
-                }
+                await uploadPasted(next.item, next.mediaName, deleteImagesUntracked);
                 return drain();
             };
-            for (let i = 0; i < Math.min(REUPLOAD_CONCURRENCY, pending.length); i += 1) drain().catch(() => {});
+            for (let i = 0; i < Math.min(REUPLOAD_CONCURRENCY, plan.crossMount.length); i += 1) void drain();
             return true;
         },
         [
@@ -195,10 +178,9 @@ export function useCanvasClipboard(params: CanvasClipboardParams) {
             updateElements,
             setSelectedIds,
             undoManager,
-            mediaFolderId,
-            uploadFile,
             updateElementsUntracked,
-            deleteElementsUntracked,
+            deleteImagesUntracked,
+            uploadPasted,
         ],
     );
 

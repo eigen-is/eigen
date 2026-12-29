@@ -46,8 +46,8 @@ export function InsertMenu() {
     const { hooks } = refs;
     const { showDialog } = useDialog();
 
-    const row = useWorkbook((c) => activeCell(c.selections)?.row);
-    const column = useWorkbook((c) => activeCell(c.selections)?.column);
+    const row = useWorkbook((c) => activeCell(c)?.row);
+    const column = useWorkbook((c) => activeCell(c)?.column);
     const book = useWorkbook((c) => c.book);
     const currentSheetId = useWorkbook((c) => c.currentSheetId);
     const commentRow = row ?? 0;
@@ -129,7 +129,7 @@ export function InsertMenu() {
                 <Link className="h-4 w-4" /> Link
             </DropdownMenuItem>
 
-            <DropdownMenuItem disabled={row == null} onClick={() => setContext(insertTickBox)}>
+            <DropdownMenuItem disabled={row == null} onClick={() => saveEditThen(setContext, insertTickBox)}>
                 <CheckSquare className="h-4 w-4" /> Tick box
             </DropdownMenuItem>
 

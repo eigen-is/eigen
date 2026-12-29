@@ -80,7 +80,8 @@ export function CalendarToolbar({ mode, focus, onCreateEvent }: CalendarToolbarP
                         value={mode}
                         onChange={(value) => show(value, focus)}
                         options={VIEW_OPTIONS}
-                        className="w-28 h-8"
+                        size="sm"
+                        className="w-28"
                     />
                 )}
             </div>

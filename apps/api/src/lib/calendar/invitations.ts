@@ -35,7 +35,7 @@ import {
 } from '../ical';
 import type { EventToBuild, Revision, VEventEdit } from '../ical/ical-component';
 import type { ParsedEvent, RecurrenceId } from '../ical/ical-parse';
-import { computeOccurrenceTimes, parseRecurrenceKey, recurrenceKeyIn, ruleYields } from '../ical/wall-clock';
+import { computeOccurrenceTimes, parseRecurrenceKey, recurrenceKeyIn, ruleYields, seriesDay } from '../ical/wall-clock';
 import type { User } from '../user';
 import { actorDisplayName } from '../user';
 import { calendarPersonOf } from '../user/references';
@@ -331,6 +331,8 @@ async function decideInboundRequest(
     const isMe = guestMatcher(calendarPersonOf(calendar.home.user));
     const seriesAnswer = answerOf(series, isMe);
     const masterAnswer = master && answerOf(master, isMe);
+    // After a move to another day a key can name another date than the one the guest answered.
+    const shifted = !!master && seriesDay(series).getTime() !== seriesDay(master).getTime();
     const moving = !!master && isSeriesMove(series, { ...master, rrule: constrainRRule(master, cut) });
     // An older message, judged by its master, brings back no date the copy doesn't hold (RFC 5546 § 2.1.5).
     const stale = !!master && !isNewerRevision(master, revisions.get(null) ?? null);
@@ -340,10 +342,11 @@ async function decideInboundRequest(
         if (key && cut && key >= cut) continue;
         if (key && stale && !revisions.has(key)) continue;
         const existing = held.get(key);
-        // A removed date holds no list, and a date the copy doesn't hold has the series' answer, unless a move
-        // reschedules it and the message gives it one of its own.
+        // A removed date holds no list. A date the copy doesn't hold, or holds for another date, has the series'
+        // answer, unless a move reschedules it and the message gives it one of its own.
         const apart = moving && answerOf(parsed, isMe) !== masterAnswer;
-        const own = existing ? answerOf(existing, isMe) : apart ? undefined : seriesAnswer;
+        const isSame = existing && (!key || !shifted);
+        const own = isSame ? answerOf(existing, isMe) : apart ? undefined : seriesAnswer;
         const attendees = keepOwnAnswer(isMe, parsed, own, revisions.get(key) ?? revisions.get(null) ?? null, cut);
         const asked = !existing && isPrivate ? { ...parsed, visibility: 'private' as const } : parsed;
         const edit = requestedEdit(series, existing, asked, attendees, key, revisions, cut);

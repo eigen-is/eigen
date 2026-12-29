@@ -33,7 +33,7 @@ export function ServerArchivesSection({ uploadSaved }: { uploadSaved: boolean })
     const restoreDialog = useDialogValue<string>();
     const restoring = restoreDialog.value;
 
-    const { data, isLoading, isError } = useServerArchives();
+    const { data, error } = useServerArchives();
     const archives = data?.archives ?? [];
     const { data: jobs = [], isError: jobsFailed } = useServerBackupJobs();
     const startBackup = useStartServerBackup();
@@ -87,9 +87,8 @@ export function ServerArchivesSection({ uploadSaved }: { uploadSaved: boolean })
                 }
                 jobs={shown}
                 jobsFailed={jobsFailed}
-                isLoading={isLoading}
-                isError={isError || !data}
-                isEmpty={archives.length === 0}
+                count={data?.archives.length}
+                error={error}
             >
                 <DetailList>
                     {archives.map((archive) => (

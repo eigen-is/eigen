@@ -1,8 +1,9 @@
-// The pictures in the top bar of the people who are in the open document with you, each with a ring in the color of
-// their cursor. A click on one follows that person, and a second click stops it. More than a few go behind "+2", which
+// The pictures in the top bar of the people who are in the open document with you. A click on one follows that person,
+// whose picture then has a ring in Eigen's pink, and a second click stops it. More than a few go behind "+2", which
 // opens a list of everyone; a phone shows one picture with a count, of whom you follow if anyone, which opens the same
 // list. The top bar draws it, and the open editor hands over the people and the click through the layout.
 
+import { eigenColor } from '@workspace/lib/constants/colors';
 import { usePerson } from '@workspace/lib/public';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference } from '@workspace/lib/types/owner';
@@ -14,14 +15,16 @@ import { Button } from '../button';
 import { CountBadge } from '../count-badge';
 import {
     DropdownMenu,
-    DropdownMenuCheckboxItem,
     DropdownMenuContent,
+    DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuTrigger,
 } from '../dropdown-menu';
 import { useLayout } from '../layout/app/layout-context';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../tooltip';
+import { AvatarStack } from '../user/avatar-stack';
 import { UserAvatar } from '../user/user-avatar';
+import { UserItem } from '../user/user-item';
 import { FOLLOW_UI } from './own-input';
 import type { DocumentPerson } from './use-document-people';
 
@@ -36,11 +39,11 @@ export function PeopleRow() {
     return (
         <div className={cn('flex items-center gap-1', !isMobile && 'mr-2')}>
             {shown.length > 0 && (
-                <div className="flex -space-x-1 pointer-coarse:space-x-1">
+                <AvatarStack className="pointer-coarse:space-x-1">
                     {shown.map((person) => (
                         <PersonPicture key={person.userId} person={person} />
                     ))}
-                </div>
+                </AvatarStack>
             )}
             {people.length > shown.length && <PeopleList people={people} hidden={people.length - shown.length} />}
         </div>
@@ -58,9 +61,8 @@ function PersonPicture({ person }: { person: DocumentPerson }) {
                 aria-pressed={followed}
                 className={cn(
                     'cursor-pointer rounded-full pointer-coarse:p-1',
-                    // Past the ring of the picture itself, which stands off it while you follow.
+                    // Past the ring of the picture itself, and over the pictures beside it.
                     'focus-visible:z-1 focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-ring/50',
-                    followed && 'z-1',
                 )}
                 // The focus stays in the document, or Space would press the picture again.
                 onMouseDown={(event) => event.preventDefault()}
@@ -119,12 +121,18 @@ function PeopleList({ people, hidden }: { people: readonly DocumentPerson[]; hid
 
 function PersonRow({ person }: { person: DocumentPerson }) {
     const { followed, toggleFollow } = useFollowed(person);
+    const { reference, isGuest } = usePersonAccount(person);
     const name = usePersonName(person);
     return (
-        <DropdownMenuCheckboxItem checked={followed} onSelect={toggleFollow}>
-            <PersonAvatar person={person} />
-            <span className="truncate">{name}</span>
-        </DropdownMenuCheckboxItem>
+        <DropdownMenuItem onClick={toggleFollow}>
+            <UserItem
+                reference={isGuest ? undefined : reference}
+                name={name}
+                avatar={colorPicture(person)}
+                className="flex-1"
+            />
+            <span className="text-xs text-muted-foreground">{followed ? 'Stop following' : 'Follow'}</span>
+        </DropdownMenuItem>
     );
 }
 
@@ -139,12 +147,18 @@ function PersonAvatar({ person, followed = false }: { person: DocumentPerson; fo
     return (
         <UserAvatar
             reference={isGuest ? undefined : reference}
-            avatar={`data:image/svg+xml,${encodeURIComponent(colorSquareSvg(person.color))}`}
+            avatar={colorPicture(person)}
             size="sm"
-            className={cn('ring-(--peer-color)', followed ? 'ring-1 ring-offset-2 ring-offset-background' : 'ring-2')}
-            style={{ '--peer-color': person.color }}
+            // As wide as the ring between two pictures, so nothing moves when you follow someone.
+            className={cn(followed && 'ring-1 ring-(--follow-color) ring-offset-1 ring-offset-background')}
+            style={{ '--follow-color': eigenColor('pink', 500) }}
         />
     );
+}
+
+// Stands in for a photo, in the color of the person's cursor.
+function colorPicture({ color }: DocumentPerson): string {
+    return `data:image/svg+xml,${encodeURIComponent(colorSquareSvg(color))}`;
 }
 
 export function usePersonName(person: DocumentPerson): string {

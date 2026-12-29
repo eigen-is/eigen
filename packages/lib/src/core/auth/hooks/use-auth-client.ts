@@ -6,9 +6,11 @@ import { apiKeyClient } from '@better-auth/api-key/client';
 import { createAuthClient } from 'better-auth/client';
 import { organizationClient, twoFactorClient } from 'better-auth/client/plugins';
 import { API_HOST, getSpaceLogin2faUrl, safeRedirect } from '../../api';
+import { fetchServer } from '../../api-error';
 
 export const authClient = createAuthClient({
     baseURL: `${API_HOST}/auth`,
+    fetchOptions: { customFetchImpl: fetchServer },
     // The default one loads any page an answer names, and useSsoSignIn loads the login system's page itself.
     disableDefaultFetchPlugins: true,
     plugins: [

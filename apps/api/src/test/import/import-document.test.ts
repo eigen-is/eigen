@@ -238,6 +238,16 @@ describe('the format of an import', () => {
 });
 
 describe('a convert to a document', () => {
+    test('someone who may read the source but not write its folder is refused before the file is transformed', async () => {
+        const source = await upload('read-only.docx');
+        await drivePut(ctx.alice.user.sessionToken, ctx.alice.user.id, mountId, `path/${source.id}/acl`, {
+            add: [{ id: ctx.bob.user.email, read: true, write: false }],
+        });
+        const { answer, jobs } = await withJobsCounted(() => post(ctx.bob.user, source.id, 'convert/eigendoc'));
+        expect([answer.status, await answer.text()]).toEqual([403, 'No write permission']);
+        expect(jobs).toBe(0);
+    });
+
     test('a busy transform refuses it before the source is read', async () => {
         const source = await upload('busy.docx');
         const { mount } = await (await getHome(ctx.alice.user.id)).drive.resolveFile(mountId, source.id);

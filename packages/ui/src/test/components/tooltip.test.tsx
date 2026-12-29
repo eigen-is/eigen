@@ -1,9 +1,11 @@
 // A tooltip opens when its trigger takes the focus with a focus ring, as from a Tab, and not when a closing dialog
 // gives the focus back to a button a mouse clicked. Such a tooltip would take the next Esc, so closing the dialog
-// around it took two presses (Delete calendar's confirm over Edit calendar).
+// around it took two presses (Delete calendar's confirm over Edit calendar). Nor does it open over the menu its button
+// opens, or as that menu gives the focus back, for the same Esc.
 import { afterEach, expect, test } from 'bun:test';
 import { recordFocus } from '../focus-calls';
 import { installHappyDom } from '../happy-dom';
+import { nextTask, pressKeyAtFocus, pressTrigger } from '../pointer-press';
 import { renderInDocument } from '../render-in-document';
 
 installHappyDom();
@@ -11,6 +13,8 @@ installHappyDom();
 const { act, createElement, useState } = await import('react');
 const { Dialog, DialogContent, DialogTitle } = await import('../../components/dialog');
 const { ConfirmDialog } = await import('../../components/confirm-dialog');
+const { DropdownMenu, DropdownMenuContent, DropdownMenuItem } = await import('../../components/dropdown-menu');
+const { KebabTrigger } = await import('../../components/layout/toolbar/kebab-trigger');
 const { TooltipButton } = await import('../../components/layout/toolbar/tooltip-button');
 const { Trash2 } = await import('lucide-react');
 
@@ -93,4 +97,50 @@ test('a trigger the focus reaches with a ring shows its tooltip', async () => {
     const trash = await renderTrash();
     await act(async () => trash.focus());
     expect(tooltip()?.textContent).toContain('Delete calendar');
+});
+
+const menuOpen = () => document.querySelector('[role="menu"]') !== null;
+const tooltipOpen = () => tooltip() !== null;
+
+async function renderKebab() {
+    ({ unmount } = await renderInDocument(
+        createElement(
+            DropdownMenu,
+            null,
+            createElement(KebabTrigger, { title: 'Calendar options' }),
+            createElement(DropdownMenuContent, null, createElement(DropdownMenuItem, null, 'Edit calendar')),
+        ),
+    ));
+    const kebab = document.querySelector<HTMLElement>('button[aria-label="Calendar options"]');
+    if (!kebab) throw new Error('no ⋮');
+    return kebab;
+}
+
+test('the ⋮ shows its name to a mouse, and hides it as a press opens the menu', async () => {
+    const kebab = await renderKebab();
+    await act(async () => {
+        kebab.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }));
+    });
+    await nextTask();
+    expect(tooltip()?.textContent).toContain('Calendar options');
+    await pressTrigger(kebab);
+    expect(menuOpen()).toBe(true);
+    expect(tooltipOpen()).toBe(false);
+});
+
+test('a menu the keyboard opened gives the ⋮ the focus back without its name, and the next Tab shows it', async () => {
+    const kebab = await renderKebab();
+    await act(async () => kebab.focus());
+    expect(tooltip()?.textContent).toContain('Calendar options');
+    await pressKeyAtFocus('Enter');
+    expect(menuOpen()).toBe(true);
+    expect(tooltipOpen()).toBe(false);
+    await pressEscape();
+    await nextTask();
+    expect(menuOpen()).toBe(false);
+    expect(document.activeElement === kebab).toBe(true);
+    expect(tooltipOpen()).toBe(false);
+    await act(async () => kebab.blur());
+    await act(async () => kebab.focus());
+    expect(tooltip()?.textContent).toContain('Calendar options');
 });

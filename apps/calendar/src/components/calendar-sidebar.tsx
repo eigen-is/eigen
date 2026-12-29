@@ -1,6 +1,6 @@
-// Calendar's sidebar: the Create event button, the calendar lists, such as the user's own and those shared with them,
-// with a checkbox each that shows or hides its events, and parts such as a phone's view links and the mini month at its
-// foot. The lists scroll, so the month stays in view however many calendars there are.
+// Calendar's sidebar: what moves the view first, such as the mini month and a phone's view links, and under it the
+// calendar lists, such as the user's own and those shared with them, with a checkbox each that shows or hides its
+// events. Only the lists scroll, so the month stays in view however many calendars there are.
 
 import { useMatch } from '@tanstack/react-router';
 import { useAuth, useIsGuest } from '@workspace/lib/auth';
@@ -65,7 +65,11 @@ type CalendarSidebarProps = {
 export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
     const { user } = useAuth();
     const ownerId = user?.id ?? '';
-    const { data: calendars = [], isLoading: calendarsLoading } = useCalendars(ownerId);
+    const {
+        data: calendars = [],
+        isLoading: calendarsLoading,
+        isLoadingError: calendarsFailed,
+    } = useCalendars(ownerId);
     const { data: sharedCalendars = [] } = useSharedCalendars(ownerId);
     const updateCalendar = useUpdateCalendar(ownerId);
     const updateSharedCalendar = useUpdateSharedCalendar(ownerId);
@@ -147,11 +151,19 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
                     </SidebarSection>
                 )}
 
+                {/* Keyed by the focused day, so a view that moves brings the month it shows back to its focus. */}
+                {!condensed && (
+                    <SidebarSection>
+                        <MiniMonth key={focusKey} mode={view?.mode} focus={focus} />
+                    </SidebarSection>
+                )}
+
                 <div className="app-gutter-bleed overflow-auto flex-1">
                     <SidebarSection
                         condensed={condensed}
                         title="My calendars"
                         loading={calendarsLoading}
+                        error={calendarsFailed ? 'Could not load calendars.' : undefined}
                         action={
                             <TooltipButton
                                 icon={Plus}
@@ -230,13 +242,6 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
                         </SidebarSection>
                     )}
                 </div>
-
-                {/* Keyed by the focused day, so a view that moves brings the month it shows back to its focus. */}
-                {!condensed && (
-                    <div className="app-gutter-bleed border-t pt-2">
-                        <MiniMonth key={focusKey} mode={view?.mode} focus={focus} />
-                    </div>
-                )}
 
                 <StorageUsage className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
             </SidebarBody>

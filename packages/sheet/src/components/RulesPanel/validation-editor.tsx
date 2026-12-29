@@ -23,6 +23,7 @@ import { useContext, useDeferredValue, useId, useMemo, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import type { Context, RuleProblem, ValidationDraft } from '../../state';
 import {
+    activeCell,
     byRow,
     CHECKBOX_CHECKED_VALUE,
     CHECKBOX_UNCHECKED_VALUE,
@@ -365,8 +366,8 @@ function MisfitsNotice({ sheetId, made }: MisfitsNoticeProps) {
 type Cell = { r: number; c: number };
 
 // The cell after the focus cell, read row by row, or the first one past the last.
-function nextCell({ selections }: Context, cells: readonly Cell[]): Cell {
-    const { row_focus: r = -1, column_focus: c = -1 } = selections?.at(-1) ?? {};
+function nextCell(ctx: Context, cells: readonly Cell[]): Cell {
+    const { row: r, column: c } = activeCell(ctx) ?? { row: -1, column: -1 };
     const sorted = cells.toSorted(byRow);
     return sorted.find((cell) => byRow(cell, { r, c }) > 0) ?? sorted[0];
 }

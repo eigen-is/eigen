@@ -34,10 +34,18 @@
     overflow: visible;
 }
 
-/* A peer's name and the resize line stick out of the table, which would give it a scrollbar. */
 @media screen {
+    /* A pixel of room past the text column. The column is rarely a whole number of pixels wide and the wrapper scrolls by
+       whole ones, so the right border of a table as wide as the column, or wider, could stay cut off. */
+    .tiptap .tableWrapper {
+        padding-right: 1px;
+        margin-right: -1px;
+    }
+
+    /* A peer's name and the resize line stick out of the table, which would give it a scrollbar. Not `contain: paint`:
+       Chrome then draws the table from a whole pixel, and the wrapper cuts off its right or bottom border. */
     .tiptap .tableWrapper:not(:has([data-crop-overlay])) > table {
-        contain: paint;
+        overflow: clip;
     }
 }
 
@@ -141,7 +149,7 @@
         /* A table in the body starts at the text's left edge and scrolls sideways in a strip that reaches the editor's
            right edge, or a panel's. One with no stored widths fills the column, not the strip. */
         .ProseMirror > .tableWrapper {
-            margin-right: calc(-1 * var(--breakout, 0px));
+            margin-right: calc(-1px - var(--breakout, 0px));
         }
 
         .ProseMirror > .tableWrapper > table {

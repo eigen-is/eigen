@@ -142,7 +142,7 @@ async function resolveSvgRefs(
 }
 
 // One media name as a `data:` URI, or null to strip the ref: a missing sibling, a match that is no image file, a
-// sibling svg too deep or an unreadable object. It charges the budget for `occurrences` copies of the URI, less the
+// sibling svg too deep or an object that is gone. It charges the budget for `occurrences` copies of the URI, less the
 // token each replaces. A breach throws OutputTooLargeError, which the top level turns into a stripped svg.
 async function resolveRef(
     mount: Mount,

@@ -79,10 +79,10 @@ const sharedCalendars: Shared[] = [
     },
 ];
 // What the hooks answer for the render under test: the list may not have arrived.
-const served: { calendars: Calendar[] | undefined; sharedCalendars: Shared[]; isError: boolean } = {
+const served: { calendars: Calendar[] | undefined; sharedCalendars: Shared[]; error: Error | null } = {
     calendars,
     sharedCalendars,
-    isError: false,
+    error: null,
 };
 
 const importToCalendar = mock(async (source: unknown, target: Target) => {
@@ -93,7 +93,7 @@ const importToCalendar = mock(async (source: unknown, target: Target) => {
 const realCalendarModule = await import('@workspace/lib/calendar');
 mock.module('@workspace/lib/calendar', () => ({
     ...realCalendarModule,
-    useCalendars: () => ({ data: served.calendars, isError: served.isError, refetch }),
+    useCalendars: () => ({ data: served.calendars, error: served.error, refetch }),
     useSharedCalendars: () => ({ data: served.sharedCalendars }),
     useImportToCalendar: () => ({ importToCalendar }),
 }));
@@ -413,10 +413,22 @@ test('a later fetch of the calendars overwrites neither the chosen target nor th
     await cleanup();
 });
 
+test('calendars whose later fetch failed can still be picked', async () => {
+    served.error = new Error('Server error (500)');
+    const { chooseCalendar, cleanup, click, dialog } = await open();
+    expect(dialog().textContent).not.toContain('Could not load');
+    await chooseCalendar('Work');
+    await click('button', 'Import');
+    expect(handed).toEqual([{ kind: 'existing', ownerId: 'owner-1', calendarId: 'cal-work' }]);
+    served.error = null;
+    await cleanup();
+});
+
 test('a calendar list that would not load offers a retry instead of loading for ever', async () => {
-    served.isError = true;
+    served.calendars = undefined;
+    served.error = new Error('Server error (500)');
     const { button, click, closed, cleanup, dialog } = await open();
-    expect(dialog().textContent).toContain('Could not load your calendars');
+    expect(dialog().textContent).toContain('Could not load your calendars. Server error (500)');
     expect(dialog().textContent).not.toContain('Loading calendars');
     expect(button('Import')).toBeUndefined();
 
@@ -425,6 +437,7 @@ test('a calendar list that would not load offers a retry instead of loading for 
     expect(handed).toEqual([]);
     expect(closed.count).toBe(0);
 
-    served.isError = false;
+    served.calendars = calendars;
+    served.error = null;
     await cleanup();
 });

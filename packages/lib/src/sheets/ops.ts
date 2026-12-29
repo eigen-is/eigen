@@ -186,7 +186,9 @@ export type SheetOp =
     | { kind: 'sheet'; texts?: string[]; add: SheetContent[] }
     | { kind: 'sheet'; delete: string[] }
     | { kind: 'sheet'; copy: string; id: string; order: string };
-export type Op = InputOp | FormatOp | RecordOp | LinesOp | MoveOp | ReorderOp | SheetOp;
+// The ops that give cells another address.
+export type PlaceOp = LinesOp | MoveOp | ReorderOp;
+export type Op = InputOp | FormatOp | RecordOp | PlaceOp | SheetOp;
 // `now` is the author's clock as a serial of the engine's day line, days with the time of day as the fraction, and
 // `seed` a 32-bit integer the author drew: every reader recomputes the clock and random cells with them.
 export type Batch = { g: number; now: number; seed: number; ops: Op[] };
@@ -274,7 +276,7 @@ export function sheetReferences(sheets: readonly Pick<SheetContent, 'records'>[]
 }
 
 // Whether an op renumbers places or sheets, so that nothing commutes with it.
-export function isStructural(op: Op): op is LinesOp | MoveOp | ReorderOp | SheetOp {
+export function isStructural(op: Op): op is PlaceOp | SheetOp {
     switch (op.kind) {
         case 'lines':
         case 'move':
@@ -286,4 +288,8 @@ export function isStructural(op: Op): op is LinesOp | MoveOp | ReorderOp | Sheet
         case 'record':
             return false;
     }
+}
+
+export function movesCells(op: Op): op is PlaceOp {
+    return isStructural(op) && op.kind !== 'sheet';
 }

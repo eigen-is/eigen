@@ -21,6 +21,7 @@ export interface StorageBackend {
     // Answers the keys that stay behind, each one the store kept.
     deleteMany(keys: readonly string[]): Promise<string[]>;
 
+    // false, or null for its size, only for a key with no object; a store that can't answer throws.
     exists(key: string): Promise<boolean>;
 
     size(key: string): Promise<number | null>;

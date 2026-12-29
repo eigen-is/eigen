@@ -243,6 +243,25 @@ test('Cmd+Enter sends, and does nothing while a dialog or an alert dialog is ope
     expect(sendDraft).toHaveBeenCalledTimes(1);
 });
 
+// Prevented, so no Enter ever submits the form, which would send. Safari sends the Enter that finishes a Japanese word
+// after the composition, with only its keyCode to tell.
+test('Enter in Subject goes on to the message, one that finishes a word stays, and neither sends', async () => {
+    const sendDraft = await openNewMail('bob@test.eigen.is');
+    await type(input('subject'), 'Lunch');
+    const enter = (init: KeyboardEventInit = {}) => {
+        const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, ...init });
+        input('subject').dispatchEvent(event);
+        return { prevented: event.defaultPrevented, focus: document.activeElement?.id };
+    };
+    input('subject').focus();
+    for (const ime of [{ isComposing: true }, { keyCode: 229 }]) {
+        expect(enter(ime)).toEqual({ prevented: true, focus: 'subject' });
+    }
+    expect(enter()).toMatchObject({ prevented: true });
+    expect(document.activeElement?.closest('.ProseMirror')).not.toBeNull();
+    expect(sendDraft).not.toHaveBeenCalled();
+});
+
 const planReference: AttachmentReference = {
     type: 'reference',
     ownerId: 'u1',

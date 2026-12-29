@@ -49,8 +49,8 @@ import {
     updateMetaInDoc,
 } from './frame-writes';
 
-// The UndoManager tracks only the null origin, so a write under this one, such as a pasted image's real name, still
-// reaches peers but is never an undo step of its own.
+// The UndoManager tracks only the null origin, so a write under this one, such as an arrow label's measured width,
+// still reaches peers but is never an undo step of its own.
 const UNTRACKED_ORIGIN = Symbol('vector-untracked-write');
 
 export const useCanvasDoc = (ownerId: string, mountId: string, pathId: string, defaults: StyleDefaults) => {
@@ -167,21 +167,27 @@ export const useCanvasDoc = (ownerId: string, mountId: string, pathId: string, d
         [updateElementsUntracked],
     );
 
-    const deleteElements = useCallback((ids: readonly string[], origin: unknown = null) => {
+    const deleteElements = useCallback((ids: readonly string[]) => {
         const doc = docRef.current;
         if (!doc) return;
         doc.transact(() => {
             const elementsMap = doc.getMap('elements');
             for (const id of ids) elementsMap.delete(id);
-        }, origin);
+        });
     }, []);
 
-    // Removes a placeholder that will never become real, such as an image whose upload failed. ⌘Z must not bring it
-    // back as a step of its own, and peers still get the delete.
-    const deleteElementsUntracked = useCallback(
-        (ids: readonly string[]) => deleteElements(ids, UNTRACKED_ORIGIN),
-        [deleteElements],
-    );
+    // Every image of a file whose upload failed, on any frame and copies included. ⌘Z must not bring them back as a step
+    // of its own, and peers still get the delete.
+    const deleteImagesUntracked = useCallback((mediaName: string) => {
+        const doc = docRef.current;
+        if (!doc) return;
+        doc.transact(() => {
+            const elementsMap = doc.getMap('elements');
+            for (const [id, element] of elementsMap) {
+                if (element instanceof Y.Map && element.get('mediaName') === mediaName) elementsMap.delete(id);
+            }
+        }, UNTRACKED_ORIGIN);
+    }, []);
 
     const duplicateElements = useCallback(
         (ids: readonly string[], dx: number, dy: number): string[] =>
@@ -272,7 +278,7 @@ export const useCanvasDoc = (ownerId: string, mountId: string, pathId: string, d
         updateElements,
         updateElementsUntracked,
         deleteElements,
-        deleteElementsUntracked,
+        deleteImagesUntracked,
         duplicateElements,
         replaceElement,
         reorderElements,

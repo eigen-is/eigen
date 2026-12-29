@@ -83,10 +83,13 @@ test('a click hands the heading’s position as it stands after an edit above it
     expect(editor.state.doc.nodeAt(11)?.textContent).toBe('Method');
 });
 
-test('with no headings it says where they will appear', async () => {
+test('with no headings it says so in text alone, and its bar has no line, as every side panel', async () => {
     const { entries, container } = await setup(paragraph('Only body text'));
     expect(entries()).toEqual([]);
-    expect(container.textContent).toContain('Headings you add appear here');
+    const [bar, body] = container.querySelector('.app-sidebar')?.children ?? [];
+    expect(body?.textContent).toBe('No headings');
+    expect(body?.querySelectorAll('svg').length).toBe(0);
+    expect(bar?.classList.contains('border-b-transparent')).toBe(true);
 });
 
 test('Close closes it', async () => {

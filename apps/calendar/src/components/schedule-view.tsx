@@ -40,7 +40,7 @@ export function ScheduleView({ days, events, calendars, sharedCalendars, onEvent
                         <span
                             className={cn(
                                 'flex h-8 w-8 items-center justify-center rounded-full text-lg text-foreground',
-                                toLocalDateString(day) === todayKey && 'bg-(--app-current-color) text-background',
+                                toLocalDateString(day) === todayKey && 'bg-(--app-current-color) text-white',
                             )}
                         >
                             {day.getDate()}

@@ -20,19 +20,14 @@ import { usePeople, usePublicConfig } from '@workspace/lib/public';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { canHaveLink } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveACL, DriveVisibility } from '@workspace/lib/types/drive-access';
+import { ACCESS_ROLE_LABELS } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference, referenceKind, teamOwnerId } from '@workspace/lib/types/owner';
+import { parseReference, referenceKind } from '@workspace/lib/types/owner';
 import { cleanAddress, FIELD_MESSAGES } from '@workspace/lib/validation';
 import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { DateCalendar } from '@workspace/ui/components/date-calendar';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from '@workspace/ui/components/dropdown-menu';
-import { FooterTool, FormDialogForm } from '@workspace/ui/components/form-dialog';
+import { FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Popover, PopoverContent, PopoverTrigger } from '@workspace/ui/components/popover';
 import {
@@ -46,11 +41,12 @@ import {
 import { Separator } from '@workspace/ui/components/separator';
 import { useNow } from '@workspace/ui/hooks/use-now';
 import { cn } from '@workspace/ui/lib/utils';
-import { ClipboardCopy, Link, Mail, Pencil, Users } from 'lucide-react';
+import { ClipboardCopy, Link, Mail, Pencil } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useMemo, useState } from 'react';
 import { ContactAddRow } from '../contacts/contact-add-row';
 import { useContactInput } from '../contacts/use-contact-input';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
+import { TeamMenuButton } from '../user/team-menu-button';
 import { UserItem } from '../user/user-item';
 import {
     AccessExpiry,
@@ -68,8 +64,8 @@ const GENERAL_ACCESS_CHOICES = (['private', 'public-read', 'link'] as const).map
     label: GENERAL_ACCESS[value].label,
 }));
 const LINK_PERMISSIONS = [
-    { value: 'public-write', label: 'Can edit' },
-    { value: 'public-read', label: 'Can view' },
+    { value: 'public-write', label: ACCESS_ROLE_LABELS.write },
+    { value: 'public-read', label: ACCESS_ROLE_LABELS.read },
 ] as const;
 
 const PUBLIC_LINK_NOTE = 'Anyone on the internet with the link can view';
@@ -272,26 +268,11 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
             changed={isFormEdited || contactInput.hasText}
             onSubmit={handleSave}
             footerStart={
-                myTeams &&
-                myTeams.length > 0 && (
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <FooterTool icon={Users} label="Share with team" />
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="start">
-                            {myTeams.map((team) => (
-                                <DropdownMenuItem
-                                    key={team.id}
-                                    onClick={() => setEdits(editsWithPerson(teamOwnerId(team.id)))}
-                                    disabled={directList.some((i) => i.id === teamOwnerId(team.id))}
-                                >
-                                    <Users className="h-4 w-4" />
-                                    {team.name}
-                                </DropdownMenuItem>
-                            ))}
-                        </DropdownMenuContent>
-                    </DropdownMenu>
-                )
+                <TeamMenuButton
+                    label="Share with team"
+                    picked={directList.map((item) => item.id)}
+                    onPick={(team) => setEdits(editsWithPerson(team))}
+                />
             }
         >
             <label htmlFor={formId} className="sr-only">
@@ -356,7 +337,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                             popover={referenceKind(access.id) === 'team'}
                         />
                         {access.owner ? (
-                            <span className="text-xs text-muted-foreground w-28 shrink-0 text-right">Owner</span>
+                            <span className="text-xs text-muted-foreground w-32 shrink-0 text-right">Owner</span>
                         ) : (
                             <Select
                                 value={access.read ? (access.write ? 'editor' : 'viewer') : 'remove'}
@@ -366,12 +347,12 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                                     )
                                 }
                             >
-                                <SelectTrigger aria-labelledby={`${formId}-${access.id}`} className="h-7 w-28 shrink-0">
+                                <SelectTrigger aria-labelledby={`${formId}-${access.id}`} className="w-32 shrink-0">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="editor">Editor</SelectItem>
-                                    <SelectItem value="viewer">Viewer</SelectItem>
+                                    <SelectItem value="editor">{ACCESS_ROLE_LABELS.write}</SelectItem>
+                                    <SelectItem value="viewer">{ACCESS_ROLE_LABELS.read}</SelectItem>
                                     <SelectSeparator />
                                     <SelectItem value="remove" variant="destructive">
                                         Remove
@@ -389,7 +370,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                             label={<>(inherited from /{access.sourceFolderName})</>}
                             popover={referenceKind(access.id) === 'team'}
                         />
-                        <span className="text-xs text-muted-foreground w-28 shrink-0 text-right">
+                        <span className="text-xs text-muted-foreground w-32 shrink-0 text-right">
                             <AccessLabel access={access} />
                         </span>
                     </div>
@@ -449,7 +430,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                                 value={visibility}
                                 onChange={(value) => editGeneralAccess({ visibility: value, visibilityExpiresAt })}
                                 options={LINK_PERMISSIONS}
-                                className="h-7 w-28"
+                                className="w-32 shrink-0"
                             />
                         )}
                     </GeneralAccess>

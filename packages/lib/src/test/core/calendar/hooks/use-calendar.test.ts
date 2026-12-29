@@ -27,7 +27,7 @@ const shared: SharedCalendar = {
 
 const { act } = await import('react');
 const { useAllSharedCalendarEvents, useEvents } = await import('../../../../core/calendar/hooks/use-calendar');
-const { invalidateEventList } = await import('../../../../core/calendar/hooks/keys');
+const { calendarKeys, invalidateEventList } = await import('../../../../core/calendar/hooks/keys');
 
 // A zone behind UTC, where a day made into a Date and read with local getters would come out one early.
 describe('the occurrence date a read hook hands out', () => {
@@ -186,5 +186,86 @@ describe('a range before 1970', () => {
     test("asks the server for a shared calendar's events", async () => {
         const urls = await fetchedUrls(() => useAllSharedCalendarEvents([shared], from, to));
         expect(urls.some((url) => url.includes(`event-range/${from}/${to}`))).toBe(true);
+    });
+});
+
+describe('shared calendars of which one fails to load', () => {
+    afterEach(() => {
+        mock.restore();
+    });
+
+    test('the one that failed is named and the other keeps its events', async () => {
+        spyOn(globalThis, 'fetch').mockImplementation(
+            Object.assign(
+                async (input: URL | RequestInfo) =>
+                    String(input instanceof Request ? input.url : input).includes('/broken/')
+                        ? Response.json({ message: 'Server busy' }, { status: 500 })
+                        : Response.json([
+                              {
+                                  id: 's1',
+                                  etag: 'v1',
+                                  startTime: '2026-10-09T14:00:00.000Z',
+                                  endTime: '2026-10-09T15:00:00.000Z',
+                                  dates: [{ startTime: '2026-10-09T14:00:00.000Z', occurrenceDate: '2026-10-09' }],
+                              },
+                          ]),
+                { preconnect: fetch.preconnect },
+            ),
+        );
+        const broken = { ...shared, id: 'share2', calendarId: 'broken' };
+        const seen: { events?: ReturnType<typeof useAllSharedCalendarEvents> } = {};
+        const { unmount } = await renderHook(
+            () => {
+                seen.events = useAllSharedCalendarEvents([shared, broken], 1, 2);
+            },
+            new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+        );
+        await waitUntil(() => seen.events?.isLoading === false, 'both calendars to settle');
+        await unmount();
+        expect(seen.events?.failed).toEqual([broken]);
+        expect(seen.events?.data.map((event) => event.id)).toEqual(['s1']);
+    });
+
+    test('one the server refuses to show, such as a share that was taken back, is no failed load', async () => {
+        const answer = (message: string, status: number) => Response.json({ message }, { status });
+        spyOn(globalThis, 'fetch').mockImplementation(
+            Object.assign(
+                async (input: URL | RequestInfo) =>
+                    String(input instanceof Request ? input.url : input).includes('/broken/')
+                        ? answer('Server busy', 500)
+                        : answer('No access to this calendar', 403),
+                { preconnect: fetch.preconnect },
+            ),
+        );
+        const broken = { ...shared, id: 'share2', calendarId: 'broken' };
+        const seen: { events?: ReturnType<typeof useAllSharedCalendarEvents> } = {};
+        const { unmount } = await renderHook(
+            () => {
+                seen.events = useAllSharedCalendarEvents([shared, broken], 1, 2);
+            },
+            new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+        );
+        await waitUntil(() => seen.events?.isLoading === false, 'both calendars to settle');
+        await unmount();
+        expect(seen.events?.failed).toEqual([broken]);
+    });
+
+    test('one whose later fetch failed keeps its events and is not named', async () => {
+        spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ message: 'Server busy' }, { status: 500 }));
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const key = calendarKeys.calendarEvents(OWNER, shared.calendarId, 1, 2);
+        const loaded: CalendarEventOccurrence[] = [];
+        queryClient.setQueryData(key, loaded);
+        const seen: { failed?: SharedCalendar[]; renders: number } = { renders: 0 };
+        const { unmount } = await renderHook(() => {
+            seen.failed = useAllSharedCalendarEvents([shared], 1, 2).failed;
+            seen.renders += 1;
+        }, queryClient);
+        const before = seen.renders;
+        await queryClient.refetchQueries({ queryKey: key });
+        expect(queryClient.getQueryState(key)?.status).toBe('error');
+        await waitUntil(() => seen.renders > before, 'the hook to hear of it');
+        expect(seen.failed).toEqual([]);
+        await unmount();
     });
 });

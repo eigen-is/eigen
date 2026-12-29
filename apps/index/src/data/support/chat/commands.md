@@ -5,10 +5,12 @@ type: reference
 tags: [chat, commands, slash, emotes, whisper]
 related: [chat/get-started, chat/mentions, chat/send-messages]
 order: 120
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 Type `/` in the message box and a list of commands appears. Use the arrow keys to browse it, then press Tab or Enter to complete the command. Send `/help` to see the full list in the room, visible only to you.
+
+A command works only in a new message. When you edit a message, its text can't start with `/`.
 
 ## Messaging commands
 

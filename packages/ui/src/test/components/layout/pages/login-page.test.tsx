@@ -1,7 +1,7 @@
 // The sign-in page keeps the page rules on its four forms: username and password, an SSO work email, a guest's email
 // and the code the guest was sent. Pinned beside the contract: a click on a tab goes on into its first field, a refusal
 // reads under its field while a rate limit, a server error or no connection is a toast, a failed SSO sign-in's fixed
-// words show above the form until the next try, and each form still sends exactly what it sent before. A guest's address goes
+// words show above the form until the next try. A guest's address goes
 // as typed, trimmed, and a work email in the form its account has. A config read that fails says so in the card, with a
 // way to read it again.
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
@@ -152,8 +152,8 @@ test("the guest's code form keeps the page rules", async () => {
         submitLabel: 'Verify',
         firstField: 'One-time code',
         onSubmit: verify,
-        makeChanged: () => type('One-time code', '123456'),
-        makeInvalid: () => type('One-time code', '123'),
+        makeChanged: () => type('One-time code', 'RTFWWQ'),
+        makeInvalid: () => type('One-time code', 'RTF'),
         invalidField: 'One-time code',
         noDraft: true,
     });
@@ -417,7 +417,7 @@ test('a password manager knows each field by its autocomplete and its name', asy
 
 // Chrome's own email field refuses zoë@example.com and rewrites münchen.de, which happy-dom does not imitate.
 // A corrected name would send the code to another person.
-test('an address field is a text field with the email keyboard, which corrects nothing', async () => {
+test('an address or a code is typed in a text field that corrects nothing, an address on the email keyboard', async () => {
     ssoDomains = ['acme.example', 'tuimel.example'];
     const kind = (label: string) =>
         ['type', 'inputmode', 'autocapitalize', 'autocorrect', 'spellcheck'].map((name) =>
@@ -428,6 +428,9 @@ test('an address field is a text field with the email keyboard, which corrects n
     expect(kind('Work email')).toEqual(['text', 'email', 'none', 'off', 'false']);
     await clickTab('Guest');
     expect(kind('Email')).toEqual(['text', 'email', 'none', 'off', 'false']);
+    await type('Email', 'joris@example.com');
+    await act(async () => pressEnter(field('Email')));
+    expect(kind('One-time code')).toEqual(['text', null, 'characters', 'off', 'false']);
 });
 
 // Bun fails a test on an unhandled rejection, as the browser raises a page error on one.
@@ -462,24 +465,24 @@ test("a guest's code goes to the address it was sent to, and each refusal reads 
     await act(async () => pressEnter(field('Email')));
     expect(document.activeElement).toBe(field('One-time code'));
 
-    await type('One-time code', '123');
+    await type('One-time code', 'RTF');
     await act(async () => pressEnter(field('One-time code')));
-    expect(messageUnder('One-time code')).toBe('Code must be 6 digits');
+    expect(messageUnder('One-time code')).toBe('Code must be 6 letters, A to Z');
 
-    answers['verify-otp'] = refusal('Invalid or expired code');
-    await type('One-time code', '123456');
+    answers['verify-otp'] = refusal("That code isn't right. Check the letters and try again.");
+    await type('One-time code', 'RTFWWQ');
     await act(async () => pressEnter(field('One-time code')));
     await waitUntil(
         () => document.activeElement === field('One-time code') && messageUnder('One-time code') !== undefined,
         'the refusal and the focus',
     );
-    expect(messageUnder('One-time code')).toBe('Invalid or expired code');
+    expect(messageUnder('One-time code')).toBe("That code isn't right. Check the letters and try again.");
 
     const sent = fetchSpy.mock.calls.map(([url, init]) => [String(url).split('/guest-auth/')[1], init]);
     expect(sent).toEqual([
         ['request-otp', { ...post({ email: 'joris@example.com' }), credentials: 'same-origin' }],
         ['request-otp', { ...post({ email: 'joris@example.com' }), credentials: 'same-origin' }],
-        ['verify-otp', { ...post({ email: 'joris@example.com', otp: '123456' }), credentials: 'include' }],
+        ['verify-otp', { ...post({ email: 'joris@example.com', otp: 'RTFWWQ' }), credentials: 'include' }],
     ]);
 });
 
@@ -491,13 +494,54 @@ test.each([
     await clickTab('Guest');
     await type('Email', typed);
     await act(async () => pressEnter(field('Email')));
-    await type('One-time code', '123456');
+    await type('One-time code', 'RTFWWQ');
     await act(async () => pressEnter(field('One-time code')));
     expect(fetchSpy.mock.calls.map(([, init]) => init?.body)).toEqual([
         JSON.stringify({ email: sentAs }),
-        JSON.stringify({ email: sentAs, otp: '123456' }),
+        JSON.stringify({ email: sentAs, otp: 'RTFWWQ' }),
     ]);
 });
+
+test('a guest without a mail goes back to their address and asks again', async () => {
+    await renderPage(<LoginPage />);
+    await clickTab('Guest');
+    await type('Email', 'jori@example.com');
+    await act(async () => pressEnter(field('Email')));
+    await act(async () => button('Ask for a code again').click());
+    expect(document.activeElement).toBe(field('Email'));
+    expect(field('Email').getAttribute('value')).toBe('jori@example.com');
+
+    await type('Email', 'joris@example.com');
+    await act(async () => pressEnter(field('Email')));
+    await type('One-time code', 'RTFWWQ');
+    await act(async () => pressEnter(field('One-time code')));
+    expect(fetchSpy.mock.calls.at(-1)?.[1]?.body).toBe(JSON.stringify({ email: 'joris@example.com', otp: 'RTFWWQ' }));
+});
+
+test.each([
+    ['in small letters', 'rtfwwq'],
+    ['with spaces and a line break in front', ' \n RTFWWQ '],
+    ['in groups', 'RTF-WWQ'],
+])('a code %s is sent as its six capitals', async (_how, typed) => {
+    await renderPage(<LoginPage email="joris@example.com" />);
+    await act(async () => pressEnter(field('Email')));
+    await type('One-time code', typed);
+    await act(async () => pressEnter(field('One-time code')));
+    expect(fetchSpy.mock.calls.at(-1)?.[1]?.body).toBe(JSON.stringify({ email: 'joris@example.com', otp: 'RTFWWQ' }));
+});
+
+// The first of the Cyrillic row is С, not the Latin C it looks like.
+test.each(['RTFWW', 'RTFWWQQ', '123456', `${String.fromCharCode(0x421)}TFWWQ`])(
+    'a code typed as %p is never sent, so it costs no guess',
+    async (typed) => {
+        await renderPage(<LoginPage email="joris@example.com" />);
+        await act(async () => pressEnter(field('Email')));
+        await type('One-time code', typed);
+        await act(async () => pressEnter(field('One-time code')));
+        expect(messageUnder('One-time code')).toBe('Code must be 6 letters, A to Z');
+        expect(fetchSpy.mock.calls.filter(([url]) => String(url).endsWith('/verify-otp'))).toHaveLength(0);
+    },
+);
 
 test("a guest's rate limit, a server error or no connection is a toast, with no field marked", async () => {
     await renderPage(<LoginPage email="joris@example.com" />);
@@ -508,7 +552,7 @@ test("a guest's rate limit, a server error or no connection is a toast, with no 
         ],
         [refusal('Failed to send verification code', 500), 'Failed to send verification code'],
         [refusal('Not from here', 403), 'Not from here'],
-        [offline, 'Failed to send code'],
+        [offline, "Can't reach the server"],
     ] as const) {
         answers['request-otp'] = answer;
         await act(async () => pressEnter(field('Email')));
@@ -519,10 +563,10 @@ test("a guest's rate limit, a server error or no connection is a toast, with no 
 
     delete answers['request-otp'];
     await act(async () => pressEnter(field('Email')));
-    await type('One-time code', '123456');
+    await type('One-time code', 'RTFWWQ');
     for (const [answer, toast] of [
         [refusal('Failed to create guest user', 500), 'Failed to create guest user'],
-        [offline, 'Verification failed'],
+        [offline, "Can't reach the server"],
     ] as const) {
         answers['verify-otp'] = answer;
         await act(async () => pressEnter(field('One-time code')));
@@ -531,14 +575,14 @@ test("a guest's rate limit, a server error or no connection is a toast, with no 
     }
 });
 
-test('too many wrong codes reads under the code, since only a new one helps', async () => {
-    answers['verify-otp'] = refusal('Too many wrong attempts — request a new code', 429);
+test('too many wrong codes reads under the code, since only asking again helps', async () => {
+    answers['verify-otp'] = refusal('Too many wrong codes. Ask for a code again to go on.', 429);
     await renderPage(<LoginPage email="joris@example.com" />);
     await act(async () => pressEnter(field('Email')));
-    await type('One-time code', '123456');
+    await type('One-time code', 'RTFWWQ');
     await act(async () => pressEnter(field('One-time code')));
     await waitUntil(() => messageUnder('One-time code') !== undefined, 'the refusal');
-    expect(messageUnder('One-time code')).toBe('Too many wrong attempts — request a new code');
+    expect(messageUnder('One-time code')).toBe('Too many wrong codes. Ask for a code again to go on.');
     expect(toasts).toEqual([]);
 });
 
@@ -546,7 +590,7 @@ test("a deactivated guest's right code reads above the code form, with no field 
     answers['verify-otp'] = refusal('This account is deactivated. Ask your administrator.', 403);
     await renderPage(<LoginPage email="joris@example.com" />);
     await act(async () => pressEnter(field('Email')));
-    await type('One-time code', '123456');
+    await type('One-time code', 'RTFWWQ');
     await act(async () => pressEnter(field('One-time code')));
     await waitUntil(() => alertText() !== null, 'the refusal');
     expect(alertText()).toBe('This account is deactivated. Ask your administrator.');
@@ -557,7 +601,7 @@ test("a deactivated guest's right code reads above the code form, with no field 
 test('a second Enter after the code went through sends nothing while the page reloads', async () => {
     await renderPage(<LoginPage email="joris@example.com" />);
     await act(async () => pressEnter(field('Email')));
-    await type('One-time code', '123456');
+    await type('One-time code', 'RTFWWQ');
     await act(async () => pressEnter(field('One-time code')));
     await act(async () => pressEnter(field('One-time code')));
 
@@ -570,7 +614,7 @@ test("a guest's sign-in loads the login page without a failed one's code", async
     await renderPage(<LoginPage email="joris@example.com" />, '/?error=access_denied');
     await clickTab('Guest');
     await act(async () => pressEnter(field('Email')));
-    await type('One-time code', '123456');
+    await type('One-time code', 'RTFWWQ');
     await act(async () => pressEnter(field('One-time code')));
     expect(loaded).toEqual(['http://localhost:3000/space/login?redirect=%2Fservices']);
 });

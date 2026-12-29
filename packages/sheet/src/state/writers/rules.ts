@@ -55,7 +55,7 @@ export function saveValidation(
 export function insertTickBox(ctx: Context, apply: Apply): void {
     const last = ctx.selections?.at(-1);
     if (!last) return;
-    const [range] = clipToUsedExtent(ctx, [last]);
+    const range = clipToUsedExtent(ctx, last);
     saveValidation(ctx, apply, ctx.currentSheetId, crypto.randomUUID(), [rectOf(range)], {
         type: 'tickBox',
         checked: CHECKBOX_CHECKED_VALUE,

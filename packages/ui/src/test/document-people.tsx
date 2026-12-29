@@ -21,11 +21,11 @@ export async function mockAccounts(): Promise<void> {
     const lookup = { ...(await import('@workspace/lib/public')) };
     mock.module('@workspace/lib/public', () => ({
         ...lookup,
-        usePerson: (reference: string | undefined) => {
+        usePerson: (reference: string | undefined, held?: { name?: string }) => {
             const displayName = reference && MEMBERS.get(reference);
             return displayName
                 ? { kind: 'member', displayName, avatarSrc: `/p/avatar/${reference}` }
-                : { kind: 'nobody', displayName: 'Deleted account', avatarSrc: '' };
+                : { kind: 'nobody', displayName: held?.name ?? 'Deleted account', avatarSrc: '' };
         },
     }));
     afterAll(() => {

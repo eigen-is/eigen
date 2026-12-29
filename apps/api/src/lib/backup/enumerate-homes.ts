@@ -2,7 +2,6 @@
 // folders in the data root that no row claims (orphans). It also reads the mount settings of a home folder, so a
 // backup can tell which homes keep their files in S3.
 
-import { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { ServerArchiveManifest } from '@workspace/lib/types/backup';
@@ -13,7 +12,7 @@ import { asc } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/bun-sqlite';
 import { team, user } from '../../../auth-schema';
 import { getDataRoot, getTeamHomePath, getUserHomePath, PATHS, TEAM_HOMES_DIR, USER_HOMES_DIR } from '../config/paths';
-import { isGone } from '../core';
+import { isGone, openDatabaseFile } from '../core';
 import { isGuest } from '../user/guest';
 import { isRestoreStagingName, parseSafetyCopyName } from './paths';
 
@@ -22,8 +21,7 @@ export type ServerHome = Pick<ServerArchiveManifest['homes'][number], 'ownerId' 
 // A server backup passes the users3.db it captured, so the homes and the accounts in the archive are one moment. A row
 // whose folder is missing is skipped, as opening that home would create it empty.
 export function enumerateHomes(usersDbPath: string): { homes: ServerHome[]; orphans: string[] } {
-    // Read-write: the live users3.db is in WAL, and a read-only open fails while no connection holds it.
-    const sqlite = new Database(usersDbPath, { readwrite: true, create: false });
+    const sqlite = openDatabaseFile(usersDbPath);
     try {
         const db = drizzle(sqlite);
         const users = db

@@ -124,7 +124,7 @@ describe('Sheets HTML export — floating images', () => {
 
     test('an image whose name resolves to nothing renders nothing', () => {
         const out = renderSheetsHtml(
-            withImages([{ id: 'img_1', mediaName: 'pending:abc', x: 0, y: 0, width: 10, height: 10 }]),
+            withImages([{ id: 'img_1', mediaName: 'gone.png', x: 0, y: 0, width: 10, height: 10 }]),
             MEDIA,
             'screen',
         );

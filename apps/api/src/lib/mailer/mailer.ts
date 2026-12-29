@@ -197,13 +197,14 @@ export async function trySendMail(message: OutboundMail): Promise<SendOutcome> {
     }
     try {
         const refused = await sendMailOrThrow(message);
-        if (refused.length) console.error(`[mailer] "${message.subject}" was refused for ${refused.join(', ')}`);
+        if (refused.length) console.error(`[mailer] A mail was refused for ${refused.join(', ')}`);
         return { sent: true, refused };
     } catch (error) {
         // nodemailer puts the server's own reply, like "553 5.7.1 Sender address rejected", on `response`. When the
         // server refused every recipient, it lists them on `rejected` and the reply for each on `rejectedErrors`.
         const reason = error instanceof Error && 'response' in error ? error.response : error;
-        console.error(`[mailer] Sending "${message.subject}" failed:`, reason);
+        // Without the subject, which is private and holds the code in a guest's code mail.
+        console.error('[mailer] Sending a mail failed:', reason);
         if (!(error instanceof Error && 'rejected' in error && Array.isArray(error.rejected))) {
             return { sent: false, refused: [] };
         }

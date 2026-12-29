@@ -6,7 +6,7 @@ import { getDriveExportUrl } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import { useCallback } from 'react';
 import { toast } from 'sonner';
-import { AppError, getErrorMessage } from '../../api-error';
+import { appErrorFrom, fetchServer, getErrorMessage } from '../../api-error';
 import { toastExportSummary } from './use-export-document';
 
 // A tab that navigated away runs no listener of ours, so its closing is polled. The blob URL lives until then,
@@ -31,13 +31,10 @@ export function usePrintPdf(fallback: () => void): {
             const tab = window.open('', '_blank');
             if (!tab) return printWithoutBands(fallback, 'The browser blocked the tab for the PDF.');
             try {
-                const response = await fetch(getDriveExportUrl(ownerId, mountId, pathId, 'pdf'), {
+                const response = await fetchServer(getDriveExportUrl(ownerId, mountId, pathId, 'pdf'), {
                     credentials: 'include',
                 });
-                if (!response.ok) {
-                    const value = await response.text();
-                    throw new AppError({ error: { status: response.status, value }, status: response.status });
-                }
+                if (!response.ok) throw await appErrorFrom(response);
                 const blob = await response.blob();
                 if (tab.closed) return;
                 const url = URL.createObjectURL(blob);

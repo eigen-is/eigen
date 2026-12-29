@@ -6,7 +6,7 @@ category: Editing
 tags: [slides, styling, fill, stroke, colors, text]
 related: [slides/insert-content, slides/draw-shapes-and-arrows, slides/arrange-and-align]
 order: 50
-updated: 2026-12-24
+updated: 2026-12-29
 ---
 
 Select an object on a slide and the panel on the right shows its style controls. This page lists each section, top to bottom, and what its controls do.
@@ -116,7 +116,7 @@ How corners and bends are drawn.
 |---|---|
 | **Style** | How rough the drawing looks: **Architect** (clean), **Artist**, or **Cartoonist** (loosest) |
 
-Every object is drawn with a hand-sketched line. This sets how much it wobbles.
+A new object has clean lines. This sets how much they wobble, as if drawn by hand.
 
 ## Appearance
 

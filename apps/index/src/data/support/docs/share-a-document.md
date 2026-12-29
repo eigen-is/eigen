@@ -6,7 +6,7 @@ category: Sharing
 tags: [docs, sharing, permissions, collaboration]
 related: [docs/get-started, drive/share-a-file]
 order: 70
-updated: 2026-12-22
+updated: 2026-12-29
 ---
 
 A document is private to you until you share it. Share it with people, with a team, or with anyone who has the link, and choose whether they can view it or also edit it.
@@ -30,7 +30,7 @@ Click **Share with team** at the bottom left of the dialog and pick a team. Ever
 
 Under **General access**, a document starts as **Restricted**: only the people you added can open it. To share more widely, pick another choice:
 
-- **Anyone signed in with the link**: anyone who has the link and signs in to Eigen. Choose **Can view** or **Can edit** beside it.
+- **Anyone signed in with the link**: anyone who has the link and signs in to Eigen. Choose **Editor** or **Viewer** beside it.
 - **Anyone with the link**: anyone who has the link can view the document, without an account. See [Share with a public link](/support/drive/share-with-a-public-link).
 
 To have the link stop working on a day you choose, see [Give the link an expiry date](/support/drive/share-a-file#give-the-link-an-expiry-date).

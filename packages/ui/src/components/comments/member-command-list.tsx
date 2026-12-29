@@ -106,7 +106,7 @@ export function MemberCommandList({ members, selected, onSelect, header }: Membe
                 />
             )}
             {header}
-            <CommandList className="max-h-56 overflow-y-auto">
+            <CommandList className="max-h-56 px-1 pb-1">
                 {/* The pinned rows sit in the header, so an empty list is normal: only a search miss gets the message. */}
                 {listed.length > 0 && <CommandEmpty>No people found.</CommandEmpty>}
                 {listed.map((m) => {

@@ -11,7 +11,7 @@ installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
 
 // The settings query and the save, stubbed: one object each, so effects that depend on them settle.
 const session = { user: { id: 'u1'.padEnd(32, '0'), email: 'me@test.eigen.is', name: 'Me' } };
-const settings: { data: UserSettings | undefined; isError: boolean } = { data: {}, isError: false };
+const settings: { data: UserSettings | undefined; error: Error | null } = { data: {}, error: null };
 const update = { mutate: mock((_body: UserSettings) => {}) };
 const theme: { theme: UserTheme; setTheme: (theme: UserTheme) => void } = { theme: 'light', setTheme: mock() };
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
@@ -48,7 +48,7 @@ let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => {
     settings.data = {};
-    settings.isError = false;
+    settings.error = null;
     update.mutate.mockClear();
     theme.theme = 'light';
     theme.setTheme = mock();
@@ -146,10 +146,10 @@ test.each([
     ["Mail's preferences", MailPrefsSection],
 ])('%s show an error when they fail to load, and no controls', async (_page, Section) => {
     settings.data = undefined;
-    settings.isError = true;
+    settings.error = new Error('Server error (500)');
     const rendered = await renderInDocument(createElement(Section));
     unmount = rendered.unmount;
-    expect(rendered.container.textContent).toMatch(/^Failed to load your (mail )?preferences\.$/);
+    expect(rendered.container.textContent).toMatch(/Could not load your (mail )?preferences\. Server error \(500\)$/);
     expect(rendered.container.querySelector('button')).toBeNull();
 });
 

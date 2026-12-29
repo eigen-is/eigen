@@ -3,7 +3,7 @@
 // keeps a comment thread's row in the document's comment index up to date, and after a post notifies the people it
 // concerns, such as those mentioned and the file's watchers.
 
-import { parseCommand } from '@workspace/lib/chat/commands';
+import { isCommand, parseCommand } from '@workspace/lib/chat/commands';
 import { builtInEmote, emoteSentence } from '@workspace/lib/chat/format-preview';
 import { chatActivityTag, chatMentionTag } from '@workspace/lib/notification/tags';
 import type { ChatAttachment, ChatMessage } from '@workspace/lib/types/chat';
@@ -74,7 +74,7 @@ export class ChatRoom {
         attachments?: ChatAttachment[],
     ): Promise<ChatMessage> {
         const actor = referenceOfUser(author);
-        if (content.startsWith('/') && type === 'message') {
+        if (type === 'message' && isCommand(content)) {
             const command = parseCommand(content);
             switch (command.kind) {
                 case 'builtin-emote':
@@ -94,6 +94,10 @@ export class ChatRoom {
                     throw new ApiError(400, command.error);
             }
         }
+        // Everyone would read text meant for one person that is no whisper, and nobody a whisper without a reader.
+        if ((type === 'whisper') !== (whisperTo !== undefined)) {
+            throw new ApiError(400, 'A whisper names one person, and no other message does');
+        }
         // Every member can open the room's media folder, so a file would not stay between the two.
         if (type === 'whisper' && attachments && attachments.length > 0) {
             throw new ApiError(400, "A whisper can't carry files");
@@ -106,12 +110,12 @@ export class ChatRoom {
 
         // A typed address is never looked up, so only the reference the chat holds for a member names them. A preview
         // reads any text in an emote's wire form as an emote, so such a target is checked whatever the type.
-        const targets = [type === 'whisper' ? whisperTo : undefined, builtInEmote(content)?.target];
+        const targets = [whisperTo, builtInEmote(content)?.target];
         const mentions = findMentions(content).map((mention) => mention.ref);
         if ([...mentions, ...targets].some((ref) => ref !== undefined && !memberRefs.has(ref))) {
             throw new ApiError(400, NOT_IN_CHAT);
         }
-        const reader = type === 'whisper' ? (members.find((member) => member.ref === whisperTo)?.ref ?? null) : null;
+        const reader = members.find((member) => member.ref === whisperTo)?.ref ?? null;
 
         const message: ChatMessage = {
             id: crypto.randomUUID(),
@@ -322,6 +326,10 @@ export class ChatRoom {
     }
 
     public async editMessage(messageId: string, content: string, editor: Caller): Promise<ChatMessage> {
+        // An edit runs no command, so the whole chat would read what was meant as a whisper.
+        if (isCommand(content)) {
+            throw new ApiError(400, "An edited message can't start with a slash. Send a command as a new message.");
+        }
         const now = new Date();
         const members = await this.drive.getEffectiveMembers(this.path.mountId, this.path.id);
         const memberRefs = peopleInChat(members);

@@ -9,6 +9,7 @@ import { MAX_LINE_SIZE, MAX_SHEETS } from '@workspace/lib/sheets/limits';
 import type { FieldsOf, SheetFields, Span } from '@workspace/lib/sheets/ops';
 import { generateKeyBetween } from '@workspace/lib/vector';
 import type { Context } from '../context';
+import { mergeOrCell } from '../modules/cell';
 import { deselectFloatingObject } from '../modules/floating';
 import { getFontSet, getMeasureText } from '../modules/fonts';
 import { normalizeSelection, reshaped, selectAll } from '../modules/selection';
@@ -115,7 +116,7 @@ export function freeze(ctx: Context, apply: Apply, counts: { rows?: number; colu
 export function freezeAtFocus(ctx: Context, apply: Apply, rows: boolean, columns: boolean): void {
     const { row_focus: row, column_focus: column } = ctx.selections?.at(-1) ?? {};
     if (row == null || column == null) return;
-    const [, , bottom, right] = ctx.book.sheet(ctx.currentSheetId)?.merge(row, column) ?? [row, column, row, column];
+    const [, , bottom, right] = mergeOrCell(ctx.book.sheet(ctx.currentSheetId), row, column);
     freeze(ctx, apply, { rows: rows ? bottom + 1 : 0, columns: columns ? right + 1 : 0 });
 }
 

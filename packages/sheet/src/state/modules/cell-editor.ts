@@ -9,6 +9,7 @@ import type { Sheet } from '../../engine/book/handle';
 import { parseCellInput } from '../../engine/format';
 import type { Context } from '../context';
 import { CELL_GONE } from '../notices';
+import { isCovered } from './cell';
 import { clearFormulaAids, functionHTMLGenerate } from './formula-editor';
 import { createRangeHighlight } from './formula-range';
 import { placeEditorCaret, runStyleOf, runsHtml } from './inline-string';
@@ -27,7 +28,7 @@ export function openCellEditor(
     { html, caret }: { html?: string; caret?: number | 'end' } = {},
 ): boolean {
     if (!ctx.allowEdit || (html === undefined && ctx.editingCellPosition.length > 0)) return false;
-    if (ctx.editingCellGone) {
+    if (openCellGone(ctx)) {
         ctx.warning = CELL_GONE;
         return false;
     }
@@ -41,6 +42,15 @@ export function openCellEditor(
     if (html !== undefined && fxInput) fxInput.innerHTML = html;
     if (caret !== undefined) placeEditorCaret(input, caret);
     return true;
+}
+
+// Whether the text being typed has no cell to go to: its cell was deleted, pasted over or cut to another sheet, or a
+// merge covers it as the grid stands now.
+export function openCellGone(ctx: Context): boolean {
+    const [row, column] = ctx.editingCellPosition;
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    if (!sheet || row === undefined) return false;
+    return ctx.editingCellGone === true || isCovered(sheet, row, column);
 }
 
 // Ends the open edit, committed or not.

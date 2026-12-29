@@ -34,10 +34,9 @@ afterEach(async () => {
 });
 afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
 
-describe('S3 reads retry a throttled answer', () => {
+describe('S3 requests retry a throttled answer', () => {
     test.each([
         ['a HEAD', 'finds the object', () => storage.exists('image.png'), true, () => fake.heads.get(key)],
-        ['a stat', 'reads the size', () => storage.size('image.png'), BYTES.length, () => fake.heads.get(key)],
         [
             'a GET',
             'reads the whole body',
@@ -55,6 +54,7 @@ describe('S3 reads retry a throttled answer', () => {
             BYTES,
             () => fake.copies.length,
         ],
+        ['a DELETE', 'deletes the object', () => storage.delete('image.png'), true, () => fake.deletes.get(key)],
     ])('%s answered 503 SlowDown once %s on the next attempt', async (_request, _outcome, read, expected, requests) => {
         fake.slowDowns.set(key, 1);
         expect(await read()).toEqual(expected);
@@ -63,7 +63,6 @@ describe('S3 reads retry a throttled answer', () => {
 
     test.each([
         ['HEADs', () => storage.exists('image.png'), () => fake.heads.get(key)],
-        ['stats', () => storage.size('image.png'), () => fake.heads.get(key)],
         ['GETs', () => readStorageFile(storage.read('image.png')), () => fake.gets.get(key)],
         ['copies', () => storage.copy('image.png', 'copy.png'), () => fake.copies.length],
     ])(

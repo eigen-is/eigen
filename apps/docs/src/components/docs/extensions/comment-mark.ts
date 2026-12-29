@@ -10,7 +10,7 @@ import type { Node } from '@tiptap/pm/model';
 import type { EditorState } from '@tiptap/pm/state';
 import { Plugin, PluginKey, Selection } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
-import { softFill } from '@workspace/lib/constants/colors';
+import { softHighlight } from '@workspace/lib/constants/colors';
 import type { FigureFrameNode } from '@workspace/lib/docs/eigendoc';
 import {
     COMMENT_CARD_ATTRIBUTE,
@@ -230,7 +230,7 @@ function buildDecorations(doc: Node, { resolvedIds, colorMap, openId }: CommentC
         decorations.push(
             Decoration.inline(pos, end, {
                 class: cn(target && 'comment-highlight', open && 'comment-open', color && 'comment-colored'),
-                style: color && `background-color:${softFill(color)}`,
+                style: color && `background-color:${softHighlight(color)}`,
                 [SHOWN_CARD_ATTRIBUTE]: target,
             }),
         );

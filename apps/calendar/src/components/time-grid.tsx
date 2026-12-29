@@ -232,9 +232,7 @@ export function TimeGrid({
                                     <span
                                         className={cn(
                                             'mt-0.5 flex h-8 w-8 items-center justify-center rounded-full text-lg',
-                                            today
-                                                ? 'bg-(--app-current-color) text-background'
-                                                : 'group-hover:bg-accent',
+                                            today ? 'bg-(--app-current-color) text-white' : 'group-hover:bg-accent',
                                         )}
                                     >
                                         {day.getDate()}
@@ -307,7 +305,7 @@ export function TimeGrid({
                             ))}
                             {todayIndex !== -1 && (
                                 <span
-                                    className="absolute right-0.5 -translate-y-1/2 rounded-full bg-(--app-current-color) px-1 text-xs font-medium text-background tabular-nums"
+                                    className="absolute right-0.5 -translate-y-1/2 rounded-full bg-(--app-current-color) px-1 text-xs font-medium text-white tabular-nums"
                                     style={{ top: nowTop }}
                                 >
                                     {formatTime(now)}

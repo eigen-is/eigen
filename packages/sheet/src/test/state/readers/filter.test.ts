@@ -136,6 +136,23 @@ describe('the filter menu reads the book', () => {
         ]);
     });
 
+    test('a color written in capitals and in small letters is one color', () => {
+        const ctx = bookContext(
+            workbookOf({
+                looks: [
+                    ['A2', { bg: '#FF0000' }],
+                    ['A3', { bg: '#ff0000' }],
+                    ['A4', { bg: '#F00' }],
+                ],
+            }),
+        );
+        const { bgColors } = getFilterColumnColors(ctx, 0, 0, 4);
+        expect(bgColors.map(({ color, rows }) => [color, rows])).toEqual([
+            ['#ff0000', [1, 2, 3]],
+            ['#ffffff', [4]],
+        ]);
+    });
+
     test('a range past the shown grid is read to its last row and column, never one past them', () => {
         const ctx = bookContext(
             workbookOf({ records: { filter: { f: { rect: [2, 1, GRID_ROWS - 1, GRID_COLUMNS - 1] } } } }),

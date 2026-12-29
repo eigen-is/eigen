@@ -3,6 +3,7 @@
 // at the one they are reading as messages come and its box changes, and asks for older ones near the top. The chat page
 // and a comment's thread draw it; a caller may put content above the messages, or ask for one message to be shown.
 
+import { rethrowUntoasted } from '@workspace/lib/api-error';
 import { formatDateTime } from '@workspace/lib/date';
 import { useAttachmentSubjects } from '@workspace/lib/drive';
 import type { ChatMessage, RoomMember } from '@workspace/lib/types/chat';
@@ -24,6 +25,7 @@ import { ContextMenuAnchor, MenuSections } from '../context-menu';
 import { DropdownMenuItem } from '../dropdown-menu';
 import { FileActionMenuItems } from '../file-actions/file-action-menu-items';
 import { useFileActionRunner } from '../file-actions/use-file-action-runner';
+import { LoadErrorState } from '../layout/app/error-state';
 import { LoadingState } from '../layout/app/loading-state';
 import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { UserAvatar } from '../user/user-avatar';
@@ -34,6 +36,8 @@ import { RichContent } from './rich-content';
 type ChatMessageListProps = {
     messages: readonly ChatMessage[];
     isLoading: boolean;
+    // Why the chat's messages did not load. The chat's own answers, such as the one to /help, still show.
+    error: Error | null;
     viewer: Reference | undefined;
     ownerId?: string;
     mountId?: string;
@@ -45,12 +49,12 @@ type ChatMessageListProps = {
     hasOlderMessages?: boolean;
     isFetchingOlderMessages?: boolean;
     onLoadMore?: () => void;
-    // Scrolled to the middle and flashed once. A new object asks again, also for the same message.
+    // Scrolled to the middle and marked for a moment. A new object asks again, also for the same message.
     messageToShow?: { id: string } | null;
     onEditMessage?: (messageId: string) => void;
     onDeleteMessage?: (message: ChatMessage) => void;
     editingMessageId?: string | null;
-    onSaveEdit?: (messageId: string, content: string) => void;
+    onSaveEdit?: (messageId: string, content: string) => Promise<void>;
     onCancelEdit?: () => void;
     roomMembers: readonly RoomMember[];
 };
@@ -82,6 +86,7 @@ function measurePlace(container: HTMLElement): Place {
 export function ChatMessageList({
     messages,
     isLoading,
+    error,
     viewer,
     ownerId,
     mountId,
@@ -136,6 +141,8 @@ export function ChatMessageList({
     const placeRef = useRef<Place>(lead === undefined ? { toEnd: 0 } : null);
     const boxRef = useRef({ width: 0, height: 0 });
     const shownRef = useRef<ChatMessageListProps['messageToShow']>(null);
+    // `times` keys the mark, so asking again while it shows starts its fade again.
+    const [mark, setMark] = useState<{ id: string; times: number } | null>(null);
     // Scrolls to the message asked for once its row is here, else back to the reader's place. It runs as the messages or
     // the box change, and a list hidden on a phone has no box, so that one settles as it comes back.
     const settle = useCallback(() => {
@@ -150,11 +157,7 @@ export function ChatMessageList({
             shownRef.current = messageToShow;
             asked.scrollIntoView({ block: 'center' });
             placeRef.current = measurePlace(container);
-            // Measuring between the two makes the browser start the animation again.
-            asked.classList.remove('eigen-row-flash');
-            asked.getBoundingClientRect();
-            asked.classList.add('eigen-row-flash');
-            asked.addEventListener('animationend', () => asked.classList.remove('eigen-row-flash'), { once: true });
+            setMark((last) => ({ id: messageToShow.id, times: (last?.times ?? 0) + 1 }));
             return;
         }
         const place = placeRef.current;
@@ -203,6 +206,8 @@ export function ChatMessageList({
                 {lead}
                 {isLoading ? (
                     <LoadingState />
+                ) : error ? (
+                    <LoadErrorState what="messages" error={error} />
                 ) : (
                     emptyMessage && (
                         <div className="flex flex-1 items-center justify-center">
@@ -220,6 +225,7 @@ export function ChatMessageList({
     return (
         <div ref={scrollRef} onScroll={handleScroll} className={cn('flex-1 overflow-y-auto relative', className)}>
             {lead}
+            {error && <LoadErrorState what="messages" error={error} />}
             {isFetchingOlderMessages && (
                 <div className="eigen-late sticky top-0 z-10 flex h-0 justify-center">
                     <div className="mt-2 flex h-8 items-center rounded-md border bg-background px-2 shadow-sm">
@@ -230,7 +236,14 @@ export function ChatMessageList({
             {messages.map((message, i) => {
                 const prev = i > 0 ? messages[i - 1] : null;
                 return (
-                    <div key={message.id} data-message-id={message.id}>
+                    <div key={message.id} data-message-id={message.id} className="relative">
+                        {mark?.id === message.id && (
+                            <div
+                                key={mark.times}
+                                className="eigen-search-match eigen-search-fade pointer-events-none absolute inset-x-2 inset-y-0"
+                                onAnimationEnd={() => setMark(null)}
+                            />
+                        )}
                         <MessageRow
                             message={message}
                             grouped={!!prev && prev.type !== 'system' && isSameAuthorAndClose(prev, message)}
@@ -514,7 +527,7 @@ function MessageRow({
 }
 
 // Enter saves, Esc cancels only this edit, even inside a dialog such as a card's, and leaving the box unchanged
-// cancels too.
+// cancels too. A save that fails leaves the box open with its text.
 function MessageEdit({
     message,
     roomMembers,
@@ -525,14 +538,14 @@ function MessageEdit({
     message: ChatMessage;
     roomMembers: readonly RoomMember[];
     viewer: Reference | undefined;
-    onSave: (content: string) => void;
+    onSave: (content: string) => Promise<void>;
     onCancel: () => void;
 }) {
     const [content, setContent] = useState(message.content);
 
     const handleSave = () => {
         const trimmed = content.trim();
-        if (trimmed && trimmed !== message.content) onSave(trimmed);
+        if (trimmed && trimmed !== message.content) onSave(trimmed).catch(rethrowUntoasted);
         else onCancel();
     };
 
@@ -543,6 +556,7 @@ function MessageEdit({
                 initialText={message.content}
                 roomMembers={roomMembers}
                 viewer={viewer}
+                offersCommands={false}
                 autoFocus
                 onChange={setContent}
                 onSubmit={handleSave}

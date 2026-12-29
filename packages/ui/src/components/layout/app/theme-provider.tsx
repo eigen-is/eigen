@@ -2,14 +2,12 @@
 // the computer's own setting for System. The inline THEME_FLASH_SCRIPT draws the same class from the
 // browser's copy before React loads.
 
-import { useTheme } from '@workspace/lib/space';
+import { isDarkTheme, useTheme } from '@workspace/lib/space';
 import type { UserTheme } from '@workspace/lib/types/settings';
 import { useEffect } from 'react';
 
 function applyTheme(theme: UserTheme) {
-    const isDark =
-        theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.classList.toggle('dark', isDarkTheme(theme));
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {

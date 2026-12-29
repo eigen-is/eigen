@@ -3,6 +3,7 @@
 // its key. Through that edit, a colleague's and an undo, no comment may get lost, doubled or stay behind after a delete.
 import { afterEach, expect, test } from 'bun:test';
 import { commentCardIdsIn } from '@workspace/lib/docs/eigendoc';
+import { linkedDocs } from '@workspace/lib/test/linked-docs';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
 installHappyDom();
@@ -13,7 +14,7 @@ const { addCommentAnchor, nodeCommentCardIds, removeCommentAnchors } = await imp
     '../../../components/docs/extensions/comment-mark'
 );
 const { createDocUndoManager } = await import('../../../components/docs/page-setup');
-const { destroyDocEditors, linkedDocs, mountDocEditor } = await import('../../fixtures/doc-editor');
+const { destroyDocEditors, mountDocEditor } = await import('../../fixtures/doc-editor');
 
 type TestEditor = ReturnType<typeof mountDocEditor>;
 type TestDoc = Parameters<typeof mountDocEditor>[0];

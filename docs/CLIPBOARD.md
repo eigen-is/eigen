@@ -54,7 +54,7 @@ Two flavors a single consumer reads would paste twice. So a pure image or chart 
 
 ## A pasted image re-uploads as the pasting user
 
-An image item carries the media file's name and source identifiers, not its bytes. On paste, `needsReUpload` compares `sourceParentId` with the target's media folder. When they differ, `reUploadImage` downloads the source and uploads it into the target's `media/`, and the document stores the new name, which may differ after a collision rename ([MEDIA-REFERENCES.md](MEDIA-REFERENCES.md)).
+An image item carries the media file's name and source identifiers, not its bytes. On paste, `needsReUpload` compares `sourceParentId` with the target's media folder. When they differ, `reUploadImage` downloads the source and uploads it into the target's `media/`, under a name the target makes before the upload ([MEDIA-REFERENCES.md](MEDIA-REFERENCES.md#a-new-picture-has-its-stored-name-before-its-upload)). A pasted SVG's pictures upload under the source's name without its mark, and the SVG names what the upload returned, which has a number when that name was taken.
 
 The download runs as the pasting user, with credentials. A user who cannot read the source gets a "Could not load the pasted image" toast and no image. A reference confers no access, so an image payload does not carry across logins.
 
@@ -86,7 +86,7 @@ A sheets menu copy has no native event either, and the async writer cannot set t
 
 `buildElementsClipboardItem` (`packages/lib/src/vector/clipboard.ts`) copies the whole stored record of every selected element (`storedElementFields`), so a canvas-to-canvas paste restores exactly what was copied, including any field a future kind adds. `readElementsClipboardItem` runs each record back through `readElementFromFields`. A forged record meets the same validator as a hostile peer write, and there is no second field list to drift.
 
-The paste planner (`packages/ui/src/components/vector/tools/paste-elements.ts`) drops each record's id, index and seed, clears `commentCardIds`, and runs rich text's `html` through `sanitizeToLightEditorHtml`. Pasted arrows rebind to the pasted copies of their shapes, and a binding to a shape left behind is cleared. Every add and the arrow remap are one undo step. A cross-mount image lands under a pending name and swaps in its real name untracked, or is deleted when the re-upload fails.
+The paste planner (`packages/ui/src/components/vector/tools/paste-elements.ts`) drops each record's id, index and seed, clears `commentCardIds`, and runs rich text's `html` through `sanitizeToLightEditorHtml`. Pasted arrows rebind to the pasted copies of their shapes, and a binding to a shape left behind is cleared. Every add and the arrow remap are one undo step. An image from another `media/` folder goes in at once under the name its copy is stored by ([MEDIA-REFERENCES.md](MEDIA-REFERENCES.md#a-new-picture-has-its-stored-name-before-its-upload)), and is deleted untracked when the copy did not get there.
 
 Beside the `elements` item the copy writes an `image` item per image, which is both what other apps place and the canvas' re-upload manifest, a `text` item per rich-text box and a `chart` item per chart. A canvas paste reads the `elements` item and ignores the rest, so a chart copied between Vector and Slides is the exact record.
 
@@ -104,7 +104,7 @@ A selection already at the viewport center would move by almost nothing and land
 
 ## A canvas cut deletes only what it copied
 
-A copy leaves out any image whose media path does not resolve yet, such as a pending upload, because nobody could fetch its bytes. `buildSelectionData` returns the ids it actually serialized, and both cut paths delete those, not the selection. Cutting an element the copy dropped would leave its only copy on the undo stack. Instead the image stays, and a toast says it is still uploading. The menu cut deletes only after the async write succeeds.
+A copy leaves out any image whose media path does not resolve yet, such as one still uploading, because nobody could fetch its bytes. `buildSelectionData` returns the ids it actually serialized, and both cut paths delete those, not the selection. Cutting an element the copy dropped would leave its only copy on the undo stack. Instead the image stays, and a toast says it is still uploading. The menu cut deletes only after the async write succeeds. Sheets copies one image at a time, so there a copy or a cut of such an image writes nothing and says so.
 
 ## A canvas paste that places nothing leaves the event alone
 
@@ -125,7 +125,7 @@ A copy event cannot fetch bytes, and a live URL (an owner-scoped preview, a tab-
 
 Accepted: an SVG file from a stranger can name a picture it guesses is in your doc's `media/`, so copying that drawing on to a doc they can read takes the picture along. It takes an insert and a copy by you, and an HTML export of the doc embeds the same.
 
-The menu Copy and Cut also append `<img src="data:image/svg+xml;base64,…">` with every image inlined (`inlineClipboardSvgMedia`), so a foreign rich editor shows the drawing. Past a soft cap on the inlined bytes the flavor is skipped. The `<img>` carries `EIGEN_CLIPBOARD_RENDER_ATTR`, which `hasRichHtmlBeyondMarker` ignores, or docs would store a shape copy as a base64 figure. ⌘C cannot write it: the sync event cannot fetch, and the async writer cannot set the custom type. Mail compose shows neither, because its editor has no image node. The fix is an `image/png` flavor, listed in [CANVAS-TODO.md](CANVAS-TODO.md).
+The menu Copy and Cut also append `<img src="data:image/svg+xml;base64,…">` with every image inlined (`inlineClipboardSvgMedia`), so a foreign rich editor shows the drawing. Past a soft cap on the inlined bytes the flavor is skipped. The `<img>` carries `EIGEN_CLIPBOARD_RENDER_ATTR`, which `hasRichHtmlBeyondMarker` ignores, or docs would store a shape copy as a base64 figure. ⌘C cannot write it: the sync event cannot fetch, and the async writer cannot set the custom type. Mail compose shows neither, because its editor has no image node. The fix is a Copy as image row that writes a PNG, planned in [ROADMAP.md](ROADMAP.md#documents-and-drive).
 
 ## What we could add next
 

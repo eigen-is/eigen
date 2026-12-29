@@ -2,6 +2,7 @@
 // can give those recipients view access first, or send as it is. Notes under the list name what Send can't share.
 
 import type { DrivePathType } from '@workspace/lib/types/drive';
+import { ACCESS_ROLE_LABELS } from '@workspace/lib/types/drive-access';
 import { Button } from '@workspace/ui/components/button';
 import {
     Dialog,
@@ -72,7 +73,9 @@ export function ShareAndSendDialog({
                             className: 'h-4 w-4 shrink-0 text-muted-foreground',
                         })}
                         <span className="truncate font-medium">{g.name}</span>
-                        <span className="ml-auto shrink-0 text-xs text-muted-foreground">Viewer</span>
+                        <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                            {ACCESS_ROLE_LABELS.read}
+                        </span>
                     </div>
                 ))}
             </div>

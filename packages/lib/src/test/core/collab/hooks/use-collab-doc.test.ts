@@ -796,7 +796,7 @@ describe('useCollabDoc for a reader who gets no socket', () => {
         expect(stateAsks()).toBe(1);
         expect(active.state.loaded).toBe(false);
         expect(active.state.storageUnavailable).toBe(false);
-        expect(active.state.loadError).toBe('Document too large to show');
+        expect(active.state.loadError?.message).toBe('Document too large to show');
     });
 
     test('a 404 with no message of its own ends in the status, asked for once', async () => {
@@ -806,7 +806,7 @@ describe('useCollabDoc for a reader who gets no socket', () => {
         const h = active;
         await waitUntil(() => h.state.loadError !== null, 'the status');
         expect(stateAsks()).toBe(1);
-        expect(active.state.loadError).toBe('Not found (404)');
+        expect(active.state.loadError?.message).toBe('Not found (404)');
     });
 
     test('a 503 keeps retrying under the outage badge and ends in nothing', async () => {
@@ -947,7 +947,7 @@ describe('useCollabDoc for a reader who gets no socket', () => {
             expect(stateAsks()).toBe(1);
             await advance(REFRESH_MS * 3);
             expect(stateAsks()).toBe(1);
-            expect(active.state.loadError).toBe('Document too large to show');
+            expect(active.state.loadError?.message).toBe('Document too large to show');
         });
 
         test('a refusal after a good load stops the interval too', async () => {
@@ -962,7 +962,7 @@ describe('useCollabDoc for a reader who gets no socket', () => {
             expect(stateAsks()).toBe(2);
             await advance(REFRESH_MS * 3);
             expect(stateAsks()).toBe(2);
-            expect(active.state.loadError).toBe('Document too large to show');
+            expect(active.state.loadError?.message).toBe('Document too large to show');
         });
 
         test('a reader who becomes live, or whose editor goes, asks no more', async () => {
