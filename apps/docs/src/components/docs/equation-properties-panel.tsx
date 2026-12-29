@@ -121,11 +121,6 @@ type EquationPropertiesPanelProps = {
     fieldRef: RefObject<HTMLTextAreaElement | null>;
 };
 
-// The LaTeX field edits a draft that no peer sees. A keystroke or a menu item starts it. Cmd or Ctrl and Enter, or a
-// blur out of the field and its menus, writes it if it parses and differs from the LaTeX it started from, and Escape
-// drops it. Until then the field shows the equation as stored, a peer's write too. A draft stays through a
-// transaction that moves the equation and through a collaborator typing around it. A peer's write to the equation or a
-// delete of it ends the draft, and the peer's write stays.
 export function EquationPropertiesPanel({ editor, fieldRef }: EquationPropertiesPanelProps) {
     // useEditor re-renders on no transaction, and a write that keeps the equation selected fires no selectionUpdate.
     const { latex, stored, display } = useEditorState({
@@ -167,10 +162,8 @@ export function EquationPropertiesPanel({ editor, fieldRef }: EquationProperties
         caretRef.current = null;
     });
 
-    // A draft is its equation's. This tab's own change keeps the equation's node, or a write to it makes a new node
-    // where it stood; a node the document already held is another equation, which a click or a delete moved under the
-    // selection. A change through the Yjs binding, a peer's or an undo, can give the equation a new node elsewhere, or
-    // after a peer's delete select the next equation, so the draft then stays only while the content is the same.
+    // A draft ends when another equation takes the selection. A change through the Yjs binding can give this one a new node
+    // elsewhere, so there the same content is what tells it from the next equation.
     useEffect(() => {
         let owner = shownEquation(editor.state);
         const onTransaction = ({ transaction }: { transaction: Transaction }) => {

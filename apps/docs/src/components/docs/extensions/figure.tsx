@@ -119,9 +119,8 @@ function FigureView(props: NodeViewProps) {
 
         // A new image fits the page's column, though a page-less doc's may then be grown past it.
         const maxWidth = Math.min(getMaxWidth(), pageWidths(editor).column);
-        // A hidden editor measures 0 while the padding subtracts, and that negative width would land in
-        // the doc. Load fires once per src, so un-hiding brings no second chance: the width stays unset
-        // until the node view remounts, which max-w-full renders fine.
+        // A hidden editor measures 0 less the padding, which must not land in the doc. The picture then draws at max-w-full
+        // with no width until its view mounts again, as it loads only once.
         if (maxWidth <= 0) return;
         imageProcessed.current = true;
 
