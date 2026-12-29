@@ -7,7 +7,7 @@ import { formatDate } from '@workspace/lib/date';
 import { useDriveAccess } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveAccessItem, DriveVisibility, OpenAccess } from '@workspace/lib/types/drive-access';
-import { GENERAL_ACCESS_LABELS } from '@workspace/lib/types/drive-access';
+import { ACCESS_ROLE_LABELS, GENERAL_ACCESS_LABELS } from '@workspace/lib/types/drive-access';
 import { referenceKind } from '@workspace/lib/types/owner';
 import { AvatarIcon } from '@workspace/ui/components/avatar';
 import { cn } from '@workspace/ui/lib/utils';
@@ -157,7 +157,7 @@ export function OpenAccessRow({ access }: { access: OpenAccess }) {
 export function GeneralAccessRole({ visibility }: Pick<OpenAccess, 'visibility'>) {
     return (
         <span className="shrink-0 text-xs text-muted-foreground">
-            {visibility === 'public-write' ? 'Can edit' : 'Can view'}
+            {visibility === 'public-write' ? ACCESS_ROLE_LABELS.write : ACCESS_ROLE_LABELS.read}
         </span>
     );
 }
@@ -198,10 +198,10 @@ function buildSummary(entries: readonly DriveAccessItem[]): string {
 
 export function AccessLabel({ access }: { access: DriveAccessItem }) {
     if (access.write) {
-        return <span>Editor</span>;
+        return <span>{ACCESS_ROLE_LABELS.write}</span>;
     }
     if (access.read) {
-        return <span>Viewer</span>;
+        return <span>{ACCESS_ROLE_LABELS.read}</span>;
     }
     return null;
 }

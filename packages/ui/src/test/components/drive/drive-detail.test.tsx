@@ -240,7 +240,7 @@ test('General access names the folder that opens the file', async () => {
     await openSharing(inPublic);
     await waitUntil(() => generalAccess() !== NOTHING, 'the folders above');
     expect(generalAccess()).toBe(
-        'General accessAnyone with the linkNo sign-in needed · (inherited from /Projects)Can view',
+        'General accessAnyone with the linkNo sign-in needed · (inherited from /Projects)Viewer',
     );
 });
 

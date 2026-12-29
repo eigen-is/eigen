@@ -20,6 +20,7 @@ import { usePeople, usePublicConfig } from '@workspace/lib/public';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { canHaveLink } from '@workspace/lib/types/drive';
 import type { DirectAccessItem, DriveACL, DriveVisibility } from '@workspace/lib/types/drive-access';
+import { ACCESS_ROLE_LABELS } from '@workspace/lib/types/drive-access';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, referenceKind } from '@workspace/lib/types/owner';
 import { cleanAddress, FIELD_MESSAGES } from '@workspace/lib/validation';
@@ -63,8 +64,8 @@ const GENERAL_ACCESS_CHOICES = (['private', 'public-read', 'link'] as const).map
     label: GENERAL_ACCESS[value].label,
 }));
 const LINK_PERMISSIONS = [
-    { value: 'public-write', label: 'Can edit' },
-    { value: 'public-read', label: 'Can view' },
+    { value: 'public-write', label: ACCESS_ROLE_LABELS.write },
+    { value: 'public-read', label: ACCESS_ROLE_LABELS.read },
 ] as const;
 
 const PUBLIC_LINK_NOTE = 'Anyone on the internet with the link can view';
@@ -350,8 +351,8 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="editor">Editor</SelectItem>
-                                    <SelectItem value="viewer">Viewer</SelectItem>
+                                    <SelectItem value="editor">{ACCESS_ROLE_LABELS.write}</SelectItem>
+                                    <SelectItem value="viewer">{ACCESS_ROLE_LABELS.read}</SelectItem>
                                     <SelectSeparator />
                                     <SelectItem value="remove" variant="destructive">
                                         Remove
@@ -429,7 +430,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                                 value={visibility}
                                 onChange={(value) => editGeneralAccess({ visibility: value, visibilityExpiresAt })}
                                 options={LINK_PERMISSIONS}
-                                className="w-32"
+                                className="w-32 shrink-0"
                             />
                         )}
                     </GeneralAccess>
