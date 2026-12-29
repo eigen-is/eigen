@@ -38,6 +38,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Typed amounts and dates in Sheets** — €5, (5), 15 Jun 2024 and 25:00 become numbers a formula can add up, in an older cell once you type them again. Type decimals with a point: €12,50 stays text
 - **Number formats in Sheets** — `=TODAY()` shows a date instead of 46379, and a sum of euros shows euros. 7 typed over a date shows 7
 - **Long numbers in Sheets** — a typed or pasted number of more than 15 digits, such as a card number, stays text and keeps every digit. A sum skips it, unless you type it with commas. Thanks to [MikeiasYuri](https://github.com/MikeiasYuri)
+- **Theme** — until you pick a theme, Eigen follows your computer's light or dark setting, where it was always light. To keep it light, click your picture, then **Theme**, and choose **Light**
 - **Links while you write** — a click on a link in a document, mail, card, comment or slide shows a card to open, change or remove it. Ctrl+click (Mac: ⌘-click) opens it. Text you type after a link stays plain
 - **Search in Mail and ⌘K** — when more emails match than fit, you see the newest. Searching mail or files starts at the second letter, and in ⌘K the file with exactly the name you type comes first
 

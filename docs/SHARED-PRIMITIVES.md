@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2955 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2956 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1370,7 +1370,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1621)
+## Utilities & constants (1622)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2293,6 +2293,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `VALUE_COUNT` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `withStopValue` | `@workspace/lib/sheets` | packages/lib/src/sheets/types.ts |
 | `writeBookSnapshot` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
+| `isDarkTheme` | `@workspace/lib/space` | packages/lib/src/core/space/hooks/use-theme.ts |
 | `isTeamAddressTaken` | `@workspace/lib/team` | packages/lib/src/core/team/hooks/use-team-settings.ts |
 | `answerUploads` | `@workspace/lib/test/answered-upload` | packages/lib/src/test/answered-upload.ts |
 | `costRatio` | `@workspace/lib/test/cost-ratio` | packages/lib/src/test/cost-ratio.ts |

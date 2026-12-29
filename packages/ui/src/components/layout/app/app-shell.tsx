@@ -11,7 +11,7 @@ import { useCommandPalette, useOptionalCommandPalette } from '@workspace/lib/com
 import { subjectFromPath } from '@workspace/lib/file-subject';
 import { useIsMobile, useIsTablet } from '@workspace/lib/media';
 import { useHasMailAccount, useHasMailbox } from '@workspace/lib/public';
-import { useTheme } from '@workspace/lib/space';
+import { isDarkTheme, useTheme } from '@workspace/lib/space';
 import type { CommandContext } from '@workspace/lib/types/command-palette';
 import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import { cn } from '@workspace/ui/lib/utils';
@@ -145,7 +145,7 @@ function PaletteRunnerInner({ mailOwnerOnScreen }: { mailOwnerOnScreen?: string 
     // the palette context below is rebuilt whenever one of its parts changes.
     const openPathPreview = useCallback((path: DrivePath) => openPreview(subjectFromPath(path)), [openPreview]);
 
-    const toggleTheme = useCallback(() => setTheme(theme === 'dark' ? 'light' : 'dark'), [theme, setTheme]);
+    const toggleTheme = useCallback(() => setTheme(isDarkTheme(theme) ? 'light' : 'dark'), [theme, setTheme]);
 
     const ownerId = auth.user?.id ?? '';
     const mailOwnerId = mailOwnerOnScreen ?? (hasMailbox ? ownerId : null);

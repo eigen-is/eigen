@@ -1,7 +1,6 @@
-// The theme: the computer's own setting for a browser with no copy, such as a guest's, Light for a user who never
-// picked one, and what they picked read from their settings or, before those load, from this browser's copy. A pick
-// draws at once and saves in the background, without a toast.
-import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
+// The theme: the computer's own setting until the user picks one, and what they picked read from their settings or,
+// before those load, from this browser's copy. A pick draws at once and saves in the background, without a toast.
+import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { THEME_COPY_KEY } from '@workspace/lib/constants/theme';
 import type { UserSettings } from '@workspace/lib/types/settings';
@@ -58,7 +57,7 @@ afterAll(() => {
     mock.module('sonner', () => realSonner);
 });
 
-const { useTheme } = await import('../../../../core/space/hooks/use-theme');
+const { isDarkTheme, useTheme } = await import('../../../../core/space/hooks/use-theme');
 const { act } = await import('react');
 
 function client(settings?: UserSettings): QueryClient {
@@ -87,11 +86,23 @@ test('follows the computer for a guest, who has no settings, and the saved theme
     await loaded.unmount();
 });
 
-test('a user who never picked one is Light, and this browser keeps Light for next time', async () => {
+test('a user who never picked one follows the computer, whatever theme this browser drew before', async () => {
+    window.localStorage.setItem(THEME_COPY_KEY, 'light');
     const { latest, unmount } = await renderHook(() => useTheme(), client({}));
-    expect(latest.theme).toBe('light');
-    expect(window.localStorage.getItem(THEME_COPY_KEY)).toBe('light');
+    expect(latest.theme).toBe('system');
+    expect(window.localStorage.getItem(THEME_COPY_KEY)).toBe('system');
     await unmount();
+});
+
+test.each([
+    ['system', true, true],
+    ['system', false, false],
+    ['dark', false, true],
+    ['light', true, false],
+] as const)('%s on a computer whose dark setting is %p draws dark: %p', (theme, matches, isDark) => {
+    const matchMedia = spyOn(window, 'matchMedia').mockReturnValue({ ...window.matchMedia(''), matches });
+    expect(isDarkTheme(theme)).toBe(isDark);
+    matchMedia.mockRestore();
 });
 
 test('a pick draws before the save lands, and the save shows no toast', async () => {
