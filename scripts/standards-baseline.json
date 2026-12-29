@@ -24,10 +24,6 @@
   "biome-ignore": 10,
   "jsdoc-blocks": 0,
   "raw-colors": 0,
-  "one-job-app-error": {},
-  "one-job-awareness-user": {},
-  "one-job-image-size": {},
-  "one-job-regex-escape": {},
   "list-without-error": {
     "packages/lib/src/core/comments/hooks/use-comment-lifecycle.ts": 1,
     "packages/ui/src/components/chat/chat-create-wizard.tsx": 1

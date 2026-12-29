@@ -43,7 +43,7 @@ type LinkDraft = { text: string; type: CellLinkType; address: string };
 export function LinkEditDialog({ link, draft }: { link: LinkOrigin; draft?: LinkDraft }) {
     const { getContext, setContext, refs } = useContext(WorkbookContext);
     const book = useWorkbook((c) => c.book);
-    const sheetId = useWorkbook((c) => c.linkTarget?.sheetId ?? c.currentSheetId);
+    const sheetId = useWorkbook((c) => c.linkTarget?.sheet ?? c.currentSheetId);
     const dialogProps = useDialogProps();
     const { showDialog, showNonModalDialog } = useDialog();
     const [displayText, setDisplayText] = useState(draft?.text ?? link.originText);
@@ -58,11 +58,11 @@ export function LinkEditDialog({ link, draft }: { link: LinkOrigin; draft?: Link
         const ctx = getContext();
         if (!area || !ctx.linkTarget) return undefined;
         const { left: areaLeft, top: areaTop } = area.getBoundingClientRect();
-        const { row, column } = ctx.linkTarget.range;
-        const { left, bottom } = cellRectAt(ctx, row[0], column[0]);
+        const { row, column } = ctx.linkTarget;
+        const { left, bottom } = cellRectAt(ctx, row, column);
         const freeze = freezeOf(ctx);
         const regions = computeOverlayRegions(freeze, ctx.cellmainWidth, ctx.cellmainHeight);
-        const { fixedLeft, fixedTop } = overlayRegionForCell(regions, freeze, row[0], column[0]);
+        const { fixedLeft, fixedTop } = overlayRegionForCell(regions, freeze, row, column);
         return overlayAnchorToViewport(
             left,
             bottom + RANGE_PICKER_GAP,
@@ -81,8 +81,9 @@ export function LinkEditDialog({ link, draft }: { link: LinkOrigin; draft?: Link
         const reopen = (address: string) => {
             setContext((ctx, apply) => {
                 const { linkTarget } = ctx;
-                if (!linkTarget || !selectSheet(ctx, apply, linkTarget.sheetId)) return;
-                ctx.selections = normalizeSelection(ctx, [linkTarget.range]);
+                if (!linkTarget || !selectSheet(ctx, apply, linkTarget.sheet)) return;
+                const { row, column } = linkTarget;
+                ctx.selections = normalizeSelection(ctx, [{ row: [row, row], column: [column, column] }]);
             });
             showDialog(<LinkEditDialog link={link} draft={{ ...before, address }} />);
         };

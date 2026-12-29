@@ -391,8 +391,7 @@ const METRICS: readonly Metric[] = [
         ({ id, label, pattern, homes, fix }): Metric => ({
             id,
             label,
-            hardZero: false,
-            perFile: true,
+            hardZero: true,
             count: ({ path, text }) => (homes.includes(path) ? 0 : countMatches(text, pattern)),
             fix,
         }),
