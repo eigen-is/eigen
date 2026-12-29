@@ -113,11 +113,14 @@ async function openTab(pathId: 'mine' | 'theirs') {
 const mediaNames = (doc: YDoc) =>
     readVectorFromDoc(doc).elements.flatMap((el) => (el.type === 'image' ? [el.mediaName] : []));
 
-test('a picture without its file shows whether it is on its way or gone', async () => {
+test('a picture without its file shows whether it is on its way or gone, and one with its file only itself', async () => {
     const { mine } = linkedDrawings();
+    const there = newMediaName('photo.png');
+    uploads.stored.push(drivePath({ name: there, mimeType: 'image/png' }));
     for (const [id, mediaName] of [
         ['coming', newMediaName('photo.png')],
         ['gone', 'gone.png'],
+        ['there', there],
         ['unnamed', ''],
     ]) {
         const box = { width: 200, height: 100, corners: 'round' as const, strokeColor: '#000000' };
@@ -127,7 +130,8 @@ test('a picture without its file shows whether it is on its way or gone', async 
     const shown = (id: string) =>
         container.querySelector(`[data-element-id="${id}"] [role="img"]`)?.getAttribute('aria-label');
     await waitUntil(() => shown('gone') === 'Image not found', 'the missing look');
-    expect([shown('coming'), shown('unnamed')]).toEqual(['Loading', undefined]);
+    expect([shown('coming'), shown('unnamed'), shown('there')]).toEqual(['Loading', undefined, undefined]);
+    expect(container.querySelectorAll('image[href*="/preview"]')).toHaveLength(1);
     // It fills the picture's own shape, here a pill.
     const box = container.querySelector<HTMLElement>('[data-element-id="coming"] > div');
     expect(box?.style.borderRadius).toBe('50px');
