@@ -1,7 +1,9 @@
 // One React root for every hook that has to be rendered to be observed. Call `installHappyDom()` first:
 // react-dom renders into its document. `wrap` puts the providers a hook reads around it.
-import type { QueryClient } from '@tanstack/react-query';
+import { QueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { spaceKeys } from '../core/space/hooks/keys';
+import type { UserSettings } from '../types/settings';
 
 export async function renderHook<T>(
     use: () => T,
@@ -29,4 +31,11 @@ export async function renderHook<T>(
         });
     };
     return { latest: seen.latest as T, unmount };
+}
+
+// A client that fails a change at once and holds `settings` as the ones already read of this person, or none yet.
+export function settingsClient(ownerId: string, settings?: UserSettings): QueryClient {
+    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    if (settings) queryClient.setQueryData(spaceKeys.settings(ownerId), settings);
+    return queryClient;
 }
