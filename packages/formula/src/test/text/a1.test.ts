@@ -11,6 +11,7 @@ import {
     parseRangeText,
     quoteSheetName,
     rangeToA1,
+    rectToA1,
     sheetFinder,
     sheetNameKey,
     toA1,
@@ -56,6 +57,8 @@ describe('toA1 and rangeToA1', () => {
         expect(rangeToA1({ row: [4, 4], column: [2, 2] })).toBe('C5');
         expect(rangeToA1({ row: [0, 2], column: [0, 1] }, true)).toBe('$A$1:$B$3');
         expect(rangeToA1({ row: [4, 4], column: [2, 2] }, true)).toBe('$C$5');
+        expect(rectToA1([0, 1, 2, 3])).toBe('B1:D3');
+        expect(rectToA1([0, 1, 2, 3], true)).toBe('$B$1:$D$3');
     });
 });
 

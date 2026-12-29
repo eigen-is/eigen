@@ -12,6 +12,18 @@ const PAIRWISE_MOST = 32;
 
 export const WHOLE_GRID: Rect = [0, 0, GRID_ROWS - 1, GRID_COLUMNS - 1];
 
+// The smallest rectangle around one or more. A spread into Math.min would overflow the stack on a list of many.
+export function boundsOf(rects: readonly Rect[]): Rect {
+    let [top, left, bottom, right] = rects[0];
+    for (const rect of rects) {
+        top = Math.min(top, rect[0]);
+        left = Math.min(left, rect[1]);
+        bottom = Math.max(bottom, rect[2]);
+        right = Math.max(right, rect[3]);
+    }
+    return [top, left, bottom, right];
+}
+
 export function meets(a: Rect, b: Rect): boolean {
     return a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3];
 }

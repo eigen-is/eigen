@@ -3,7 +3,7 @@
 // which is all Excel reads. A validation stands once before the sheets, and every cell it is on names it. What the file
 // can't hold is dropped and counted.
 
-import { inQuotes, rangeToA1, toA1 } from '@workspace/formula/text';
+import { inQuotes, rectToA1, toA1 } from '@workspace/formula/text';
 import type { DataValidationRule, ScaleStop, ValueCondition } from '@workspace/lib/sheets';
 import { isRuleNumber, isValueCondition, stopValue, VALUE_COUNT } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, DefaultRuleRecord, Rect, SheetRef } from '@workspace/lib/sheets/ops';
@@ -254,9 +254,7 @@ function validationCondition(
 function sourceText(source: SheetRef | null, sheetName: ValueContext['sheetName']): string {
     const name = source ? sheetName(source.sheet) : undefined;
     if (!source || name === undefined) return '#REF!';
-    const [top, left, bottom, right] = source.rect;
-    const range = rangeToA1({ row: [top, bottom], column: [left, right] }, true);
-    return `[$${inQuotes(name)}.${range.replace(':', ':.')}]`;
+    return `[$${inQuotes(name)}.${rectToA1(source.rect, true).replace(':', ':.')}]`;
 }
 
 function validationXml(name: string, condition: string, rule: DataValidationRule, base: string): string {

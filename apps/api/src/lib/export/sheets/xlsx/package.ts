@@ -1,11 +1,10 @@
 // The workbook part, workbook.xml: the sheets, the one Excel opens on, and their filters.
 
-import { quoteSheetName } from '@workspace/formula/text';
+import { quoteSheetName, rectToA1 } from '@workspace/formula/text';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Sheet } from '@workspace/sheet/engine';
 import { R_NS, SML_NS } from '../../../ooxml/ooxml';
 import { filterArea } from '../book';
-import { rectToA1 } from './cells';
 
 // The workbook's sheets under the names it writes them with, by their relationship ids, the hidden ones hidden, each
 // filtered sheet's hidden filter database name, which Excel writes beside its autoFilter, and the calculation Excel

@@ -8,7 +8,7 @@ import * as os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { isDateFormat } from '@workspace/formula/format';
-import { rangeToA1, toA1 } from '@workspace/formula/text';
+import { rectToA1, toA1 } from '@workspace/formula/text';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import {
     cellFontName,
@@ -19,7 +19,7 @@ import {
 } from '@workspace/lib/sheets';
 import type { CellAttrs, CellContent, LineAttrs, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { isTexts } from '@workspace/lib/sheets/ops-validate';
-import { meets, within } from '@workspace/lib/sheets/rect';
+import { boundsOf, meets, within } from '@workspace/lib/sheets/rect';
 import { resolveWebLink, truncateText } from '@workspace/lib/validation';
 import type { ZipWriteEntry } from '../lib/core/zip';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../lib/core/zip';
@@ -1135,10 +1135,6 @@ function diffWorkbooks(a: Imported, b: Imported, media: RoundtripContext['media'
     return differences;
 }
 
-function rectToA1([top, left, bottom, right]: Rect): string {
-    return rangeToA1({ row: [top, bottom], column: [left, right] });
-}
-
 // Where a record lies, for a record that names its rect or its cell.
 function placeOf(record: unknown): string {
     if (!isRecord(record)) return '';
@@ -1166,13 +1162,6 @@ function validationDifferences(
     );
     const all = [...rankedA, ...rankedB];
     if (all.length === 0) return [];
-    let [top, left, bottom, right] = all[0].range;
-    for (const { range } of all) {
-        top = Math.min(top, range[0]);
-        left = Math.min(left, range[1]);
-        bottom = Math.max(bottom, range[2]);
-        right = Math.max(right, range[3]);
-    }
     const pairs = new Map<string, { a?: DataValidationRule; b?: DataValidationRule; blocks: Rect[] }>();
     const walk = (block: Rect, inA: readonly RankedRange[], inB: readonly RankedRange[]) => {
         const pair = { a: blockRule(block, inA), b: blockRule(block, inB) };
@@ -1189,7 +1178,7 @@ function validationDifferences(
             walk(half, inA.filter(inHalf), inB.filter(inHalf));
         }
     };
-    walk([top, left, bottom, right], rankedA, rankedB);
+    walk(boundsOf(all.map(({ range }) => range)), rankedA, rankedB);
     return [...pairs.values()].map(({ blocks, ...pair }) => ({
         at: coalescedRanges(blocks)
             .map((range) => rectToA1(range))

@@ -9,7 +9,7 @@ import {
     GRID_ROWS,
     parseRangeText,
     quoteSheetName,
-    rangeToA1,
+    rectToA1,
     sheetFinder,
 } from '@workspace/formula/text';
 import { MAX_RULE_RANGES } from '@workspace/lib/sheets';
@@ -77,8 +77,9 @@ export function selectionText(
     return picked.map((range) => prefix + rangeText(range)).join(', ');
 }
 
-function rangeText([top, left, bottom, right]: Rect): string {
+function rangeText(rect: Rect): string {
+    const [top, left, bottom, right] = rect;
     if (top === 0 && bottom === GRID_ROWS - 1) return `${columnLabel(left)}:${columnLabel(right)}`;
     if (left === 0 && right === GRID_COLUMNS - 1) return `${top + 1}:${bottom + 1}`;
-    return rangeToA1({ row: [top, bottom], column: [left, right] });
+    return rectToA1(rect);
 }

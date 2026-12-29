@@ -5,7 +5,7 @@
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { coalescedRanges, MAX_RULE_RANGES, REFERENCE_COLUMN_COUNT, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
-import { meets, outsideOf } from '@workspace/lib/sheets/rect';
+import { boundsOf, meets, outsideOf } from '@workspace/lib/sheets/rect';
 import type { Lost } from '../../document/transform/protocol';
 
 type Validation = { ranges: readonly Rect[]; rule: DataValidationRule };
@@ -44,18 +44,6 @@ function withoutOverlaps(rules: readonly [string, Readonly<ValidationRecord>][],
         else if (cut.length > 0) kept.push({ ranges: cut, rule });
     }
     return kept;
-}
-
-// The smallest range around a rule's ranges. A spread would overflow the stack on a rule of many ranges.
-function boundsOf(ranges: readonly Rect[]): Rect {
-    let [top, left, bottom, right] = ranges[0];
-    for (const range of ranges) {
-        top = Math.min(top, range[0]);
-        left = Math.min(left, range[1]);
-        bottom = Math.max(bottom, range[2]);
-        right = Math.max(right, range[3]);
-    }
-    return [top, left, bottom, right];
 }
 
 // The index keeps a range in the first of three grids where it covers at most MAX_TILES tiles: square tiles of this
