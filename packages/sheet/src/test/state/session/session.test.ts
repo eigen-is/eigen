@@ -2217,6 +2217,28 @@ describe('the door: values written past the last line laid out', () => {
         expect(summed(session)).toBe(LINES);
     });
 
+    test.each<[string, Axis, (ctx: Context) => void, boolean]>([
+        ['copied column', 'column', handleCopy, false],
+        ['copied column, values only,', 'column', handleCopy, true],
+        ['cut column', 'column', handleCut, false],
+        ['cut row', 'row', handleCut, false],
+    ])("a %s takes along what a peer's paste adds to it before it lands", (_, axis, take, valuesOnly) => {
+        const { session, sheet, land, document } = door([{ id: 'S' }]);
+        session.step((ctx, apply, derive) => {
+            pressHeader(axis)(ctx, apply, derive);
+            take(ctx);
+        });
+        document.peers(0, peers(axis));
+        land();
+        session.step((ctx, apply, derive) => {
+            ctx.selections = [axis === 'column' ? { row: [0, 0], column: [2, 2] } : { row: [2, 2], column: [0, 0] }];
+            pasteCopied(valuesOnly)(ctx, apply, derive);
+        });
+        land();
+        const landed = counted.map((_, at) => (axis === 'column' ? sheet().value(at, 2) : sheet().value(2, at)));
+        expect(landed).toEqual(counted);
+    });
+
     test("a sort of a column selected before a peer's paste sorts all of it", () => {
         const { session, sheet, land, document } = door([{ id: 'S' }]);
         session.step(pressHeader('column'));
