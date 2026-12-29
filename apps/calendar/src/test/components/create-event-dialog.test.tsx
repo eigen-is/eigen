@@ -419,5 +419,5 @@ test('calendars that fail to load say why, with a way to try again', async () =>
         render();
     });
     await act(async () => button('Try again')?.click());
-    expect(document.activeElement).toBe(titleField());
+    expect(document.activeElement === titleField()).toBe(true);
 });
