@@ -66,7 +66,6 @@ export function CropOverlay({
         onTransform(change, start);
     };
     const endGesture = () => {
-        if (!draggingRef.current) return;
         draggingRef.current = false;
         onGestureEnd();
     };
