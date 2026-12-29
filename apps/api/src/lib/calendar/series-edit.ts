@@ -169,6 +169,7 @@ function seriesEdits(
     // The date as the user left it. A new start alone keeps its length.
     const start = typed.startTime ?? date.startTime;
     const to = { ...date, endTime: new Date(start.getTime() + lengthOf(date)), ...typed };
+    validateEventInput(to);
     const changed = moved({ ...typed, endTime: to.endTime }, date);
     // The series takes only what the user changed, so a date with a time or zone of its own gives it neither.
     const length = lengthOf(to) === lengthOf(date) ? lengthOf(master) : lengthOf(to);
@@ -197,7 +198,6 @@ function seriesEdits(
 
     const first = occurrenceDateToString(seriesDay(master));
     const opened = key ?? first;
-    const shown = occurrenceDateToString(new Date(now.day));
     // A date on a day of its own hands on only what the user typed now, so the move is that of its slot.
     const slot = wallOf({ ...master, ...computeOccurrenceTimes(master, opened) });
     const move = { from: new Date(opened), to: new Date(slot.day + typedDays) };
@@ -205,16 +205,22 @@ function seriesEdits(
     const picked = typed.rrule !== stored.rrule && typed.rrule;
     let after: Schedule;
     let moves: Moves = new Map();
+    // The opened date's key in the new series, if that has the date.
+    let day: string | undefined;
     // Tuesdays picked for a date moved to Tuesday, or another end alone, is that move and no other rule.
     const isOther = !!picked && !(kept && withoutEnd(picked) === withoutEnd(kept.rrule));
     if (isOther) {
-        // The series still begins where it began, or on the day the user put its first date, and its interval counts
-        // from the first day it has from the one the opened date shows on. No other date goes along.
-        const day = opened === first ? now.day : Math.min(now.day, held.day);
-        after = settleRule(startingOn(day, picked), firstFrom(picked, new Date(shown)));
-        moves = pickedMoves(series, yields, after, opened, shown);
+        // A date moved by hand before is still that of its own day in a rule that has it, else of the day it shows on.
+        const own = [move.to, new Date(now.day)].find((to) => firstFrom(picked, to).getTime() === to.getTime());
+        day = own && occurrenceDateToString(own);
+        const counted = own ?? firstFrom(picked, new Date(now.day));
+        // The series still begins where it began, or on the day the user put its first date.
+        const begins = opened === first ? move.to.getTime() : held.day;
+        after = settleRule(startingOn(Math.min(counted.getTime(), begins), picked), counted);
+        moves = pickedMoves(series, yields, after, opened, day ?? opened);
     } else if (kept) {
-        const goesAlong = kept.along(move.from).getTime() !== move.from.getTime();
+        day = occurrenceDateToString(kept.along(move.from));
+        const goesAlong = day !== opened;
         const rrule = picked || (goesAlong || isRetimed ? kept.rrule : master.rrule);
         const placed = startingOn(kept.start.getTime(), rrule);
         // An imported start its rule leaves out stays where it is until the user moves the series or picks a rule.
@@ -223,13 +229,9 @@ function seriesEdits(
     } else {
         after = startingOn(held.day + typedDays, null);
     }
-    // A picked end may not take away the day the user is looking at.
-    if (
-        picked &&
-        !ruleYields(after.rrule, after.startTime, after.timezone, [shown])(shown) &&
-        isExpandableRrule(picked, after.startTime) &&
-        firstFrom(picked, new Date(shown), seriesDay(after)).getTime() === now.day
-    ) {
+    // A picked end may not take away the date the user opened.
+    const shows = (rrule: string | null) => !!day && ruleYields(rrule, after.startTime, after.timezone, [day])(day);
+    if (picked && !shows(after.rrule) && shows(withoutEnd(picked)) && isExpandableRrule(picked, after.startTime)) {
         throw new ApiError(
             400,
             'This schedule ends before the date you opened. Choose a later end, or This and following events.',

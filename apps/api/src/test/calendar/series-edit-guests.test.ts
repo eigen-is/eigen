@@ -161,6 +161,35 @@ describe('Who hears a scoped write of a series', () => {
         expect((await heard(old)).filter((line) => line.startsWith(DATE_GUEST))).toEqual(messages);
     });
 
+    test('all, every second week picked on a date moved by hand before: its own guest hears nothing', async () => {
+        const { old, update } = await invited();
+        const tuesday = { startTime: new Date('2027-02-02T09:00:00Z'), endTime: new Date('2027-02-02T10:00:00Z') };
+        await update({ scope: 'this', occurrence: '2027-02-01', ...tuesday });
+        await heard(old);
+        const rrule = 'FREQ=WEEKLY;INTERVAL=2;BYDAY=MO';
+        await update({ scope: 'all', occurrence: '2027-02-01', ...tuesday, rrule });
+        expect(await heard(old)).toEqual(
+            [`${SERIES_GUEST} REQUEST series old`, 'member REQUEST series old'].toSorted(),
+        );
+    });
+
+    test.each([
+        ['one nobody answered', []],
+        ['one a guest accepted', [{ ...guest(SERIES_GUEST), status: 'accepted' as const }]],
+    ])(
+        'all, set to a date with a guest of its own and its weekday, from %s: that guest hears nothing',
+        async (_, answers) => {
+            const { old, update } = await invited('FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=16');
+            for (const answer of answers) {
+                await update({ scope: 'this', occurrence: '2027-01-29', data: { attendees: [answer] } });
+            }
+            await heard(old);
+            const monday = { startTime: new Date('2027-02-01T09:00:00Z'), endTime: new Date('2027-02-01T10:00:00Z') };
+            await update({ scope: 'all', occurrence: '2027-01-29', ...monday, rrule: 'FREQ=WEEKLY;BYDAY=MO' });
+            expect((await heard(old)).filter((line) => line.startsWith(DATE_GUEST))).toEqual([]);
+        },
+    );
+
     test('all, an edited first date moved in a set of weekdays: the guests of the next date hear nothing', async () => {
         const { old, attendees, update } = await invited('FREQ=WEEKLY;BYDAY=MO,WE;COUNT=12');
         const next = { attendees: [...attendees, guest('extra@else.test')] };

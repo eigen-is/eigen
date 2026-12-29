@@ -96,15 +96,15 @@ export function seriesMoves({ dates }: Series, yielded: Yields, after: Schedule,
 }
 
 // The dates of a series that takes another rule: each stays on its day, if the new rule has it. The date the user opened
-// becomes that of the day it is `shown` on, where a cancelled date makes way for it, and an edited one for its edit.
-export function pickedMoves({ dates }: Series, yielded: Yields, after: Schedule, opened: string, shown: string): Moves {
+// becomes that of `day`, where a cancelled date makes way for it and an edited one stays.
+export function pickedMoves({ dates }: Series, yielded: Yields, after: Schedule, opened: string, day: string): Moves {
     const keys = dates.flatMap((date) => date.recurrenceDate ?? []);
     const isEdited = (key: string) => dates.some((date) => date.recurrenceDate === key && date.status !== 'cancelled');
-    const yields = ruleYields(after.rrule, after.startTime, after.timezone, [shown, ...keys]);
+    const yields = ruleYields(after.rrule, after.startTime, after.timezone, [day, ...keys]);
     const moves: Moves = new Map(keys.filter(yielded).map((key) => [key, yields(key) ? key : null]));
-    if (shown === opened || !yields(shown)) return moves;
-    if (isEdited(opened) || !isEdited(shown)) moves.set(shown, null);
-    if (isEdited(opened)) moves.set(opened, shown);
+    if (day === opened || !yields(day) || isEdited(day)) return moves;
+    moves.set(day, null);
+    if (isEdited(opened)) moves.set(opened, day);
     return moves;
 }
 
