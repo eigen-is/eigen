@@ -75,7 +75,9 @@ export function startNear({ freq, interval, count }: Partial<Options>, start: Da
     if (freq === RRule.DAILY || freq === RRule.WEEKLY) {
         const period = (freq === RRule.DAILY ? 1 : 7) * step * DAY_MS;
         const periods = Math.floor((from.getTime() - start.getTime()) / period) - 1;
-        return new Date(start.getTime() + periods * period);
+        const near = new Date(start.getTime() + periods * period);
+        // rrule counts wrong from a year before 1, and a long step can pass the first day a Date holds.
+        return near.getUTCFullYear() > 0 ? near : start;
     }
     if (freq !== RRule.MONTHLY && freq !== RRule.YEARLY) return start;
     // Four years at a time keeps 29 February, except in 2100.

@@ -1164,6 +1164,14 @@ describe('A rule picked on one date of a series', () => {
         expect(lines).toContain(`${day}T09:00 Renamed`);
     });
 
+    test.each(['FREQ=DAILY', 'FREQ=WEEKLY'])('%s in steps longer than the calendar is one date', async (freq) => {
+        const o = await organizer();
+        const { id } = await series(o);
+        const rrule = `${freq};INTERVAL=1000000000`;
+        await update(o, id, { scope: 'all', occurrence: '2027-01-18', rrule });
+        expect(await days(o)).toEqual(['2027-01-18']);
+    });
+
     // Every twelve months from February never meets a 30th. On 30 March summer time has begun.
     test('a long interval counts from the first month that has the day', async () => {
         const o = await organizer();
