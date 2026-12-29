@@ -1,34 +1,16 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { MAX_SHEETS } from '@workspace/lib/sheets/limits';
-import type { Op, SheetFields } from '@workspace/lib/sheets/ops';
+import type { Op } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { Refusal } from '@workspace/lib/sheets/refusal';
-import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
-import { addedSheets, bookFrom, sheetAdd, withSheets } from '@workspace/lib/test/sheet-runs';
+import { addedSheets, sheetAdd, withSheets } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
+import { bookOf, sheetOf } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
 import { refusalOf } from './room-fixtures';
-
-function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<ListedSheet> = {}): ListedSheet {
-    return {
-        id,
-        fields: { name: id, order: 'a0', ...fields },
-        cells: [],
-        looks: [],
-        bands: [],
-        rows: [],
-        columns: [],
-        records: {},
-        ...part,
-    };
-}
-
-function bookOf(...sheets: ListedSheet[]): Book {
-    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
-}
 
 // The sheets of a list op as so many ops, in list order.
 function oneByOne(op: Op): Op[] {

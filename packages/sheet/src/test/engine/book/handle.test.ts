@@ -4,7 +4,7 @@ import type { CellContent, FilterColumnRecord, Placed, RecordOp, Rect } from '@w
 import { covers, meets } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
-import { bookFrom, sheetAdd } from '@workspace/lib/test/sheet-runs';
+import { sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { textOf } from '../../../engine/book/extras';
 import type { Sheet } from '../../../engine/book/handle';
@@ -14,18 +14,13 @@ import { reader, workbookOf } from '../../book';
 import { DrawnCases, seedChunks } from '../../seeds';
 import { land } from './apply-laws';
 import { batchOf, randomBookContent, randomRecordOp } from './batches';
-import type { Book } from './book-fixtures';
-import { randomOf } from './book-fixtures';
+import { bookOf, randomOf } from './book-fixtures';
 import type { Model, ModelSheet } from './model';
 import { contentOfModel, modelAfter, modelOf } from './model';
 import { LAST_COLUMN, LAST_ROW, refusalOf, sheetOf } from './room-fixtures';
 
 // A formula into another workbook, which this build cannot evaluate: its value is given with it.
 const KEPT = "='[b.xlsx]S'!R1C1";
-
-function bookOf(...sheets: ListedSheet[]): Book {
-    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
-}
 
 function only(book: Workbook, id = 'a'): Sheet {
     const sheet = cellsOf(book, book.engine).sheet(id);

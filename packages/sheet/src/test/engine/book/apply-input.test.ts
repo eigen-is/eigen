@@ -1,17 +1,17 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
-import type { Batch, CellContent, InputOp, Op, RecordOp, Rect } from '@workspace/lib/sheets/ops';
-import { readBatch } from '@workspace/lib/sheets/ops-validate';
+import type { CellContent, InputOp, Op, RecordOp, Rect } from '@workspace/lib/sheets/ops';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
-import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
+import { listedBook } from '@workspace/lib/test/sheet-runs';
 import { inputOfBlocks } from '../../../engine/book/apply-input';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { InputParts } from '../../book';
 import { inputOp } from '../../book';
 import type { Book } from './book-fixtures';
+import { bookOf, expectValid } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
 
@@ -37,22 +37,12 @@ function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
-function bookOf(...sheets: ListedSheet[]): Book {
-    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
-}
-
 function input(part: InputParts, sheet = 'a'): InputOp {
     return inputOp(sheet, part);
 }
 
 function rename(sheet: string, name: string): RecordOp {
     return { kind: 'record', sheet, type: 'sheet', id: sheet, set: { name } };
-}
-
-// The inverse passes the validators as it is.
-function expectValid(ops: readonly Op[]): void {
-    const text = JSON.stringify({ g: 1, now: 1, seed: 1, ops: [...ops] } satisfies Batch);
-    expect(readBatch(text)).toEqual(JSON.parse(text));
 }
 
 // LAW 2 on one batch: the inverse restores the bytes, passes the validators, and its own inverse the bytes after. The

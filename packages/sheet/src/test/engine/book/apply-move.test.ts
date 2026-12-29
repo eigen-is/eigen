@@ -13,12 +13,11 @@ import type {
     ValidationRecord,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
-import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { covers, meets, within } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
-import { bookFrom, sheetAdd } from '@workspace/lib/test/sheet-runs';
+import { sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
@@ -37,7 +36,7 @@ import {
     randomSheetOp,
 } from './batches';
 import type { Book, Random } from './book-fixtures';
-import { randomOf } from './book-fixtures';
+import { bookOf, expectValid, randomOf } from './book-fixtures';
 import { bytes } from './bytes';
 import type { Model } from './model';
 import { expectReads, modelAfter, modelOf } from './model';
@@ -59,21 +58,12 @@ function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
-function bookOf(...sheets: ListedSheet[]): Book {
-    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
-}
-
 function moveOf(from: Rect, toRow: number, toColumn: number, toSheet = 'a', sheet = 'a'): MoveOp {
     return { kind: 'move', sheet, from, toSheet, toRow, toColumn };
 }
 
 function whole(look: CellAttrs, ranges: Rect[], sheet = 'a'): FormatOp {
     return { kind: 'format', sheet, ranges, set: look, clear: LOOK_KEYS.filter((key) => look[key] === undefined) };
-}
-
-function expectValid(ops: readonly Op[]): void {
-    const text = JSON.stringify({ g: 1, now: 1, seed: 1, ops: [...ops] } satisfies Batch);
-    expect(readBatch(text)).toEqual(JSON.parse(text));
 }
 
 // LAW 2 and law 8 on one batch: the book reads as the model after it and after its inverse, which holds the bands

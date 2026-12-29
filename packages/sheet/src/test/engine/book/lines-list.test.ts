@@ -3,13 +3,13 @@ import { GRID_COLUMNS } from '@workspace/formula/text';
 import type { CellAttrs, LinesOp, Op, Span } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
-import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { shiftOps } from '../../../engine/book/shift-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
 import { tickBox } from '../../state/factories/validations';
 import type { Book } from './book-fixtures';
+import { bookOf } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
 import { LAST_ROW, refusalOf } from './room-fixtures';
@@ -29,10 +29,6 @@ function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
         records: {},
         ...part,
     };
-}
-
-function bookOf(...sheets: ListedSheet[]): Book {
-    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
 }
 
 function lines(rows: boolean, insert: boolean, spans: Span[], like?: 'before' | 'after', sheet = 'a'): LinesOp {

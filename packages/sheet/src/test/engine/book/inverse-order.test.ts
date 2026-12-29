@@ -6,7 +6,7 @@ import { Workbook } from '../../../engine/book/workbook';
 import { land } from './apply-laws';
 import { batchOf, randomBookContent, randomLandingReaderOp, randomLineReaderOp, randomOp } from './batches';
 import type { Book } from './book-fixtures';
-import { randomOf } from './book-fixtures';
+import { randomOf, sheetOf } from './book-fixtures';
 import { bytes } from './bytes';
 import { modelAfter, modelOf } from './model';
 import { formulaRule } from './records-fixtures';
@@ -21,18 +21,13 @@ function folded(book: Workbook): Workbook {
     return new Workbook(structuredClone(book.content()));
 }
 
-function sheetOf(id: string, order: string, part: Partial<ListedSheet> = {}): ListedSheet {
-    const fields = { name: id, order };
-    return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
-}
-
 // Three sheets whose formulas read rows 2 to 4 of sheet `a`, each with comments on those rows.
 function threeSheets(): Book {
     const readers: ListedSheet['cells'] = [
         [9, 0, { f: '=SUM([a]!R3C1:R4C1)' }],
         [9, 1, { f: '=[a]!R3C2*2' }],
     ];
-    const sheets = ['a', 'b', 'c'].map((id, at) => sheetOf(id, `a${at}`, { cells: readers }));
+    const sheets = ['a', 'b', 'c'].map((id, at) => sheetOf(id, { order: `a${at}` }, { cells: readers }));
     return bookFrom({ g: 1, now: 45_000, seed: 3, computed: false, sheets });
 }
 

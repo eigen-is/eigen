@@ -17,7 +17,6 @@ import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
-import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
@@ -36,7 +35,7 @@ import {
     randomSheetOp,
 } from './batches';
 import type { Book, Random } from './book-fixtures';
-import { randomOf } from './book-fixtures';
+import { bookOf, randomOf } from './book-fixtures';
 import { bytes, decoded } from './bytes';
 import type { Model } from './model';
 import { expectReads, modelAfter, modelOf } from './model';
@@ -64,10 +63,6 @@ function sheetOf(id: string, part: Partial<ListedSheet> = {}, fields: Partial<Sh
         records: {},
         ...part,
     };
-}
-
-function bookOf(...sheets: ListedSheet[]): Book {
-    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
 }
 
 function lines(rows: boolean, insert: boolean, index: number, count = 1, like?: number, sheet = 'a'): LinesOp {

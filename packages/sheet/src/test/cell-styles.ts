@@ -2,6 +2,7 @@
 
 import type { CellFormatStyle, ComputeMap } from '../engine/conditional-format';
 import { evaluateConditionalFormat } from '../engine/conditional-format';
+import { conditionalStyles } from '../state/modules/condition-format';
 
 export function byCell(styles: ComputeMap): Record<string, CellFormatStyle> {
     return Object.fromEntries(
@@ -11,3 +12,6 @@ export function byCell(styles: ComputeMap): Record<string, CellFormatStyle> {
 
 export const stylesOf = (...args: Parameters<typeof evaluateConditionalFormat>) =>
     byCell(evaluateConditionalFormat(...args));
+
+// The same through the modules, which take the rules from the sheets' context.
+export const stylesIn = (...args: Parameters<typeof conditionalStyles>) => byCell(conditionalStyles(...args));

@@ -14,7 +14,6 @@ import type {
 import { LOOK_KEYS, RUN_KEYS } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import { countCalls } from '@workspace/lib/test/count-calls';
-import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { names } from '../../../engine/book/apply-format';
 import { inputOfBlocks, textContent } from '../../../engine/book/apply-input';
@@ -26,7 +25,7 @@ import { inputOp } from '../../book';
 import { DrawnCases, seedChunks } from '../../seeds';
 import { LATER, randomBookContent, randomFormatOp, randomInputOp, randomLineReaderOp, randomRecordOp } from './batches';
 import type { Book, Random } from './book-fixtures';
-import { below, randomOf } from './book-fixtures';
+import { below, randomOf, sheetOf } from './book-fixtures';
 import { bytes } from './bytes';
 import type { Model } from './model';
 import { modelAfter, modelOf } from './model';
@@ -35,26 +34,25 @@ const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 // Runs that disagree on bold, so a format of bold cannot say them back.
 const RICH: Run[] = [{ v: 'bold ', bl: 1 }, { v: 'plain' }];
 
-function sheetOf(id: string, order: string, part: Partial<ListedSheet> = {}): ListedSheet {
-    const fields = { name: id, order };
-    return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
-}
-
 function twoSheets(): Book {
-    const a = sheetOf('a', 'a0', {
-        cells: [
-            [0, 0, { v: 1 }],
-            [1, 0, { v: 2 }],
-            [5, 5, { s: RICH }],
-        ],
-        records: {
-            filter: { f: { rect: [30, 0, 40, 3] } },
-            filterColumn: { k: { filter: 'f', column: 1, rows: [] } },
-            comment: { c: { row: 3, column: 1 } },
-            image: { i: { index: 'a0', x: 1, y: 2, width: 30, height: 40, mediaName: 'i.png' } },
+    const a = sheetOf(
+        'a',
+        { order: 'a0' },
+        {
+            cells: [
+                [0, 0, { v: 1 }],
+                [1, 0, { v: 2 }],
+                [5, 5, { s: RICH }],
+            ],
+            records: {
+                filter: { f: { rect: [30, 0, 40, 3] } },
+                filterColumn: { k: { filter: 'f', column: 1, rows: [] } },
+                comment: { c: { row: 3, column: 1 } },
+                image: { i: { index: 'a0', x: 1, y: 2, width: 30, height: 40, mediaName: 'i.png' } },
+            },
         },
-    });
-    return bookFrom({ g: 1, now: 45_000, seed: 3, computed: false, sheets: [a, sheetOf('b', 'a1')] });
+    );
+    return bookFrom({ g: 1, now: 45_000, seed: 3, computed: false, sheets: [a, sheetOf('b', { order: 'a1' })] });
 }
 
 // A book after `written`, with its inverse, then after the peers' ops.
@@ -303,7 +301,10 @@ describe('engine/book/still-holding — stillHolding', () => {
                     now: 45_000,
                     seed: 3,
                     computed: false,
-                    sheets: [sheetOf('a', 'a0', { cells: [[0, 0, { f: typed }]] }), sheetOf('b', 'a1')],
+                    sheets: [
+                        sheetOf('a', { order: 'a0' }, { cells: [[0, 0, { f: typed }]] }),
+                        sheetOf('b', { order: 'a1' }),
+                    ],
                 });
             const written: Op[] = [{ kind: 'record', sheet: 'b', type: 'sheet', id: 'b', set: { name: 'Later' } }];
             const whole = new Workbook(book());
@@ -344,9 +345,9 @@ describe('engine/book/still-holding — stillHolding', () => {
                         seed: 3,
                         computed: false,
                         sheets: [
-                            sheetOf('a', 'a0', { cells: [[0, 0, { f: typed }]] }),
-                            sheetOf('b', 'a1'),
-                            sheetOf('c', 'a2'),
+                            sheetOf('a', { order: 'a0' }, { cells: [[0, 0, { f: typed }]] }),
+                            sheetOf('b', { order: 'a1' }),
+                            sheetOf('c', { order: 'a2' }),
                         ],
                     }),
                 );

@@ -11,17 +11,13 @@ import {
 } from '@workspace/lib/sheets/limits';
 import type { Placed, SheetContent, SheetOp } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
-import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import type { ListedCell } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, isSheetContent, listedBook, listedOf, withSheets } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
-import { canonical, engineTabs, FORMULAS, randomBook, randomOf, reversed, TAB_PLACE } from './book-fixtures';
+import { bookOf, canonical, engineTabs, FORMULAS, randomBook, randomOf, reversed, TAB_PLACE } from './book-fixtures';
 import { LAST_ROW, sheetOf } from './room-fixtures';
-
-function bookOf(...sheets: ListedSheet[]): Book {
-    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
-}
 
 function refusalOf(load: () => unknown): unknown {
     try {

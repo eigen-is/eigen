@@ -7,13 +7,13 @@ import type { Batch, InputOp, Op, Placed, SheetFields, SheetOp } from '@workspac
 import { opReferences } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
-import { addedSheets, bookFrom, listedBook, sheetAdd, withSheets } from '@workspace/lib/test/sheet-runs';
+import { addedSheets, listedBook, sheetAdd, withSheets } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
 import { listRule, sourceRule } from '../../state/factories/validations';
 import type { Book } from './book-fixtures';
-import { canonical, engineTabs, TAB_PLACE } from './book-fixtures';
+import { bookOf, canonical, engineTabs, sheetOf, TAB_PLACE } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
 import { chartData, chartOf, formulaRule, ref } from './records-fixtures';
@@ -23,24 +23,6 @@ const PARTS = newChartSpecParts(sampleChartSpec('column'));
 const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 // An id as long as an id may be, so a formula bound to it grows.
 const LONG_ID = 'c'.repeat(60);
-
-function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<ListedSheet> = {}): ListedSheet {
-    return {
-        id,
-        fields: { name: id, order: 'a0', ...fields },
-        cells: [],
-        looks: [],
-        bands: [],
-        rows: [],
-        columns: [],
-        records: {},
-        ...part,
-    };
-}
-
-function bookOf(...sheets: ListedSheet[]): Book {
-    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
-}
 
 function names(book: Workbook): string[] {
     return listedBook(book.content()).sheets.map((sheet) => sheet.fields.name);

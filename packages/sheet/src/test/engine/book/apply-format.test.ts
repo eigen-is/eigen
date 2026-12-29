@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import type {
-    Batch,
     CellAttrKey,
     CellAttrs,
     FormatOp,
@@ -12,13 +11,13 @@ import type {
     Span,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
-import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
-import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
+import { listedBook } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
+import { bookOf, expectValid } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
 import { LAST_COLUMN, LAST_ROW, sheetOf, WHOLE } from './room-fixtures';
@@ -35,10 +34,6 @@ const BOLD_RUNS: Run[] = [
     { v: 'one ', bl: 1 },
     { v: 'two', bl: 1 },
 ];
-
-function bookOf(...sheets: ListedSheet[]): Book {
-    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
-}
 
 function format(ranges: Rect[], set?: CellSet, clear?: CellClear, sheet = 'a'): FormatOp {
     return { kind: 'format', sheet, ranges, ...(set && { set }), ...(clear && { clear }) };
@@ -59,12 +54,6 @@ function cellsOf(book: Workbook, sheet = 'a'): ListedSheet['cells'] {
 
 function sheetContent(book: Workbook, sheet = 'a'): ListedSheet | undefined {
     return listedBook(book.content()).sheets.find(({ id }) => id === sheet);
-}
-
-// The inverse passes the validators as it is.
-function expectValid(ops: readonly Op[]): void {
-    const text = JSON.stringify({ g: 1, now: 1, seed: 1, ops: [...ops] } satisfies Batch);
-    expect(readBatch(text)).toEqual(JSON.parse(text));
 }
 
 // LAW 2 on one batch: the inverse restores the bytes, passes the validators, and its own inverse the bytes after. The
