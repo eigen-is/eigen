@@ -50,10 +50,10 @@ export function VersionHistoryMenu({
                 <DropdownMenuSubTrigger>
                     <History className="h-4 w-4" /> Version history
                 </DropdownMenuSubTrigger>
-                {/* One width, so the sentence of a failed load wraps instead of widening the menu. */}
-                <DropdownMenuSubContent className="w-60">
-                    {/* Only the list scrolls, so Delete history stays in view below a long one. */}
-                    <div className="max-h-64 overflow-y-auto">
+                <DropdownMenuSubContent>
+                    {/* Only the list scrolls, so Delete history stays in view below a long one. The width makes a failed
+                        load's sentence wrap, and stands here as a phone drops the panel's classes. */}
+                    <div className="max-h-64 w-60 overflow-y-auto">
                         {isPending && <LoadingState />}
                         {error && !versions && <LoadErrorState what="the version history" error={error} />}
                         {versions?.length === 0 && <DropdownMenuItem disabled>No versions yet</DropdownMenuItem>}
