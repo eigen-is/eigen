@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { CONTAINER_MEDIA_FOLDER } from '@workspace/lib/constants/container';
 import type { ServerStorageType } from '@workspace/lib/types/settings';
 import { SSEventType } from '@workspace/lib/types/sse';
-import { inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
+import { PATHS } from '../../lib/config/paths';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { storageUnavailable } from '../../lib/core';
 import { evictHome, getHome } from '../../lib/home/get-home';
@@ -125,11 +126,12 @@ describe('emptyTrash', () => {
         expect(await mount.getPath(file)).toBeNull();
     });
 
-    // Rows and objects straight into the metadata and the store, as 2,500 files trashed one at a time would leave them.
-    const seedTrash = async (
+    // Rows and objects straight into the metadata and the store, as files trashed one at a time would leave them.
+    // `objects` is the folder the store keeps its objects in.
+    const seedTrash = (
         count: number,
-        put = async (key: string) => writeFileSync(join(mount.dataDir, key), 'x'),
-    ): Promise<{ id: string; key: string }[]> => {
+        { objects = mount.dataDir, folder }: { objects?: string; folder?: string } = {},
+    ): { id: string; key: string }[] => {
         const files = Array.from({ length: count }, () => {
             const id = crypto.randomUUID();
             return { id, key: `${id}.bin` };
@@ -144,18 +146,31 @@ describe('emptyTrash', () => {
                         file: key,
                         name: `f-${start + i}.bin`,
                         type: 'file' as const,
-                        parentId: rootId,
+                        parentId: folder ?? rootId,
                         ownerId: home.user.id,
                         mimeType: 'application/octet-stream',
                         size: 1,
-                        trashedAt,
-                        trashedFrom: rootId,
+                        ...(folder === undefined && { trashedAt, trashedFrom: rootId }),
                     })),
                 )
                 .run();
         }
-        for (const { key } of files) await put(key);
+        for (const { key } of files) writeFileSync(join(objects, key), 'x');
         return files;
+    };
+
+    // A trashed folder of 1,000 files, which fills one request, and `loose` files beside it. The trash lists the newest
+    // first, so the folder's turn comes first. Its files cost one item, where trashed one at a time each costs its own.
+    const seedFullRequest = async (loose: number, objects = mount.dataDir) => {
+        const files = seedTrash(loose, { objects });
+        const { id } = await home.drive.createFolder(mount.id, rootId, 'Full request', home.user);
+        const inFolder = seedTrash(1000, { objects, folder: id });
+        await home.drive.deletePath(mount.id, id, home.user);
+        await mount.db
+            .update(paths)
+            .set({ trashedAt: new Date(Date.now() + 60 * 1000) })
+            .where(eq(paths.id, id));
+        return { items: [{ id }, ...files], loose: files, files: [...inFolder, ...files] };
     };
 
     const onDisk = async (files: { key: string }[]) =>
@@ -172,27 +187,28 @@ describe('emptyTrash', () => {
             ),
     });
 
-    test.each(['emptyTrash', 'permanentlyDeletePaths'] as const)(
-        '%s of 1,001 files trashed one at a time sends a request per thousand',
-        async (call) => {
-            const files = await seedTrash(1001);
-            const deleteMany = spyOn(mount.storage, 'deleteMany');
-            try {
-                await deleteAll(files)[call]();
-                expect(deleteMany.mock.calls.map(([keys]) => keys.length)).toEqual([1000, 1]);
-            } finally {
-                deleteMany.mockRestore();
-            }
-            expect(await mount.listTrash()).toEqual([]);
-            expect(await onDisk(files)).toBe(0);
-        },
-    );
+    test.each([
+        ['emptyTrash', '1,001 files trashed one at a time'],
+        ['permanentlyDeletePaths', 'a folder of 1,000 files and one more'],
+    ] as const)('%s of %s sends a request per thousand', async (call) => {
+        const loose = call === 'emptyTrash' ? seedTrash(1001) : undefined;
+        const { items, files } = loose ? { items: loose, files: loose } : await seedFullRequest(1);
+        const deleteMany = spyOn(mount.storage, 'deleteMany');
+        try {
+            await deleteAll(items)[call]();
+            expect(deleteMany.mock.calls.map(([keys]) => keys.length)).toEqual([1000, 1]);
+        } finally {
+            deleteMany.mockRestore();
+        }
+        expect(await mount.listTrash()).toEqual([]);
+        expect(await onDisk(files)).toBe(0);
+    });
 
     // A folder of 700,000 files is past what a spread into push can take as arguments, and every object still goes.
     test.each(['emptyTrash', 'permanentlyDeletePaths'] as const)(
         '%s of one item holding 700,000 files sends every key',
         async (call) => {
-            const files = await seedTrash(1);
+            const files = seedTrash(1);
             const permanentlyDelete = mount.permanentlyDeleteFromTrash.bind(mount);
             const huge = spyOn(mount, 'permanentlyDeleteFromTrash').mockImplementation(async (pathId) => {
                 await permanentlyDelete(pathId);
@@ -211,7 +227,7 @@ describe('emptyTrash', () => {
 
     // The rows are gone before the events, so an event that throws, as on a closing mount, still lets the objects go.
     test('a failed delete event is logged, and the objects still go', async () => {
-        const files = await seedTrash(2);
+        const files = seedTrash(2);
         const emit = spyOn(home.drive, 'emit').mockImplementation(() => {
             throw new Error('mount closing');
         });
@@ -230,7 +246,7 @@ describe('emptyTrash', () => {
     // The rows of a chunk go before its request, so a failed request leaves its objects behind, logged. The batch stops
     // there, and what it had not reached stays in the trash.
     test('a failed request fails the emptying, and the item it had not reached stays in the trash', async () => {
-        const files = await seedTrash(1001);
+        const { loose, files } = await seedFullRequest(1);
         const deleteMany = spyOn(mount.storage, 'deleteMany').mockImplementation(async () => {
             throw storageUnavailable(new Error('bucket down'));
         });
@@ -245,37 +261,32 @@ describe('emptyTrash', () => {
             deleteMany.mockRestore();
             warn.mockRestore();
         }
-        expect(await mount.listTrash()).toHaveLength(1);
+        expect((await mount.listTrash()).map(({ id }) => id)).toEqual(loose.map(({ id }) => id));
         expect(await onDisk(files)).toBe(1001);
     });
 
     // The request goes before the next file's rows, so a failed one fails exactly the files that stay in the trash.
     test('a failed request fails the selected file it held back and every later one, which stay in the trash', async () => {
-        const files = await seedTrash(1002);
+        const { items, loose } = await seedFullRequest(2);
         const deleteMany = spyOn(mount.storage, 'deleteMany').mockImplementation(async () => {
             throw storageUnavailable(new Error('bucket down'));
         });
         const warn = spyOn(console, 'warn').mockImplementation(() => {});
         try {
-            const result = await deleteAll(files).permanentlyDeletePaths();
-            expect(result.failed).toEqual([
-                { id: files[1000].id, message: 'Storage unavailable' },
-                { id: files[1001].id, message: 'Storage unavailable' },
-            ]);
+            const result = await deleteAll(items).permanentlyDeletePaths();
+            expect(result.failed).toEqual(loose.map(({ id }) => ({ id, message: 'Storage unavailable' })));
             expect(deleteMany).toHaveBeenCalledTimes(1);
         } finally {
             deleteMany.mockRestore();
             warn.mockRestore();
         }
-        expect((await mount.listTrash()).map((item) => item.id).sort()).toEqual(
-            [files[1000].id, files[1001].id].sort(),
-        );
+        expect((await mount.listTrash()).map(({ id }) => id).sort()).toEqual(loose.map(({ id }) => id).sort());
     });
 
     // Every row and object of the selection has gone or been logged by the time the last chunk fails, so the call says
     // nothing failed.
     test('a failed last request still answers the selection as deleted, and its objects stay behind, logged', async () => {
-        const files = await seedTrash(3);
+        const files = seedTrash(3);
         const deleteMany = spyOn(mount.storage, 'deleteMany').mockImplementation(async () => {
             throw storageUnavailable(new Error('bucket down'));
         });
@@ -293,12 +304,13 @@ describe('emptyTrash', () => {
     });
 
     test('an aborted download signal in the middle of an emptied trash still deletes the object of every row that went', async () => {
-        const files = await seedTrash(1001);
+        const { files } = await seedFullRequest(1);
         const permanentlyDelete = mount.permanentlyDeleteFromTrash.bind(mount);
-        let calls = 0;
-        const closing = spyOn(mount, 'permanentlyDeleteFromTrash').mockImplementation(async (pathId) => {
-            if (++calls === 600) mount.downloads.abort();
-            return permanentlyDelete(pathId);
+        // The rows of the folder went and no request has, so both requests come after it.
+        const closing = spyOn(mount, 'permanentlyDeleteFromTrash').mockImplementationOnce(async (pathId) => {
+            const removed = await permanentlyDelete(pathId);
+            mount.downloads.abort();
+            return removed;
         });
         const warn = spyOn(console, 'warn').mockImplementation(() => {});
         let logged: number;
@@ -321,9 +333,7 @@ describe('emptyTrash', () => {
         const warn = spyOn(console, 'warn').mockImplementation(() => {});
         try {
             await useStorage('s3');
-            const files = await seedTrash(1001, async (key) => {
-                await fake.store.write(key, Buffer.from('x'));
-            });
+            const { files } = await seedFullRequest(1, join(backing, PATHS.DRIVE.DATA_DIR));
             const refused = files[500];
             fake.faults.set(refused.key, 'deny');
 
