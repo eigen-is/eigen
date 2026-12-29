@@ -3,6 +3,7 @@
 // reader that decides what a missing value means, such as celebrationsOn or themeOf, sits beside its type,
 // so the API and every app read it the same way.
 
+import type { APPEARANCE_SIZE_KEYS } from '../constants/appearance';
 import type { CalendarItem, CalendarViewMode } from './calendar';
 import type { DriveViewPreferences } from './drive-view';
 import type { MountStorageType, S3Config, S3ConfigView } from './mount';
@@ -167,6 +168,26 @@ export type LandingLink = {
     url: string;
 };
 
+export type AppearanceSizes = Record<(typeof APPEARANCE_SIZE_KEYS)[number], number | null>;
+
+// How this server looks. What is empty or null is Eigen's own.
+export type ServerAppearance = {
+    // Shows in place of "eigen" in the wordmark, after the logo when there is one.
+    name: string;
+    // A data URL.
+    logo: string;
+    // As #rrggbb.
+    accentColor: string;
+    // Every app then wears the accent color instead of its own.
+    accentInApps: boolean;
+    // Sizes are in px.
+    radius: number | null;
+    topbarLine: boolean;
+    computer: AppearanceSizes;
+    phone: AppearanceSizes;
+    css: string;
+};
+
 export type ServerSettings = {
     quotas: {
         homeDataMaxMB: number;
@@ -203,6 +224,7 @@ export type ServerSettings = {
         links: LandingLink[];
         showInstall: boolean;
     };
+    appearance: ServerAppearance;
     notifications: {
         email: {
             guestOnAclAdd: boolean;

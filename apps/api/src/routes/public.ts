@@ -102,6 +102,7 @@ export const publicRouter = new Elysia({ name: 'public' })
             waitlistEnabled: settings.onboarding.waitlist.enabled,
             landingLinks: settings.landing.links,
             showInstall: settings.landing.showInstall,
+            appearance: settings.appearance,
             demoMode: isDemo(),
             mailEnabled: isMailAppEnabled(),
             publicLinks: arePublicLinksEnabled(),

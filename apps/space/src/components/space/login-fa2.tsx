@@ -7,7 +7,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { isExpiredSignIn, isWrongCode, loadIntoSession, useVerifyBackupCode, useVerifyTotp } from '@workspace/lib/auth';
 import { SIGN_IN_CODE_LENGTH } from '@workspace/lib/constants/auth';
 import { FIELD_MESSAGES } from '@workspace/lib/validation';
-import { Bar, Ket } from '@workspace/ui/components/braket';
+import { Bar, BrandName, Ket } from '@workspace/ui/components/braket';
 import { Button } from '@workspace/ui/components/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
 import { Checkbox } from '@workspace/ui/components/checkbox';
@@ -56,7 +56,9 @@ export function LoginFa2Page({ redirect }: { redirect?: string }) {
             <Card className="w-full max-w-md">
                 <CardHeader className="text-center">
                     <CardTitle className="eigen-heading">
-                        <span className="font-medium">eigen</span>
+                        <span className="font-medium">
+                            <BrandName />
+                        </span>
                         <span className="font-normal text-app">
                             <Bar />
                             {appName}

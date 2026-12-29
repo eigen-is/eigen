@@ -5,6 +5,7 @@
 // day, a failed read, a cut day, lines that could not be read and a log the server can't write each say so, and only
 // All's cut day points at the filter.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { DEFAULT_APPEARANCE } from '@workspace/lib/constants/appearance';
 import type { Reference } from '@workspace/lib/types/owner';
 import { parseReference, referenceKind } from '@workspace/lib/types/owner';
 import type { SecurityLogDay, SecurityLogKind, SecurityLogLine } from '@workspace/lib/types/security-log';
@@ -79,7 +80,10 @@ mock.module('@workspace/lib/admin', () => ({
 }));
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
-    usePublicConfig: () => ({ data: { orgId: 'o1', waitlistEnabled: false }, isLoading: false }),
+    usePublicConfig: () => ({
+        data: { orgId: 'o1', waitlistEnabled: false, appearance: DEFAULT_APPEARANCE },
+        isLoading: false,
+    }),
     // referenceKind throws on a value that is no reference, as the real hook does.
     usePeople: (refs: readonly Reference[]) =>
         Object.fromEntries(

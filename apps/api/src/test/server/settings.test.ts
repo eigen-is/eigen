@@ -1,12 +1,14 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import * as fs from 'node:fs';
+import { BRAND_NAME_MAX_LENGTH, DEFAULT_APPEARANCE } from '@workspace/lib/constants/appearance';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { S3Config } from '@workspace/lib/types/mount';
 import type { Reference } from '@workspace/lib/types/owner';
 import { teamOwnerId } from '@workspace/lib/types/owner';
+import type { PublicConfig } from '@workspace/lib/types/public';
 import type {
     HomeSizeResponse,
     MountSettings,
@@ -39,6 +41,7 @@ import {
     driveUpload,
     freshUser,
     getTestContext,
+    TEST_PNG_BYTES,
 } from '../setup';
 import { findOrFail, present } from '../wait-test-helpers';
 
@@ -164,6 +167,60 @@ describe('landing links', () => {
             body: JSON.stringify({ landing: { links: [{ title: '', url: 'https://ok.example' }] } }),
         });
         expect(res.status).toBe(422);
+    });
+});
+
+describe('appearance', () => {
+    let ctx: TestContext;
+
+    beforeAll(async () => {
+        ctx = await getTestContext();
+    });
+
+    // The server settings are the whole worker's.
+    afterAll(async () => {
+        await updateServerSettings({ appearance: DEFAULT_APPEARANCE });
+    });
+
+    const putAppearance = (appearance: object, token = ctx.alice.user.sessionToken) =>
+        authedRequest(token, '/settings/server', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ appearance }),
+        });
+    const publicAppearance = async () =>
+        (await assertJson<PublicConfig>(await ctx.app.handle(new Request('http://localhost/p/config')))).appearance;
+
+    test('a visitor without a login gets the look the owner saved, and null puts a size back', async () => {
+        const logo = `data:image/png;base64,${Buffer.from(TEST_PNG_BYTES).toString('base64')}`;
+        const look = { name: 'acme', logo, accentColor: '#7f22fe', css: '.app-topbar { color: red; }' };
+        expect((await putAppearance({ ...look, radius: 12, phone: { gutterX: 10 } })).status).toBe(200);
+        expect(await publicAppearance()).toEqual({
+            ...DEFAULT_APPEARANCE,
+            ...look,
+            radius: 12,
+            phone: { ...DEFAULT_APPEARANCE.phone, gutterX: 10 },
+        });
+
+        expect((await putAppearance({ radius: null, phone: { gutterX: null } })).status).toBe(200);
+        expect(await publicAppearance()).toEqual({ ...DEFAULT_APPEARANCE, ...look });
+    });
+
+    test.each([
+        ['a color that is more than a color', { accentColor: '#7f22fe; }' }],
+        ['a logo that is no picture', { logo: 'data:text/html;base64,AAAA' }],
+        ['a logo from another site', { logo: 'https://example.com/logo.png' }],
+        ['a gutter wider than a phone', { phone: { gutterX: 500 } }],
+        ['a name longer than the top bar', { name: 'a'.repeat(BRAND_NAME_MAX_LENGTH + 1) }],
+    ])('refuses %s', async (_what, appearance) => {
+        const before = await publicAppearance();
+        expect((await putAppearance(appearance)).status).toBe(422);
+        expect(await publicAppearance()).toEqual(before);
+    });
+
+    test('a member cannot change the look', async () => {
+        expect((await putAppearance({ name: 'bob' }, ctx.bob.user.sessionToken)).status).toBe(403);
+        expect((await publicAppearance()).name).not.toBe('bob');
     });
 });
 

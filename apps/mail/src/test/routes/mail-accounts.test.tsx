@@ -11,6 +11,7 @@
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { QueryClient } from '@tanstack/react-query';
 import type { HistoryState } from '@tanstack/react-router';
+import { DEFAULT_APPEARANCE } from '@workspace/lib/constants/appearance';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { drivePath } from '@workspace/ui/test/drive-path';
@@ -104,7 +105,8 @@ const NEARLY_FULL = {
 };
 
 async function answer(method: string, path: string, query: URLSearchParams, body: string): Promise<unknown> {
-    if (path === '/p/config') return { mailEnabled: true, mailDomain: 'example.org', ssoDomains: [] };
+    if (path === '/p/config')
+        return { mailEnabled: true, mailDomain: 'example.org', ssoDomains: [], appearance: DEFAULT_APPEARANCE };
     if (path === `/home/${ME}/my-teams`) return server.teams;
     if (path === `/home/${ME}/size`) return NEARLY_FULL;
     const [, area, ownerId, ...rest] = path.split('/');

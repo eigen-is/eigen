@@ -8,6 +8,7 @@
 // can be emptied and retyped, and Save refuses an empty one under its field. Only an owner with 2FA of their own gets
 // the switch that requires it.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { DEFAULT_APPEARANCE } from '@workspace/lib/constants/appearance';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
 import { SECURITY_LOG_DAYS_MAX, SECURITY_LOG_DAYS_MIN } from '@workspace/lib/constants/settings';
 import type { ServerSettingsView } from '@workspace/lib/types/settings';
@@ -35,6 +36,7 @@ const SETTINGS: ServerSettingsView = {
         ],
         showInstall: false,
     },
+    appearance: DEFAULT_APPEARANCE,
     notifications: {
         email: {
             guestOnAclAdd: true,

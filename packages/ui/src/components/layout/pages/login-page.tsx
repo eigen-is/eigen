@@ -32,6 +32,7 @@ import { useDialogPending } from '../../../hooks/use-dialog-pending';
 import { useReturnedSsoError } from '../../../hooks/use-returned-sso-error';
 import { Alert, AlertDescription } from '../../alert';
 import { Bar } from '../../braket/bar';
+import { BrandName } from '../../braket/brand-name';
 import { Ket } from '../../braket/ket';
 import { Button } from '../../button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../card';
@@ -117,7 +118,9 @@ export function LoginPage({ email: initialEmail, adminsOnly = false }: { email?:
             <Card className="w-full max-w-md">
                 <CardHeader className="text-center">
                     <CardTitle className="eigen-heading">
-                        <span className="font-medium">eigen</span>
+                        <span className="font-medium">
+                            <BrandName />
+                        </span>
                         <span className="font-normal text-app">
                             <Bar />
                             {appName}

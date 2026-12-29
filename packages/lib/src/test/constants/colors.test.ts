@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+    darkenColor,
     EIGEN_ACCENT_COLORS,
     EIGEN_ACCENT_COLORS_SHUFFLED,
     eigenColor,
@@ -199,7 +200,7 @@ describe('hexChannels', () => {
     });
 });
 
-describe('isLightColor and lightenColor', () => {
+describe('isLightColor, lightenColor and darkenColor', () => {
     test('read #rrggbb, with or without an alpha', () => {
         expect([isLightColor('#ffffff'), isLightColor('#000000'), isLightColor('#ffffff80')]).toEqual([
             true,
@@ -208,6 +209,7 @@ describe('isLightColor and lightenColor', () => {
         ]);
         expect(lightenColor('#000000', 0.5)).toBe('#808080');
         expect(lightenColor('#00000080', 0.5)).toBe('#808080');
+        expect(darkenColor('#ffffff', 0.5)).toBe('#808080');
     });
 
     test('leave a color that is no #rrggbb as it is, and count it as dark', () => {

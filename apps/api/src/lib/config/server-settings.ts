@@ -3,6 +3,7 @@
 // background jobs read them through getServerSettings; the org owner changes them through the settings route, and a
 // browser reads a view without the S3 secrets. A value the file doesn't hold has its default here.
 
+import { DEFAULT_APPEARANCE } from '@workspace/lib/constants/appearance';
 import type { S3Config } from '@workspace/lib/types/mount';
 import { EMPTY_S3, s3ConfigView } from '@workspace/lib/types/mount';
 import type { ServerSettings, ServerSettingsView } from '@workspace/lib/types/settings';
@@ -54,6 +55,7 @@ const settingsStore = new JsonStore<ServerSettings>(serverFs, SERVER_FILES.setti
         links: [],
         showInstall: false,
     },
+    appearance: DEFAULT_APPEARANCE,
     notifications: {
         email: {
             guestOnAclAdd: true,
@@ -86,8 +88,19 @@ export function getServerSettings(): ServerSettings {
 // What a browser reads, named group by group: each S3 config as its view, the owner's included, and the backups are
 // the owner's.
 export function serverSettingsView(owner: boolean): ServerSettingsView {
-    const { quotas, defaults, onboarding, guests, landing, notifications, mail, backups, sharing, security } =
-        getServerSettings();
+    const {
+        quotas,
+        defaults,
+        onboarding,
+        guests,
+        landing,
+        appearance,
+        notifications,
+        mail,
+        backups,
+        sharing,
+        security,
+    } = getServerSettings();
     const { storageType, s3Config } = defaults.mount;
     const { schedule, upload } = owner ? backups : DEFAULT_BACKUPS;
     return {
@@ -96,6 +109,7 @@ export function serverSettingsView(owner: boolean): ServerSettingsView {
         onboarding,
         guests,
         landing,
+        appearance,
         notifications,
         mail,
         backups: { schedule, upload: { enabled: upload.enabled, s3: s3ConfigView(upload.s3), keep: upload.keep } },

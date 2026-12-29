@@ -10,6 +10,7 @@ import {
     DatabaseBackup,
     Globe,
     KeyRound,
+    Palette,
     ScrollText,
     Settings,
     UserPlus,
@@ -88,6 +89,12 @@ export function AdminSidebar({ condensed = false, isOwner = false, waitlistEnabl
                         icon={<DatabaseBackup className="h-4 w-4" />}
                         label="Backups"
                         to="/backups"
+                        condensed={condensed}
+                    />
+                    <SidebarItem
+                        icon={<Palette className="h-4 w-4" />}
+                        label="Appearance"
+                        to="/appearance"
                         condensed={condensed}
                     />
                     <SidebarItem

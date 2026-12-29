@@ -1,5 +1,6 @@
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
+import { DEFAULT_APPEARANCE } from '@workspace/lib/constants/appearance';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
 import type { PublicConfig } from '@workspace/lib/types/public';
@@ -136,6 +137,7 @@ const CONFIG: PublicConfig = {
     waitlistEnabled: false,
     landingLinks: [],
     showInstall: false,
+    appearance: DEFAULT_APPEARANCE,
     demoMode: false,
     mailEnabled: true,
     publicLinks: false,

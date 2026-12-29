@@ -16,7 +16,7 @@ import {
 } from '@workspace/lib/api';
 import { useAuth, useIsGuest, useMyReference } from '@workspace/lib/auth';
 import { useUnreadNotificationCount } from '@workspace/lib/notification';
-import { useDemoMode, useEnabledApps } from '@workspace/lib/public';
+import { useBrand, useDemoMode, useEnabledApps } from '@workspace/lib/public';
 import { useTheme } from '@workspace/lib/space';
 import { THEMES } from '@workspace/lib/types/settings';
 import { cn } from '@workspace/ui/lib/utils';
@@ -246,13 +246,14 @@ export function Topbar({ rootRoute }: TopbarProps) {
     const { appName, documentTitle, documentPeople, isMobile } = useLayout();
     const auth = useAuth();
     const isGuest = useIsGuest();
+    const { inWords: brand } = useBrand();
     const { data: unreadCount = 0 } = useUnreadNotificationCount(auth.user?.id ?? '');
 
     useEffect(() => {
-        const name = appName ? `eigen|${appName}⟩` : 'eigen';
+        const name = appName ? `${brand}|${appName}⟩` : brand;
         const base = documentTitle ? `${documentTitle} — ${name}` : name;
         document.title = unreadCount > 0 ? `(${unreadCount}) ${base}` : base;
-    }, [appName, documentTitle, unreadCount]);
+    }, [appName, brand, documentTitle, unreadCount]);
 
     return (
         <header className="app-topbar">

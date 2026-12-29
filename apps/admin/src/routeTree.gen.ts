@@ -18,6 +18,7 @@ import { Route as AuthMembersRouteImport } from './routes/_auth.members'
 import { Route as AuthSecurityLogRouteImport } from './routes/_auth.security-log'
 import { Route as AuthTeamsRouteImport } from './routes/_auth.teams'
 import { Route as AuthUsersRouteImport } from './routes/_auth.users'
+import { Route as AuthOwnerAppearanceRouteImport } from './routes/_auth._owner.appearance'
 import { Route as AuthOwnerBackupsRouteImport } from './routes/_auth._owner.backups'
 import { Route as AuthOwnerGuestSettingsRouteImport } from './routes/_auth._owner.guest-settings'
 import { Route as AuthOwnerLandingPageRouteImport } from './routes/_auth._owner.landing-page'
@@ -69,6 +70,11 @@ const AuthUsersRoute = AuthUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AuthRoute,
 } as any)
+const AuthOwnerAppearanceRoute = AuthOwnerAppearanceRouteImport.update({
+  id: '/appearance',
+  path: '/appearance',
+  getParentRoute: () => AuthOwnerRoute,
+} as any)
 const AuthOwnerBackupsRoute = AuthOwnerBackupsRouteImport.update({
   id: '/backups',
   path: '/backups',
@@ -113,6 +119,7 @@ export interface FileRoutesByFullPath {
   '/security-log': typeof AuthSecurityLogRoute
   '/teams': typeof AuthTeamsRoute
   '/users': typeof AuthUsersRoute
+  '/appearance': typeof AuthOwnerAppearanceRoute
   '/backups': typeof AuthOwnerBackupsRoute
   '/guest-settings': typeof AuthOwnerGuestSettingsRoute
   '/landing-page': typeof AuthOwnerLandingPageRoute
@@ -129,6 +136,7 @@ export interface FileRoutesByTo {
   '/security-log': typeof AuthSecurityLogRoute
   '/teams': typeof AuthTeamsRoute
   '/users': typeof AuthUsersRoute
+  '/appearance': typeof AuthOwnerAppearanceRoute
   '/backups': typeof AuthOwnerBackupsRoute
   '/guest-settings': typeof AuthOwnerGuestSettingsRoute
   '/landing-page': typeof AuthOwnerLandingPageRoute
@@ -148,6 +156,7 @@ export interface FileRoutesById {
   '/_auth/security-log': typeof AuthSecurityLogRoute
   '/_auth/teams': typeof AuthTeamsRoute
   '/_auth/users': typeof AuthUsersRoute
+  '/_auth/_owner/appearance': typeof AuthOwnerAppearanceRoute
   '/_auth/_owner/backups': typeof AuthOwnerBackupsRoute
   '/_auth/_owner/guest-settings': typeof AuthOwnerGuestSettingsRoute
   '/_auth/_owner/landing-page': typeof AuthOwnerLandingPageRoute
@@ -166,6 +175,7 @@ export interface FileRouteTypes {
     | '/security-log'
     | '/teams'
     | '/users'
+    | '/appearance'
     | '/backups'
     | '/guest-settings'
     | '/landing-page'
@@ -182,6 +192,7 @@ export interface FileRouteTypes {
     | '/security-log'
     | '/teams'
     | '/users'
+    | '/appearance'
     | '/backups'
     | '/guest-settings'
     | '/landing-page'
@@ -200,6 +211,7 @@ export interface FileRouteTypes {
     | '/_auth/security-log'
     | '/_auth/teams'
     | '/_auth/users'
+    | '/_auth/_owner/appearance'
     | '/_auth/_owner/backups'
     | '/_auth/_owner/guest-settings'
     | '/_auth/_owner/landing-page'
@@ -280,6 +292,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthUsersRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/_auth/_owner/appearance': {
+      id: '/_auth/_owner/appearance'
+      path: '/appearance'
+      fullPath: '/appearance'
+      preLoaderRoute: typeof AuthOwnerAppearanceRouteImport
+      parentRoute: typeof AuthOwnerRoute
+    }
     '/_auth/_owner/backups': {
       id: '/_auth/_owner/backups'
       path: '/backups'
@@ -333,6 +352,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthOwnerRouteChildren {
+  AuthOwnerAppearanceRoute: typeof AuthOwnerAppearanceRoute
   AuthOwnerBackupsRoute: typeof AuthOwnerBackupsRoute
   AuthOwnerGuestSettingsRoute: typeof AuthOwnerGuestSettingsRoute
   AuthOwnerLandingPageRoute: typeof AuthOwnerLandingPageRoute
@@ -343,6 +363,7 @@ interface AuthOwnerRouteChildren {
 }
 
 const AuthOwnerRouteChildren: AuthOwnerRouteChildren = {
+  AuthOwnerAppearanceRoute: AuthOwnerAppearanceRoute,
   AuthOwnerBackupsRoute: AuthOwnerBackupsRoute,
   AuthOwnerGuestSettingsRoute: AuthOwnerGuestSettingsRoute,
   AuthOwnerLandingPageRoute: AuthOwnerLandingPageRoute,

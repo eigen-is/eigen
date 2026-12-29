@@ -345,6 +345,16 @@
         @apply text-2xs font-medium uppercase tracking-[0.08em] text-muted-foreground;
     }
 
+    /* The server's own logo in the wordmark, as high as a line of the text it stands in. */
+    .eigen-brand-logo {
+        display: inline-block;
+        height: 1.25em;
+        width: auto;
+        max-width: 8em;
+        object-fit: contain;
+        vertical-align: -0.25em;
+    }
+
     /* Title shown in a content toolbar (drive filter views, chat name, plain
        page titles). Thin weight and size to match the breadcrumb page; callsites
        add any wrapping layout. */

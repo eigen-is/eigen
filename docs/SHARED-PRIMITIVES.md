@@ -5,13 +5,13 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2977 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2991 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
 rather than inlining `queryClient.invalidateQueries`.
 
-## Components (365)
+## Components (366)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -31,6 +31,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `AvatarEditor` | `@workspace/ui/components/avatar-editor` | packages/ui/src/components/avatar-editor.tsx |
 | `Badge` | `@workspace/ui/components/badge` | packages/ui/src/components/badge.tsx |
 | `Bar` | `@workspace/ui/components/braket` | packages/ui/src/components/braket/bar.tsx |
+| `BrandName` | `@workspace/ui/components/braket` | packages/ui/src/components/braket/brand-name.tsx |
 | `EigenCyclingLogo` | `@workspace/ui/components/braket` | packages/ui/src/components/braket/eigen-cycling-logo.tsx |
 | `EigenLoader` | `@workspace/ui/components/braket` | packages/ui/src/components/braket/eigen-loader.tsx |
 | `EigenLogo` | `@workspace/ui/components/braket` | packages/ui/src/components/braket/eigen-logo.tsx |
@@ -421,7 +422,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PropertyHistoryContext` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/property-gesture.ts |
 | `FocusOriginContext` | `@workspace/ui/hooks/use-focus-return` | packages/ui/src/hooks/use-focus-return.ts |
 
-## Hooks (369)
+## Hooks (370)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -673,6 +674,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useMarkNotificationRead` | `@workspace/lib/notification` | packages/lib/src/core/notification/hooks/use-notifications.ts |
 | `useNotifications` | `@workspace/lib/notification` | packages/lib/src/core/notification/hooks/use-notifications.ts |
 | `useUnreadNotificationCount` | `@workspace/lib/notification` | packages/lib/src/core/notification/hooks/use-notifications.ts |
+| `useBrand` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useDemoMode` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useEnabledApps` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
 | `useHasMailAccount` | `@workspace/lib/public` | packages/lib/src/core/public/hooks/use-public.ts |
@@ -795,7 +797,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (574)
+## Types (576)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -917,6 +919,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `Address` | `@workspace/lib/types` | packages/lib/src/types/contact.ts |
 | `AddressObject` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `AdminUserRow` | `@workspace/lib/types` | packages/lib/src/types/admin.ts |
+| `AppearanceSizes` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `AssignableRole` | `@workspace/lib/types` | packages/lib/src/types/admin.ts |
 | `Attachment` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `AttachmentDraft` | `@workspace/lib/types` | packages/lib/src/types/chat.ts |
@@ -1085,6 +1088,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SendOutcome` | `@workspace/lib/types` | packages/lib/src/types/chat.ts |
 | `SentMailResult` | `@workspace/lib/types` | packages/lib/src/types/mail.ts |
 | `SeriesScope` | `@workspace/lib/types` | packages/lib/src/types/calendar.ts |
+| `ServerAppearance` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `ServerSettings` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `ServerSettingsSaved` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `ServerSettingsView` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
@@ -1374,7 +1378,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1639)
+## Utilities & constants (1649)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1824,6 +1828,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `COPY_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
 | `CREDENTIAL_PROVIDER_ID` | `@workspace/lib/constants` | packages/lib/src/constants/auth.ts |
 | `CUT_HOTKEY` | `@workspace/lib/constants` | packages/lib/src/constants/hotkeys.ts |
+| `darkenColor` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `DEFAULT_CALENDAR_COLOR` | `@workspace/lib/constants` | packages/lib/src/constants/calendar.ts |
 | `DEFAULT_CARD_COLOR` | `@workspace/lib/constants` | packages/lib/src/constants/colors.ts |
 | `DEFAULT_RELAY_PORT` | `@workspace/lib/constants` | packages/lib/src/constants/mail.ts |
@@ -1965,6 +1970,15 @@ rather than inlining `queryClient.invalidateQueries`.
 | `VCARD_MAX_BYTES` | `@workspace/lib/constants` | packages/lib/src/constants/contact.ts |
 | `WAITLIST_NOTES_MAX_LENGTH` | `@workspace/lib/constants` | packages/lib/src/constants/public.ts |
 | `XLSX_MIME` | `@workspace/lib/constants` | packages/lib/src/constants/mime.ts |
+| `APPEARANCE_SIZE_KEYS` | `@workspace/lib/constants/appearance` | packages/lib/src/constants/appearance.ts |
+| `APPEARANCE_SIZES` | `@workspace/lib/constants/appearance` | packages/lib/src/constants/appearance.ts |
+| `BRAND_NAME_MAX_LENGTH` | `@workspace/lib/constants/appearance` | packages/lib/src/constants/appearance.ts |
+| `CUSTOM_CSS_MAX_LENGTH` | `@workspace/lib/constants/appearance` | packages/lib/src/constants/appearance.ts |
+| `DEFAULT_APPEARANCE` | `@workspace/lib/constants/appearance` | packages/lib/src/constants/appearance.ts |
+| `LOGO_MAX_KB` | `@workspace/lib/constants/appearance` | packages/lib/src/constants/appearance.ts |
+| `LOGO_TYPES` | `@workspace/lib/constants/appearance` | packages/lib/src/constants/appearance.ts |
+| `RADIUS_DEFAULT` | `@workspace/lib/constants/appearance` | packages/lib/src/constants/appearance.ts |
+| `RADIUS_MAX` | `@workspace/lib/constants/appearance` | packages/lib/src/constants/appearance.ts |
 | `EMOJI_COMPONENTS` | `@workspace/lib/constants/font-slices` | packages/lib/src/constants/font-slices.ts |
 | `FIRST_NON_ASCII` | `@workspace/lib/constants/font-slices` | packages/lib/src/constants/font-slices.ts |
 | `FONT_SLICES` | `@workspace/lib/constants/font-slices` | packages/lib/src/constants/font-slice-data.gen.ts |

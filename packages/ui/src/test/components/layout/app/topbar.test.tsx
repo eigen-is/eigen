@@ -7,6 +7,7 @@
 
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { getDemoEnterUrl, getSpaceAppUrl } from '@workspace/lib/api';
+import { DEFAULT_APPEARANCE } from '@workspace/lib/constants/appearance';
 import { referenceOf } from '@workspace/lib/types/owner';
 import type { ReactNode } from 'react';
 import { installHappyDom } from '../../../happy-dom';
@@ -189,6 +190,7 @@ test("a guest's account menu shows the session's name over their address", async
     const fetchSpy = spyOn(globalThis, 'fetch').mockImplementation(
         Object.assign(
             async (input: URL | RequestInfo, init?: RequestInit) => {
+                if (String(input).endsWith('/p/config')) return Response.json({ appearance: DEFAULT_APPEARANCE });
                 if (!String(input).endsWith('/users/lookup')) return Response.json([]);
                 const { ids }: { ids: string[] } = JSON.parse(String(init?.body ?? '{"ids":[]}'));
                 return Response.json(

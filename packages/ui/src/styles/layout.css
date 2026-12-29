@@ -28,6 +28,7 @@
 @layer base {
     :root {
         --app-topbar-h: 48px;
+        --app-topbar-line: 0px;
         --app-toolbar-h: 48px;
         --app-statusbar-h: 32px;
 
@@ -80,6 +81,7 @@
     .app-topbar {
         flex-shrink: 0;
         height: var(--app-topbar-h);
+        border-bottom: var(--app-topbar-line) solid var(--border);
         background-color: var(--topbar-bg);
     }
 

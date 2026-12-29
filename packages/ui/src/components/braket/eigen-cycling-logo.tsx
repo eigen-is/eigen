@@ -1,7 +1,12 @@
+// The large wordmark of the start page and the landing page. It starts with the server's own name or logo in the
+// foreground color and cycles through every enabled app, whose name and bra-ket have the app's color, as in the top
+// bar's AppLogo. Size and spacing come from `className`.
+
 import { useEnabledApps } from '@workspace/lib/public';
 import { useEffect, useState } from 'react';
 import { cn } from '../../lib/utils';
 import { Bar } from './bar';
+import { BrandName } from './brand-name';
 import { Ket } from './ket';
 
 type EigenCyclingLogoProps = {
@@ -10,9 +15,6 @@ type EigenCyclingLogoProps = {
 
 const CYCLE_MS = 2000;
 
-// Animated "eigen|app⟩" wordmark that cycles through every enabled app. Matches the
-// topbar AppLogo color split: "eigen" in the foreground, the bra-ket and app
-// name in the app's own color. Size and spacing come from `className`.
 export function EigenCyclingLogo({ className }: EigenCyclingLogoProps) {
     const shown = useEnabledApps();
     const [appIndex, setAppIndex] = useState(0);
@@ -27,7 +29,9 @@ export function EigenCyclingLogo({ className }: EigenCyclingLogoProps) {
 
     return (
         <div className={cn('select-none', className)}>
-            <span className="text-foreground font-medium">eigen</span>
+            <span className="text-foreground font-medium">
+                <BrandName />
+            </span>
             <span className="font-normal" style={{ color: app.color }}>
                 <Bar />
                 {app.name.toLowerCase()}

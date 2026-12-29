@@ -4,6 +4,13 @@
 // everywhere or deactivating them, and the mark that lets a member sign in with SSO. Every route needs an admin or the
 // owner, and each change goes into the security log.
 
+import {
+    APPEARANCE_SIZES,
+    BRAND_NAME_MAX_LENGTH,
+    CUSTOM_CSS_MAX_LENGTH,
+    LOGO_MAX_KB,
+    RADIUS_MAX,
+} from '@workspace/lib/constants/appearance';
 import { BACKUP_KEEP_MAX } from '@workspace/lib/constants/backup';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
 import {
@@ -112,6 +119,39 @@ const backupSettingsBody = t.Object({
             keep: t.Optional(backupKeepSchema),
         }),
     ),
+});
+
+// Null puts Eigen's own size back.
+const sizeSchema = ({ label, min, max }: (typeof APPEARANCE_SIZES)[keyof typeof APPEARANCE_SIZES]) =>
+    t.Optional(
+        t.Nullable(
+            t.Integer({ minimum: min, maximum: max, error: `${label} must be a whole number from ${min} to ${max}` }),
+        ),
+    );
+
+const appearanceSizesBody = t.Object({
+    gutterX: sizeSchema(APPEARANCE_SIZES.gutterX),
+    gutterY: sizeSchema(APPEARANCE_SIZES.gutterY),
+    topbar: sizeSchema(APPEARANCE_SIZES.topbar),
+    toolbar: sizeSchema(APPEARANCE_SIZES.toolbar),
+});
+
+const appearanceBody = t.Object({
+    name: t.Optional(t.String({ maxLength: BRAND_NAME_MAX_LENGTH })),
+    // Base64 writes 3 bytes as 4 characters, after the data URL's own prefix.
+    logo: t.Optional(
+        t.String({
+            maxLength: Math.ceil((LOGO_MAX_KB * 1024) / 3) * 4 + 32,
+            pattern: '^(data:image/(svg\\+xml|png|webp);base64,[A-Za-z0-9+/]+={0,2})?$',
+        }),
+    ),
+    accentColor: t.Optional(t.String({ pattern: '^(#[0-9a-fA-F]{6})?$' })),
+    accentInApps: t.Optional(t.Boolean()),
+    radius: t.Optional(t.Nullable(t.Integer({ minimum: 0, maximum: RADIUS_MAX }))),
+    topbarLine: t.Optional(t.Boolean()),
+    computer: t.Optional(appearanceSizesBody),
+    phone: t.Optional(appearanceSizesBody),
+    css: t.Optional(t.String({ maxLength: CUSTOM_CSS_MAX_LENGTH })),
 });
 
 export const settingsRouter = new Elysia({ name: 'settings' })
@@ -240,6 +280,7 @@ export const settingsRouter = new Elysia({ name: 'settings' })
                         showInstall: t.Optional(t.Boolean()),
                     }),
                 ),
+                appearance: t.Optional(appearanceBody),
                 notifications: t.Optional(
                     t.Object({
                         email: t.Optional(

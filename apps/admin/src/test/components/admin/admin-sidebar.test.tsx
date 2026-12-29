@@ -1,6 +1,6 @@
 // The Admin sidebar groups its pages under People, Security and Server. Every admin sees Users, Teams and Guests under
 // People and the Security log under Security; the owner also sees the waitlist while it is on, Single sign-on and Guest
-// access after the Security log, and the Server section with Settings, Backups, Landing page and Onboarding, which an
+// access after the Security log, and the Server section with Settings, Backups, Appearance, Landing page and Onboarding, which an
 // admin who is not the owner doesn't see at all.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -56,6 +56,7 @@ test('the owner sees every section, Waitlist after Guests while it is on', async
         'Server',
         'Settings',
         'Backups',
+        'Appearance',
         'Landing page',
         'Onboarding',
     ]);

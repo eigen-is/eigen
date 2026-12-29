@@ -11,6 +11,7 @@ import {
     isRedirect,
     RouterProvider,
 } from '@tanstack/react-router';
+import { DEFAULT_APPEARANCE } from '@workspace/lib/constants/appearance';
 import { createElement } from 'react';
 import { installHappyDom } from '../../../happy-dom';
 import { renderInDocument } from '../../../render-in-document';
@@ -29,7 +30,7 @@ mock.module('@workspace/lib/auth', () => ({
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
     usePublicConfig: () => ({
-        data: { mailDomain: 'tuimel.example', demoMode: false, ssoDomains: [] },
+        data: { mailDomain: 'tuimel.example', demoMode: false, ssoDomains: [], appearance: DEFAULT_APPEARANCE },
         isPending: false,
     }),
     useDemoMode: () => false,

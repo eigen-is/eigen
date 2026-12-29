@@ -381,12 +381,21 @@ export function readableTextColor(background: string): '#000' | '#fff' {
 
 // A #rrggbb or #rrggbbaa color moved toward white by an amount from 0 to 1, as #rrggbb. Any other color stays as it is.
 export function lightenColor(hex: string, amount: number): string {
+    return moveColor(hex, amount, 255);
+}
+
+// The same toward black.
+export function darkenColor(hex: string, amount: number): string {
+    return moveColor(hex, amount, 0);
+}
+
+function moveColor(hex: string, amount: number, target: 0 | 255): string {
     const channels = hexChannels(hex, [6, 8]);
     if (!channels) return hex;
     const { red, green, blue } = channels;
     return `#${[red, green, blue]
         .map((c) =>
-            Math.round(c + (255 - c) * amount)
+            Math.round(c + (target - c) * amount)
                 .toString(16)
                 .padStart(2, '0'),
         )

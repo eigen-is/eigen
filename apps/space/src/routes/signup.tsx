@@ -3,7 +3,7 @@
 
 import { createFileRoute } from '@tanstack/react-router';
 import { useValidateInviteToken } from '@workspace/lib/auth';
-import { Bar, Ket } from '@workspace/ui/components/braket';
+import { Bar, BrandName, Ket } from '@workspace/ui/components/braket';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@workspace/ui/components/card';
 import { ErrorState, LoadingState } from '@workspace/ui/components/layout/app';
 import { SignupForm } from '../components/space/signup-form';
@@ -30,7 +30,9 @@ function SignupPage() {
             <Card className="w-full max-w-md">
                 <CardHeader className="text-center">
                     <CardTitle className="eigen-heading">
-                        <span className="font-medium">eigen</span>
+                        <span className="font-medium">
+                            <BrandName />
+                        </span>
                         <span className="font-normal text-app">
                             <Bar />
                             signup

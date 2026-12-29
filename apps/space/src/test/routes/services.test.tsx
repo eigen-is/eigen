@@ -4,6 +4,7 @@
 // with a mailbox to read, their own or a team's, and names the address of each team's. A list that fails to load says
 // so, since the addresses it would add are missing.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { DEFAULT_APPEARANCE } from '@workspace/lib/constants/appearance';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -32,7 +33,10 @@ const teams: {
     error: Error | null;
 } = { data: undefined, error: null };
 mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => ({ ...teams, isLoading: false }) }));
-const config = { data: { mailEnabled: true, mailDomain: 'elsewhere.example' }, isPending: false };
+const config = {
+    data: { mailEnabled: true, mailDomain: 'elsewhere.example', appearance: DEFAULT_APPEARANCE },
+    isPending: false,
+};
 mock.module('@workspace/lib/public', () => ({
     ...realPublic,
     usePublicConfig: () => config,

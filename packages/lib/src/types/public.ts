@@ -4,7 +4,7 @@
 // without a photo has a picture drawn here, in their own color.
 
 import { lightenColor, userColor } from '../constants/colors';
-import type { LandingLink } from './settings';
+import type { LandingLink, ServerAppearance } from './settings';
 
 // The lookup's answer for one reference. A former member keeps a name and never an address, and an address names
 // only itself, never the member who holds it today. A visitor without a login gets only a member's or a team's name
@@ -57,6 +57,7 @@ export type PublicConfig = {
     waitlistEnabled: boolean;
     landingLinks: LandingLink[];
     showInstall: boolean;
+    appearance: ServerAppearance;
     demoMode: boolean;
     mailEnabled: boolean;
     publicLinks: boolean;

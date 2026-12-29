@@ -6,6 +6,7 @@
 // row. A send closes its own composer, and no mail the user opened meanwhile.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 import type { QueryClient } from '@tanstack/react-query';
+import { DEFAULT_APPEARANCE } from '@workspace/lib/constants/appearance';
 import { mailRow } from '@workspace/lib/test/mail-row';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { DraftUpdateOptions, EmailDraft, NewDraft } from '@workspace/lib/types/mail';
@@ -113,7 +114,8 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = Object.assign(
     async (input: string | URL | Request, init?: RequestInit) => {
         const { pathname } = new URL(input instanceof Request ? input.url : String(input));
-        if (pathname === '/p/config') return Response.json({ mailEnabled: true, mailDomain: 'example.org' });
+        if (pathname === '/p/config')
+            return Response.json({ mailEnabled: true, mailDomain: 'example.org', appearance: DEFAULT_APPEARANCE });
         if (pathname === `/home/${ME}/my-teams`) return Response.json([]);
         const method = init?.method ?? 'GET';
         const route = pathname.replace(`/mail/${ME}/`, '');
