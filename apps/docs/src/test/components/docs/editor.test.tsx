@@ -12,6 +12,7 @@ import { waitUntil } from '@workspace/lib/test/wait-until';
 import { receivePeers } from '@workspace/ui/test/awareness-peers';
 import { stubCanvasImageFonts } from '@workspace/ui/test/canvas-image';
 import { clickLink } from '@workspace/ui/test/click-link';
+import { cropHandle, drag } from '@workspace/ui/test/crop-gestures';
 import { field, messageBox, pressInBox, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { LAYOUT } from '@workspace/ui/test/layout-value';
@@ -1115,15 +1116,7 @@ const cropImage = (view: TiptapEditorHTMLElement) =>
 
 // A drop of the west handle: the handles run nw, ne, sw, se, n, s, w, e.
 async function dropWest(dx: number) {
-    const send = (type: string, target: EventTarget | undefined, clientX: number) =>
-        act(async () => {
-            target?.dispatchEvent(
-                new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX }),
-            );
-        });
-    await send('pointerdown', document.querySelectorAll('.eigen-crop-handle')[6], 0);
-    await send('pointermove', document, dx);
-    await send('pointerup', document, dx);
+    await drag(cropHandle('w'), dx, 0);
     endUndoStep();
 }
 
