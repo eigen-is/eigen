@@ -105,6 +105,15 @@ const OTHER_CONDITIONS = [
     [0, '[>0]0;"b"0', 'b0'],
 ] as const;
 
+// The day half in any letter case, as one letter or two. Excel's rows.
+const DAY_HALVES = [
+    [0.02, 'hh:mm a/p', '12:28 a'],
+    [0.52, 'h:mm A/p', '12:28 p'],
+    [0.52, 'h:mm a/P', '12:28 P'],
+    [0.52, 'h:mm AM/pm', '12:28 PM'],
+    [0.02, 'h:mm am/pm', '12:28 AM'],
+] as const;
+
 // numfmt defects, each with what it answers today and Excel's row. Half a second whose double lies under the half
 // rounds up.
 const NUMFMT_DEFECTS = [
@@ -157,6 +166,11 @@ describe('a number is shown as its 15 digit decimal', () => {
             expect([typed, valueAsText(value, `$#,##0${zeros};($#,##0${zeros})`)]).toEqual([typed, money]);
         }
     });
+});
+
+test.each(DAY_HALVES)('%p under %s names the half of the day', (value, fa, right) => {
+    expect(numberDisplay(value, fa)).toBe(right);
+    expect(valueAsText(value, fa)).toBe(right);
 });
 
 describe('a format with a condition', () => {

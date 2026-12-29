@@ -13,7 +13,7 @@
     "test": "bun test --isolate"
   },
   "dependencies": {
-    "@tanstack/react-hotkeys": "^1.0.1",
+    "@tanstack/react-hotkeys": "^1.1.0",
     "@workspace/formula": "workspace:*",
     "@workspace/lib": "workspace:*",
     "@workspace/ui": "workspace:*",
