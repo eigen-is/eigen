@@ -15,7 +15,7 @@ const at = (iso: string, timezone: string | null = 'Europe/Amsterdam', allDay = 
 describe('movedRule', () => {
     // The user opened the series itself, so what they typed is what the series becomes.
     const shift = (rrule: string, from: ReturnType<typeof at>, to: ReturnType<typeof at>) =>
-        movedRule(rrule, from, to, { from: seriesDay(from), to: seriesDay(to) }, true).rrule;
+        movedRule(rrule, from, to, { from: seriesDay(from), to: seriesDay(to) }).rrule;
     const monday = at('2026-12-14T08:00:00Z');
 
     test('a weekly day moves with the start, from Monday to Wednesday', () => {
@@ -230,13 +230,10 @@ describe('movedRule', () => {
         const typed = at('2027-01-08T00:00:00Z', null, true);
         const after = at('2026-12-04T15:00:00Z', NY);
         expect(
-            movedRule(
-                'FREQ=WEEKLY;BYDAY=TH;UNTIL=20270108T045959Z',
-                timed,
-                after,
-                { from: seriesDay(opened), to: seriesDay(typed) },
-                false,
-            ).rrule,
+            movedRule('FREQ=WEEKLY;BYDAY=TH;UNTIL=20270108T045959Z', timed, after, {
+                from: seriesDay(opened),
+                to: seriesDay(typed),
+            }).rrule,
         ).toBe('FREQ=WEEKLY;BYDAY=FR;UNTIL=20270109T045959Z');
     });
 
@@ -244,13 +241,10 @@ describe('movedRule', () => {
         const third = at('2026-12-17T15:00:00Z', NY);
         const typed = at('2026-12-17T00:00:00Z', null, true);
         expect(
-            movedRule(
-                'FREQ=MONTHLY;BYDAY=+1TH;UNTIL=20270108T045959Z',
-                timed,
-                allDay,
-                { from: seriesDay(third), to: seriesDay(typed) },
-                false,
-            ).rrule,
+            movedRule('FREQ=MONTHLY;BYDAY=+1TH;UNTIL=20270108T045959Z', timed, allDay, {
+                from: seriesDay(third),
+                to: seriesDay(typed),
+            }).rrule,
         ).toBe('FREQ=MONTHLY;BYDAY=+1TH;UNTIL=20270107');
     });
 });

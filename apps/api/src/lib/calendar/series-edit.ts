@@ -19,7 +19,7 @@ import {
     seriesDay,
 } from '../ical/wall-clock';
 import { eventForResource, validateEventInput } from './event-input';
-import { isSeriesMove, lengthOf, movedRule, seriesMoves, settleRule, truncateRRule } from './recurrence';
+import { firstFrom, isSeriesMove, lengthOf, movedRule, seriesMoves, settleRule, truncateRRule } from './recurrence';
 import { dateOf } from './series';
 import type { CreateEventArgs, Series } from './types';
 
@@ -173,12 +173,10 @@ function seriesEdits(
     // A date on a day of its own hands on only what the user typed now, so the move is that of its slot.
     const slot = { ...master, ...computeOccurrenceTimes(master, opened) };
     const move = { from: new Date(opened), to: new Date(dayOf(wall(slot)) + typedDays) };
-    // The series' own first date takes the start where the user puts it, whatever days its rule keeps.
-    const isFirst = opened === occurrenceDateToString(seriesDay(stored));
-    const isMoved = typedDays !== 0 || clock !== clockOf(held) || switched;
-    const kept = master.rrule ? movedRule(master.rrule, master, { allDay, timezone }, move, isFirst) : null;
+    const kept = master.rrule ? movedRule(master.rrule, master, { allDay, timezone }, move) : null;
+    const isMoved = !!kept?.along.days || clock !== clockOf(held) || switched;
     // A picked rule starts where the user put the date, but in the months the old one keeps.
-    const goesByRule = isMoved && kept && (!picked || kept.along.months !== null);
+    const goesByRule = kept && (!picked || kept.along.months !== null);
     const wallStart = (goesByRule ? kept.start.getTime() : dayOf(held) + typedDays) + clock;
     // A series nothing moved keeps its instant, which a wall clock can't always name twice.
     const startTime =
@@ -188,16 +186,17 @@ function seriesEdits(
     const rrule = picked || (isMoved && kept ? kept.rrule : master.rrule);
     const placed = { startTime, endTime, allDay, timezone, rrule };
     validateEventInput(placed);
+    // A picked rule may not name the day the user put the date on.
+    const goal = picked ? firstFrom(picked, move.to) : undefined;
     // An imported start its rule leaves out stays where it is until the user moves the series or picks a rule.
     const isSameDay = seriesDay(placed).getTime() === seriesDay(master).getTime();
-    const after = picked || !isSameDay ? settleRule(placed) : placed;
+    const after = goal || !isSameDay ? settleRule(placed, goal) : placed;
     const { moves, patches } =
         kept && isSeriesMove(master, after)
             ? seriesMoves(series, yields, after, {
                   move,
-                  isPut: !!picked || isFirst,
                   along: kept.along,
-                  picked: !!picked,
+                  picked: goal && { goal, typed: typedDays / DAY_MS },
               })
             : { moves: new Map<string, string | null>(), patches: new Map<string, EventPatch>() };
     const attendees = typed.data?.attendees;

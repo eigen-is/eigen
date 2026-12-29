@@ -158,12 +158,21 @@ test.each([0, 50, 100, 150, 200])('a moved series keeps its dates and its edits:
     }
 });
 
-test('an edited date moved in a set of days is kept, and no two edited dates share a day', () => {
-    for (let seed = 0; seed < 100; seed++) {
-        const { about, opened, keys, moves } = moveAtRandom(seed, true);
+test('a series of several days goes along by whole weeks, and every edited date with it', () => {
+    for (let seed = 0; seed < 200; seed++) {
+        const { about, rrule, old, opened, target, keys, now, moves } = moveAtRandom(seed, true);
+        const days = (Date.parse(target) - Date.parse(opened)) / DAY_MS;
+        const along = rrule.includes('WEEKLY') ? days - (days % 7) : 0;
+        expect({ about, now }).toEqual({ about, now: old.map((key) => later(key, along)) });
         const went = new Map(moves);
-        const places = keys.flatMap((key) => (went.has(key) ? (went.get(key) ?? []) : [key]));
-        expect({ about, days: new Set(places).size }).toEqual({ about, days: places.length });
-        expect({ about, opened: went.get(opened) }).not.toEqual({ about, opened: null });
+        const places = keys.map((key) => (went.has(key) ? went.get(key) : key));
+        // An extra date stays and keeps its day, so the opened date keeps its own key there.
+        const extras = keys.filter((key) => !old.includes(key));
+        const wanted = keys.map((key) => {
+            const place = extras.includes(key) ? key : later(key, along);
+            if (place === key || !extras.includes(place)) return place;
+            return key === opened ? key : null;
+        });
+        expect({ about, places }).toEqual({ about, places: wanted });
     }
 });

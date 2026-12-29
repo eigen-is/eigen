@@ -56,8 +56,10 @@ export function expandWallClock(
     // An older version stored such a rule, and every read of its calendar would hang.
     if (!stepsAhead(options)) return [];
     const start = tz ? wallClockDate(dtstart, tz) : dtstart;
+    const near = startNear(options, start, from);
+    const isLater = near > start;
 
-    return new RRule({ ...options, dtstart: startNear(options, start, from) })
+    return new RRule({ ...options, dtstart: isLater ? near : start })
         .between(from, to, true, (_d, len) => len < limit)
         .map((date) => ({
             startTime: tz ? fromWallClock(date, tz) : date,
@@ -65,21 +67,22 @@ export function expandWallClock(
         }));
 }
 
-// A later start that yields the same dates from `from` on, so an old series costs no more than a new one. It moves by
-// whole intervals and stays a full period before `from`, because BYSETPOS counts wrong in a period cut by its start.
-function startNear({ freq, interval, count }: Partial<Options>, start: Date, from: Date): Date {
+// A start near `from` that yields the same dates from there on, so an old series costs no more than a new one. It moves
+// by whole intervals and stays a full period before `from`, because BYSETPOS counts wrong in a period cut by its start.
+// For a `from` before the start it moves back, to where the interval steps onto the start.
+export function startNear({ freq, interval, count }: Partial<Options>, start: Date, from: Date): Date {
     if (count && count > 0) return start;
     const step = interval || 1;
     if (freq === RRule.DAILY || freq === RRule.WEEKLY) {
         const period = (freq === RRule.DAILY ? 1 : 7) * step * DAY_MS;
         const periods = Math.floor((from.getTime() - start.getTime()) / period) - 1;
-        return periods > 0 ? new Date(start.getTime() + periods * period) : start;
+        return new Date(start.getTime() + periods * period);
     }
     if (freq !== RRule.MONTHLY && freq !== RRule.YEARLY) return start;
     // Four years at a time keeps 29 February, except in 2100.
     const years = 4 * step;
     const jumps = Math.floor((from.getUTCFullYear() - 1 - start.getUTCFullYear()) / years);
-    const moved = inYear(start, start.getUTCFullYear() + Math.max(jumps, 0) * years);
+    const moved = inYear(start, start.getUTCFullYear() + jumps * years);
     return moved.getUTCDate() === start.getUTCDate() ? moved : start;
 }
 

@@ -68,8 +68,8 @@ describe('Who hears a scoped write of a series', () => {
         return [...mails, ...pushes].toSorted();
     }
 
-    // Eight Mondays with a mailed guest and a member, and a guest of 1 February alone.
-    async function invited() {
+    // Mondays with a mailed guest and a member, and a guest of 1 February alone.
+    async function invited(rrule = 'FREQ=WEEKLY;BYDAY=MO;COUNT=8') {
         const harness = await makeCalendar();
         const member = (await makeCalendar()).instance.home.user;
         const o: Home = {
@@ -85,7 +85,7 @@ describe('Who hears a scoped write of a series', () => {
                 startTime: new Date('2027-01-04T09:00:00Z'),
                 endTime: new Date('2027-01-04T10:00:00Z'),
                 allDay: false,
-                rrule: 'FREQ=WEEKLY;BYDAY=MO;COUNT=8',
+                rrule,
                 timezone: TZ,
                 data: { attendees },
             },
@@ -150,6 +150,17 @@ describe('Who hears a scoped write of a series', () => {
                 'member REQUEST series old',
             ].toSorted(),
         );
+    });
+
+    test('all, an edited first date moved in a set of weekdays: the guests of the next date hear nothing', async () => {
+        const { old, attendees, update } = await invited('FREQ=WEEKLY;BYDAY=MO,WE;COUNT=12');
+        const next = { attendees: [...attendees, guest('extra@else.test')] };
+        await update({ scope: 'this', occurrence: '2027-01-04', title: 'First' });
+        await update({ scope: 'this', occurrence: '2027-01-06', data: next });
+        await heard(old);
+        const tuesday = { startTime: new Date('2027-01-05T09:00:00Z'), endTime: new Date('2027-01-05T10:00:00Z') };
+        await update({ scope: 'all', occurrence: '2027-01-04', ...tuesday });
+        expect(await heard(old)).toEqual([`${SERIES_GUEST} REQUEST 01-04 old`, 'member REQUEST 01-04 old'].toSorted());
     });
 
     test('all: a guest dropped from the opened date leaves the series', async () => {

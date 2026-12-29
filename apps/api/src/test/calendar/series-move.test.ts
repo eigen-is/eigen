@@ -208,17 +208,17 @@ describe('A series that moves takes its edited and cancelled dates along', () =>
         ]);
     });
 
-    test('a set of weekdays moved a day and an hour keeps each edited date on its own day', async () => {
+    test('a set of weekdays moved a day and an hour takes the hour alone, its edited date too', async () => {
         const o = await organizer();
         const master = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;COUNT=5' });
         await except(o, master, '2027-01-06');
         await moveSeries(o, master, later(master, DAY + HOUR));
         expect(await shown(o.calendar, o.calendarId)).toEqual([
+            '2027-01-04T10:00:00.000Z Weekly',
             '2027-01-05T10:00:00.000Z Weekly',
             '2027-01-06T10:00:00.000Z Renamed',
             '2027-01-07T10:00:00.000Z Weekly',
             '2027-01-08T10:00:00.000Z Weekly',
-            '2027-01-11T10:00:00.000Z Weekly',
         ]);
     });
 
