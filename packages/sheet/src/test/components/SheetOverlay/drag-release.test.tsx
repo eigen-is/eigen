@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
@@ -83,6 +83,23 @@ test('a cell drag released over the range picker ends there', async () => {
     await drag(grid, CELLS, grid.at(1, 1), grid.at(4, 2), picker);
     await grid.send(CELLS, 'mousemove', grid.at(7, 5));
     expect(selectionText(grid.context(), 's1', true)).toBe('B2:C5');
+});
+
+// WebKit sends the last move and the release before the frame that would land the move.
+test.each([
+    ['selection', 'text', (grid: Grid) => selectionText(grid.context(), 's1', true), 'B2:C5'],
+    ['pick', '=', (grid: Grid) => grid.find(CELL_EDITOR).textContent, '=B2:C5'],
+] as const)('a %s released before the frame of the last move ends where the mouse is', async (_, text, read, held) => {
+    const grid = await mountEditing(text);
+    await grid.send(CELLS, 'mousedown', grid.at(1, 1));
+    const frame = spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    act(() => {
+        for (const type of ['mousemove', 'mouseup']) {
+            grid.find(CELLS).dispatchEvent(new MouseEvent(type, { bubbles: true, ...grid.at(4, 2) }));
+        }
+    });
+    frame.mockRestore();
+    expect(read(grid)).toBe(held);
 });
 
 // D5 holds text and is selected; the drop would move, fill or size what a peer's row brings under the drag.

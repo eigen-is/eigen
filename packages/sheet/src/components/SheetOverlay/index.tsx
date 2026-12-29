@@ -172,75 +172,69 @@ export const SheetOverlay: React.FC = () => {
     const pendingMouseMoveRef = useRef<MouseEvent | null>(null);
     const mouseMoveRafRef = useRef(0);
 
+    // A drag and a hover follow the mouse once a frame, at its last place.
+    const landMove = useCallback(() => {
+        cancelAnimationFrame(mouseMoveRafRef.current);
+        mouseMoveRafRef.current = 0;
+        const move = pendingMouseMoveRef.current;
+        if (!move) return;
+        pendingMouseMoveRef.current = null;
+        const held = cardHeld();
+        setContext((draftCtx) => {
+            const container = containerRef.current;
+            const cellArea = cellAreaRef.current;
+            const cellInput = cellInputRef.current;
+            if (!container || !cellArea || !cellInput) return;
+            // A drag, a scroll, a range pick or a menu or dialog portaled above the grid hovers no cell.
+            const hovered =
+                !held &&
+                !draftCtx.pickingRange &&
+                !draftCtx.selectionActive &&
+                !draftCtx.dragging &&
+                move.target instanceof Node &&
+                cellArea.contains(move.target);
+            const cell = hovered ? getCellRowColumn(draftCtx, move, cellArea) : null;
+            if (cell) {
+                // A link opens its card at once, and a comment closes it at once, as its own card opens.
+                if (getCellHyperlink(draftCtx, cell.r, cell.c) != null || hasComment(draftCtx, cell.r, cell.c)) {
+                    showLinkCard(draftCtx, cell.r, cell.c);
+                    debouncedShowLinkCard.cancel();
+                } else {
+                    debouncedShowLinkCard(cell.r, cell.c);
+                }
+            }
+            handleOverlayMouseMove(draftCtx, globalCache, move, cellInput, cellArea, container, fxInputRef.current);
+        });
+        // Outside the recipe, because a host's report sets its state.
+        const cellArea = cellAreaRef.current;
+        if (!cellArea || held) return;
+        hooksRef.current.onCommentHover?.(commentHoverAt(getContext(), move, cellArea));
+    }, [
+        cardHeld,
+        debouncedShowLinkCard,
+        getContext,
+        cellAreaRef,
+        cellInputRef,
+        fxInputRef,
+        globalCache,
+        hooksRef,
+        setContext,
+    ]);
+
     const onMouseMove = useCallback(
         (nativeEvent: MouseEvent) => {
             pendingMouseMoveRef.current = nativeEvent;
-            if (mouseMoveRafRef.current) return;
-            mouseMoveRafRef.current = requestAnimationFrame(() => {
-                mouseMoveRafRef.current = 0;
-                const move = pendingMouseMoveRef.current;
-                if (!move) return;
-                pendingMouseMoveRef.current = null;
-                const held = cardHeld();
-                setContext((draftCtx) => {
-                    const container = containerRef.current;
-                    const cellArea = cellAreaRef.current;
-                    const cellInput = cellInputRef.current;
-                    if (!container || !cellArea || !cellInput) return;
-                    // A drag, a scroll, a range pick or a menu or dialog portaled above the grid hovers no cell.
-                    const hovered =
-                        !held &&
-                        !draftCtx.pickingRange &&
-                        !draftCtx.selectionActive &&
-                        !draftCtx.dragging &&
-                        move.target instanceof Node &&
-                        cellArea.contains(move.target);
-                    const cell = hovered ? getCellRowColumn(draftCtx, move, cellArea) : null;
-                    if (cell) {
-                        // A link opens its card at once, and a comment closes it at once, as its own card opens.
-                        if (
-                            getCellHyperlink(draftCtx, cell.r, cell.c) != null ||
-                            hasComment(draftCtx, cell.r, cell.c)
-                        ) {
-                            showLinkCard(draftCtx, cell.r, cell.c);
-                            debouncedShowLinkCard.cancel();
-                        } else {
-                            debouncedShowLinkCard(cell.r, cell.c);
-                        }
-                    }
-                    handleOverlayMouseMove(
-                        draftCtx,
-                        globalCache,
-                        move,
-                        cellInput,
-                        cellArea,
-                        container,
-                        fxInputRef.current,
-                    );
-                });
-                // Outside the recipe, because a host's report sets its state.
-                const cellArea = cellAreaRef.current;
-                if (!cellArea || held) return;
-                hooksRef.current.onCommentHover?.(commentHoverAt(getContext(), move, cellArea));
-            });
+            mouseMoveRafRef.current ||= requestAnimationFrame(landMove);
         },
-        [
-            cardHeld,
-            debouncedShowLinkCard,
-            getContext,
-            cellAreaRef,
-            cellInputRef,
-            fxInputRef,
-            globalCache,
-            hooksRef,
-            setContext,
-        ],
+        [landMove],
     );
 
     const onMouseUp = useCallback(
         (nativeEvent: MouseEvent) => {
             // A click or a text selection in an open editor ends no drag, and the caret there stays put.
             if (!getContext().dragging) return;
+            // The last move can wait for a frame that comes after the release.
+            landMove();
             setContext((draftCtx, apply) => {
                 const cellArea = cellAreaRef.current;
                 const container = containerRef.current;
@@ -257,7 +251,7 @@ export const SheetOverlay: React.FC = () => {
                 );
             });
         },
-        [getContext, cellAreaRef, cellInputRef, fxInputRef, globalCache, setContext],
+        [getContext, landMove, cellAreaRef, cellInputRef, fxInputRef, globalCache, setContext],
     );
 
     // The field is cleared once shown, so the same refusal again warns again.
