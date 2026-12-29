@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, backup, restore, s3, cron]
 related: [self-hosting/move-to-another-server, self-hosting/update, admin/server-settings, admin/back-up-home, admin/backup-contents]
 order: 90
-updated: 2026-12-14
+updated: 2026-12-29
 ---
 
 Eigen backs up the whole server while it runs: every account's mail, files, contacts, and calendars, the settings, `.env.production`, and the key that signs your mail. Nobody is signed out and nothing stops. Set up a nightly backup, keep a copy off the server, and you can [put a backup back](#put-a-backup-back) with one command.
@@ -25,7 +25,7 @@ Each night Eigen makes a Full backup, checks it, and deletes the oldest nightly 
 
 When a user or team keeps files in an S3 bucket, **Include files in S3 buckets** appears too. See [Drives in an S3 bucket](#drives-in-an-s3-bucket).
 
-When a backup fails, has warnings, or does not reach the bucket, the owner gets a notification, and `./eigen status` shows it too. A warning names a user or team whose files are gone from their disk or bucket. That backup still restores, without those files.
+When a backup fails, has warnings, or does not reach the bucket, the owner gets a notification, and `./eigen status` shows it too. A warning names a user or team whose files are gone from their disk or bucket, or with a switched-off drive that can't be read, except a drive in an S3 bucket in a Full + S3 backup. That backup still restores, without those files.
 
 ## Keep a copy off the server
 
@@ -68,7 +68,7 @@ Backups land in `backups/` in the install folder, named `server-<why>-<level>-<d
 
 `./eigen backup` needs Eigen running. With Eigen stopped, a copy of `data/` and `.env.production` is a backup too.
 
-The list under **Server backups** shows each backup with its date, its level, and why it was made: **Scheduled**, **Manual**, or **Before an update**. It shows the size, and whether the backup verified and reached the bucket. Click **Not in this backup** on a row for any user or team that failed, or **Warnings** for files that were gone. **Restore** shows the commands for that backup, ready to copy. The **⋮** menu has **Upload to the bucket**, which sends a good backup again even if the bucket has it, and **Delete**. There is no download: a backup leaves the server by the bucket, or by a copy you make with `scp`.
+The list under **Server backups** shows each backup with its date, its level, and why it was made: **Scheduled**, **Manual**, or **Before an update**. It shows the size, and whether the backup verified and reached the bucket. Click **Not in this backup** on a row for any user or team that failed, or **Warnings** for files that were left out. **Restore** shows the commands for that backup, ready to copy. The **⋮** menu has **Upload to the bucket**, which sends a good backup again even if the bucket has it, and **Delete**. There is no download: a backup leaves the server by the bucket, or by a copy you make with `scp`.
 
 ::: grid columns="1"
 ![Backups: the nightly backup turned on, and a backup of the whole server made by hand, verified](/data/about/media/admin-still-backups.webp)

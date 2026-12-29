@@ -2,10 +2,10 @@
 // panel must draw the new value though the selection didn't change. Its W and H fields show and take cm, store px
 // and clamp as the grips do, coupled while Keep aspect ratio is on.
 import { afterEach, expect, test } from 'bun:test';
+import { answerUploads } from '@workspace/lib/test/answered-upload';
 import { type as typeInto } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
-import { answerUploads } from '../../fixtures/answered-upload';
 
 installHappyDom();
 
@@ -173,6 +173,11 @@ test.each([
     const input = field(placeholder);
 
     await type(input, value);
+    // The Enter that finishes a Japanese word, as Safari sends it.
+    await act(async () =>
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true })),
+    );
+    expect(editor.state.doc.nodeAt(2)?.attrs[attribute]).not.toBe(value);
     await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
 
     expect(editor.state.doc.nodeAt(2)?.attrs[attribute]).toBe(value);
@@ -616,8 +621,8 @@ test("a cropped, mirrored image's thumbnail shows the part the page shows, at mo
     function Panel() {
         const { startUpload } = useMediaResolver();
         useEffect(() => {
-            const { pendingName } = startUpload(new File(['png'], 'a.png', { type: 'image/png' }));
-            editor.commands.updateFigure({ mediaName: pendingName });
+            startUpload(new File(['png'], 'a.png', { type: 'image/png' }), 'a.png', () => {});
+            editor.commands.updateFigure({ mediaName: 'a.png' });
         }, [startUpload]);
         return createElement(FigurePropertiesPanel, { editor, onReplaceImage: () => {} });
     }

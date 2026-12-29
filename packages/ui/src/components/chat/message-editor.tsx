@@ -45,6 +45,8 @@ type MessageEditorProps = {
     initialText?: string;
     roomMembers: readonly RoomMember[];
     viewer: Reference | undefined;
+    // Off for an edit, which runs no command.
+    offersCommands?: boolean;
     autoFocus: boolean;
     onChange: (text: string) => void;
     onSubmit: () => void;
@@ -88,6 +90,7 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
         initialText = '',
         roomMembers,
         viewer,
+        offersCommands = true,
         autoFocus,
         onChange,
         onSubmit,
@@ -160,7 +163,7 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
         onChange(next);
     };
 
-    const slashTarget = getSlashTargetQuery(text);
+    const slashTarget = offersCommands ? getSlashTargetQuery(text) : null;
 
     // The @ list holds the room's members only, each with a reference. In a command's target, such as `/invite @gr`,
     // the person goes in as the target list would put them.
@@ -179,7 +182,7 @@ export const MessageEditor = forwardRef<MessageEditorHandle, MessageEditorProps>
     });
 
     const trimmed = text.trim();
-    const slashQuery = trimmed.startsWith('/') && !trimmed.includes(' ') ? trimmed : null;
+    const slashQuery = offersCommands && trimmed.startsWith('/') && !trimmed.includes(' ') ? trimmed : null;
     const slashListVisible = slashQuery !== null && !SLASH_COMMANDS.includes(slashQuery);
     const pickCommand = (command: string) => {
         const filled = command + (commandNeedsSpace(command) ? ' ' : '');

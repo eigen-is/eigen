@@ -1,7 +1,6 @@
-// The theme: the computer's own setting for a browser with no copy, such as a guest's, Light for a user who never
-// picked one, and what they picked read from their settings or, before those load, from this browser's copy. A pick
-// draws at once and saves in the background, without a toast.
-import { afterAll, beforeEach, expect, mock, test } from 'bun:test';
+// The theme: the computer's own setting until the user picks one, and what they picked read from their settings or,
+// before those load, from this browser's copy. A pick draws at once and saves in the background, without a toast.
+import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { THEME_COPY_KEY } from '@workspace/lib/constants/theme';
 import type { UserSettings } from '@workspace/lib/types/settings';
@@ -87,11 +86,27 @@ test('follows the computer for a guest, who has no settings, and the saved theme
     await loaded.unmount();
 });
 
-test('a user who never picked one is Light, and this browser keeps Light for next time', async () => {
+test('a user who never picked one follows the computer, whatever theme this browser drew before', async () => {
+    window.localStorage.setItem(THEME_COPY_KEY, 'light');
     const { latest, unmount } = await renderHook(() => useTheme(), client({}));
-    expect(latest.theme).toBe('light');
-    expect(window.localStorage.getItem(THEME_COPY_KEY)).toBe('light');
+    expect(latest.theme).toBe('system');
+    expect(window.localStorage.getItem(THEME_COPY_KEY)).toBe('system');
     await unmount();
+});
+
+test.each([
+    ['system', true, 'light'],
+    ['system', false, 'dark'],
+    ['dark', false, 'light'],
+    ['light', true, 'dark'],
+] as const)('a toggle from %s on a computer whose dark setting is %p picks %s', async (theme, matches, picked) => {
+    const matchMedia = spyOn(window, 'matchMedia').mockReturnValue({ ...window.matchMedia(''), matches });
+    const { latest, unmount } = await renderHook(() => useTheme(), client({ theme }));
+    await act(async () => latest.toggleTheme());
+    expect(saved).toEqual([{ theme: picked }]);
+    await act(async () => land());
+    await unmount();
+    matchMedia.mockRestore();
 });
 
 test('a pick draws before the save lands, and the save shows no toast', async () => {
@@ -119,8 +134,8 @@ test('picking the theme already drawn saves nothing', async () => {
 });
 
 test("before the settings load, this browser's copy draws the theme", async () => {
-    window.localStorage.setItem(THEME_COPY_KEY, 'system');
+    window.localStorage.setItem(THEME_COPY_KEY, 'dark');
     const { latest, unmount } = await renderHook(() => useTheme(), client());
-    expect(latest.theme).toBe('system');
+    expect(latest.theme).toBe('dark');
     await unmount();
 });

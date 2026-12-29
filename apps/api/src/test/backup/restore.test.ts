@@ -1,7 +1,16 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, jest, spyOn, test } from 'bun:test';
 import * as nodeFs from 'node:fs';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+    existsSync,
+    mkdtempSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    statSync,
+    utimesSync,
+    writeFileSync,
+} from 'node:fs';
 import * as nodeFsPromises from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import {
@@ -1453,6 +1462,7 @@ describe('Backup restore over a live user', () => {
     // longer matches the archive is a different person, and their home is not this archive's to
     // replace.
     test('refuses when the email no longer matches the archive, before the home is taken', async () => {
+        await getTestContext();
         const user = await createTestUser(emailOf('restore-email'), PASSWORD, 'Restore Email');
         const mountId = await firstMountId(user.sessionToken, user.id);
         const rootId = (
@@ -2057,6 +2067,29 @@ describe('Backup restore of one home judges, then takes the home', () => {
         });
         expect(existsSync(pathsModule.buildRestoreStagingDir(homeDir, jobId))).toBe(false);
         await expectNotTaken(user.id, before);
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+    });
+
+    // The folder it stands in goes right after, so a file passed over as missing would be lost without a word.
+    testUnlessRoot('a file the disk refuses to look at is still put in place', async () => {
+        const artifact = await backup(user.id, new Date(Date.now() + 98_000));
+        const unpackDir = mkdtempSync(join(TEST_DATA_DIR, 'restore-refused-'));
+        await extractArtifact(join(getBackupsDir(), artifact), unpackDir);
+        const { folder, manifest } = archiveModule.readUnpackedHome(unpackDir, user.id, artifact);
+        const dataDir = join(folder, 'home', 'mounts', mountId, PATHS.DRIVE.DATA_DIR);
+        const summary = present(
+            manifest.mounts.find((mount) => mount.id === mountId),
+            `${mountId} in the manifest`,
+        );
+        const bytes = readFileSync(join(dataDir, 'kept.txt'), 'utf8');
+
+        await whileUnreadable(join(dataDir, 'kept.txt'), 'folder', () =>
+            materializeModule.materializeMount(join(folder, 'home'), summary, 'refused'),
+        );
+
+        const placed = readdirSync(dataDir).map((name) => readFileSync(join(dataDir, name), 'utf8'));
+        expect(placed).toContain(bytes);
+        rmSync(unpackDir, { recursive: true, force: true });
         rmSync(join(getBackupsDir(), artifact), { force: true });
     });
 

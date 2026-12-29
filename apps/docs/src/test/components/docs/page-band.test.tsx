@@ -34,7 +34,7 @@ async function render(
 ) {
     function Margin() {
         const editors = useBandEditors({
-            media: useDocMedia(drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC })),
+            media: useDocMedia(drivePath({ name: 'Letter', mimeType: DRIVE_MIME_DOC }), doc),
             yDoc: doc,
             provider: null,
             editable: true,

@@ -10,7 +10,7 @@ import type { ReactNode } from 'react';
 import { Fragment } from 'react';
 import { useEigenDocEditorRoute } from '../../../hooks/use-eigen-doc-editor-route';
 import { DriveAccessDialog } from '../../drive/drive-access-dialog';
-import { EigenDocRouteStatus } from './eigen-doc-route-status';
+import { LoadStatus } from './error-state';
 import { RequestAccessView } from './request-access-view';
 
 // What every editor takes; an app adds its own props around these.
@@ -36,7 +36,6 @@ export function EigenDocEditorRoute({
     const { user } = useAuth();
     const {
         docInfo,
-        isError,
         error,
         refetch,
         path,
@@ -47,7 +46,7 @@ export function EigenDocEditorRoute({
         setAccessDialogOpen,
     } = useEigenDocEditorRoute(ownerId, mountId, pathId);
 
-    if (!docInfo) return <EigenDocRouteStatus isError={isError} error={error} onRetry={refetch} />;
+    if (!docInfo) return <LoadStatus what="this document" error={error} onRetry={refetch} />;
     if (!docInfo.canRead || !path) return <RequestAccessView ownerId={ownerId} mountId={mountId} pathId={pathId} />;
 
     // The resolver wraps the editor rather than living inside it, because an editor's own hooks read it, such as its

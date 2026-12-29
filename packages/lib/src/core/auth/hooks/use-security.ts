@@ -46,7 +46,7 @@ export function useHasPassword() {
         queryFn: user
             ? async () => {
                   const result = await authClient.listAccounts();
-                  if (result.error) throw authFailure(result.error, 'Failed to load your sign-in methods');
+                  if (result.error) throw authFailure(result.error);
                   return result.data;
               }
             : skipToken,
@@ -63,7 +63,7 @@ export function useTwoFactorEnabled() {
         queryFn: user
             ? async () => {
                   const result = await authClient.getSession();
-                  if (result.error) throw authFailure(result.error, 'Failed to load two-factor authentication');
+                  if (result.error) throw authFailure(result.error);
                   return result.data?.user.twoFactorEnabled ?? false;
               }
             : skipToken,

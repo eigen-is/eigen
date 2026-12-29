@@ -135,7 +135,7 @@ function PaletteRunnerInner({ mailOwnerOnScreen }: { mailOwnerOnScreen?: string 
     usePaletteShortcuts();
     const auth = useAuth();
     const { selection, selectionActions, docSearch, docSearchSession, docCommentSearch } = useCommandPalette();
-    const { theme, setTheme } = useTheme();
+    const { toggleTheme } = useTheme();
     const { openPreview } = usePreview();
     const hasMailbox = useHasMailbox();
     const hasMailAccount = useHasMailAccount();
@@ -144,8 +144,6 @@ function PaletteRunnerInner({ mailOwnerOnScreen }: { mailOwnerOnScreen?: string 
     // The palette hands out drive paths, and the preview takes subjects. It is memoized because
     // the palette context below is rebuilt whenever one of its parts changes.
     const openPathPreview = useCallback((path: DrivePath) => openPreview(subjectFromPath(path)), [openPreview]);
-
-    const toggleTheme = useCallback(() => setTheme(theme === 'dark' ? 'light' : 'dark'), [theme, setTheme]);
 
     const ownerId = auth.user?.id ?? '';
     const mailOwnerId = mailOwnerOnScreen ?? (hasMailbox ? ownerId : null);

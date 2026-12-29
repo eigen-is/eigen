@@ -3,7 +3,7 @@
 // the deadline. Then the final check: a graceful restart, the queue drains, every domain's final check, then every
 // revoke, the sweep and the summary, which `final` repeats alone on a kept stack or on one restored from a backup.
 
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
@@ -160,7 +160,6 @@ async function work(run: Run, domains: readonly Domain[]): Promise<void> {
 // After a graceful restart every read comes from disk; then the upload queues and Postfix's queue drain, and each
 // domain and the sweep check.
 export async function finalCheck(run: Run, domains: readonly Domain[]): Promise<boolean> {
-    rmSync(join(run.dir, 'final-check.json'), { force: true });
     const problems: Problem[] = [];
     say('final check: restarting eigen-api');
     await actOnApi(run, 'final-restart');

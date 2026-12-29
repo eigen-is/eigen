@@ -318,15 +318,18 @@ describe('Deleting a folder', () => {
         expect(idsIn(trashCur(user))).toEqual(['kept.1']);
     });
 
-    test.each(URL_SPECIAL_NAMES)('of %p deletes that folder and not %p', async (mailbox, sibling) => {
-        const user = await mailUser();
-        seedMaildirFolder(user.id, mailbox);
-        seedMaildirFolder(user.id, sibling);
-        seedMaildirFile(user.id, sibling, 'stays.1', makeEml('Stays'));
-        expect((await remove(user, mailbox)).status).toBe(200);
-        expect(folders(user)).toEqual([sibling]);
-        expect(idsIn(join(boxDir(user.id, sibling), 'cur'))).toEqual(['stays.1']);
-    });
+    test.each([...URL_SPECIAL_NAMES, ['Projects', 'ProjectsOld']])(
+        'of %p deletes that folder and not %p',
+        async (mailbox, sibling) => {
+            const user = await mailUser();
+            seedMaildirFolder(user.id, mailbox);
+            seedMaildirFolder(user.id, sibling);
+            seedMaildirFile(user.id, sibling, 'stays.1', makeEml('Stays'));
+            expect((await remove(user, mailbox)).status).toBe(200);
+            expect(folders(user)).toEqual([sibling]);
+            expect(idsIn(join(boxDir(user.id, sibling), 'cur'))).toEqual(['stays.1']);
+        },
+    );
 
     test('of a standard folder or of one that is gone is refused, and nothing moves', async () => {
         const user = await mailUser();

@@ -3,7 +3,7 @@
 // breaks as \n, a person as a mention token, the whole trimmed. A Radix dialog dismisses on Escape from a document
 // capture listener, which runs before the box hears the key, so Escape with a list open must close only the list.
 import { afterAll, expect, mock, test } from 'bun:test';
-import type { RoomMember } from '@workspace/lib/types/chat';
+import type { RoomMember, SendOutcome } from '@workspace/lib/types/chat';
 import type { Reference } from '@workspace/lib/types/owner';
 import { formatMention } from '@workspace/lib/validation';
 import { deleteBackward, messageBox, pressInBox, shownText, typeInBox } from '../../form-contract';
@@ -61,6 +61,8 @@ const inputProps = {
     onRemoveDriveAttachment: () => {},
 };
 
+const sendsAll = async (): Promise<SendOutcome> => 'sent';
+
 const listRows = () => [...document.querySelectorAll('li')];
 const rowTexts = () => listRows().map((row) => row.textContent ?? '');
 const button = (name: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
@@ -82,7 +84,7 @@ async function mountInDialog() {
                 null,
                 createElement(DialogTitle, null, 'Card'),
                 createElement(DialogDescription, null, 'Replies'),
-                createElement(ChatMessageInput, { ...inputProps, onSend: async () => true }),
+                createElement(ChatMessageInput, { ...inputProps, onSend: sendsAll }),
             ),
         ),
     );
@@ -105,12 +107,12 @@ async function mountSending(props: Partial<InputProps> = {}) {
     const sends: {
         content: string;
         files?: File[];
-        resolve: (filesTaken: boolean) => void;
+        resolve: (outcome: SendOutcome) => void;
         reject: () => void;
         break: (error: Error) => void;
     }[] = [];
     const onSend = (content: string, files?: File[]) =>
-        new WatchedSend<boolean>((resolve, reject) => {
+        new WatchedSend<SendOutcome>((resolve, reject) => {
             const rejectToasted = () => {
                 const error = new Error('server down');
                 onMutationError(error);
@@ -214,9 +216,24 @@ test('a local command clears its text and keeps the staged files (9)', async () 
     const { sends, box, send, stage, cleanup } = await mountSending();
     await stage(photo);
     await send('/help');
-    await act(async () => sends[0].resolve(false));
+    await act(async () => sends[0].resolve('ran'));
     expect(shownText(box)).toBe('');
     expect(stagedText()).toContain('photo.png');
+    await cleanup();
+});
+
+test('a refused command puts its text and the staged files back, unless the next message has begun (9)', async () => {
+    const { sends, box, send, stage, cleanup } = await mountSending();
+    await stage(photo);
+    await send('/invite nobody');
+    await act(async () => sends[0].resolve('refused'));
+    expect(shownText(box)).toBe('/invite nobody');
+    expect(stagedText()).toContain('photo.png');
+
+    await pressInBox(box, 'Enter');
+    await typeInBox(box, 'next');
+    await act(async () => sends[1].resolve('refused'));
+    expect(shownText(box)).toBe('next');
     await cleanup();
 });
 
@@ -273,7 +290,7 @@ test('a failed send leaves the next message alone when the user has started typi
 test('a send that succeeds leaves the box empty, and undo brings nothing back (10)', async () => {
     const { sends, box, send, cleanup } = await mountSending();
     await send('hello');
-    await act(async () => sends[0].resolve(true));
+    await act(async () => sends[0].resolve('sent'));
     expect(shownText(box)).toBe('');
     await act(async () => {
         box.commands.undo();
@@ -351,7 +368,7 @@ test('the Send button sends what the box holds', async () => {
 
 test('a read-only composer shows no box, only the line that says why (39)', async () => {
     const { unmount } = await renderInDocument(
-        createElement(ChatMessageInput, { ...inputProps, readOnly: true, onSend: async () => true }),
+        createElement(ChatMessageInput, { ...inputProps, readOnly: true, onSend: sendsAll }),
     );
     expect(document.querySelector('.ProseMirror')).toBeNull();
     expect(document.body.textContent).toContain('You have read-only access to this chat');
@@ -383,7 +400,7 @@ test('the box takes the focus as it opens unless the host turns that off, and on
     const elsewhere = document.createElement('button');
     document.body.append(elsewhere);
     elsewhere.focus();
-    const props = { ...inputProps, autoFocus: false, onSend: async () => true };
+    const props = { ...inputProps, autoFocus: false, onSend: sendsAll };
     const host = await mountRerenderable(props);
     const box = await messageBox();
     expect(document.activeElement).toBe(elsewhere);
@@ -815,9 +832,7 @@ test('the box keeps the look of the field it replaced, and grows to five lines b
 });
 
 test('the attach button is a named, flat icon button in the text color', async () => {
-    const { unmount } = await renderInDocument(
-        createElement(ChatMessageInput, { ...inputProps, onSend: async () => true }),
-    );
+    const { unmount } = await renderInDocument(createElement(ChatMessageInput, { ...inputProps, onSend: sendsAll }));
     const attach = document.querySelector('button[aria-label="Add attachment"]');
     expect(attach).not.toBeNull();
     expect(attach?.className).not.toContain('text-muted-foreground');
@@ -825,9 +840,7 @@ test('the attach button is a named, flat icon button in the text color', async (
 });
 
 test('the send button is named for what it does', async () => {
-    const { unmount } = await renderInDocument(
-        createElement(ChatMessageInput, { ...inputProps, onSend: async () => true }),
-    );
+    const { unmount } = await renderInDocument(createElement(ChatMessageInput, { ...inputProps, onSend: sendsAll }));
     expect(document.querySelector('button[aria-label="Send"]')).not.toBeNull();
     await unmount();
 });

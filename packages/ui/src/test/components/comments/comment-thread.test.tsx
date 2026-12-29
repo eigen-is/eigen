@@ -1,7 +1,8 @@
 // One comment thread stays mounted when its dialog moves to another card, and what waits to be sent belongs to the
 // thread it was typed in. Its messages sit under an Activity caption, a section of the card above them. Its reply box
 // takes the focus as it shows, unless its host says not to, as a column does for a thread a link opened. A visitor
-// without a login reads the card alone, with no loader and no reply box. Only a thread with replies shows a loader.
+// without a login reads the card alone, with no loader and no reply box. Only a thread with replies shows a loader,
+// and one whose messages failed to load says so under its card. An edit the server refuses keeps its box and its text.
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import { messageBox, pressInBox, shownText, typeInBox } from '../../form-contract';
@@ -20,7 +21,7 @@ const room: { messages: ChatMessage[] } & Record<string, unknown> = {
     roomMembers: [],
     readOnly: false,
     disabled: false,
-    handleSendMessage: async () => {},
+    handleSendMessage: async () => 'sent',
     handleEditMessage: async () => {},
     handleDeleteMessage: async () => {},
     driveAttachments: [],
@@ -53,6 +54,7 @@ const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { PreviewProvider } = await import('../../../components/preview-provider');
 const { UploadProvider } = await import('../../../components/upload-provider');
+const { onMutationError } = await import('@workspace/lib/api-error');
 const { CommentThread } = await import('../../../components/comments/comment-thread');
 
 const client = new QueryClient();
@@ -88,6 +90,36 @@ test('a draft stays behind when the thread moves to another card', async () => {
     await act(async () => root.render(thread('second')));
     expect(shownText(await messageBox())).toBe('');
     await act(async () => root.unmount());
+});
+
+test('a thread whose messages failed to load says so under its card', async () => {
+    room.messagesError = new Error('Server error (500)');
+    const { container, unmount } = await renderInDocument(
+        createElement(
+            QueryClientProvider,
+            { client },
+            createElement(
+                UploadProvider,
+                null,
+                createElement(
+                    PreviewProvider,
+                    null,
+                    createElement(CommentThread, {
+                        ownerId: 'u1',
+                        mountId: 'm1',
+                        pathId: 'doc',
+                        chatName: 'first',
+                        hasReplies: true,
+                        lead: createElement('p', null, 'The card'),
+                    }),
+                ),
+            ),
+        ),
+    );
+    expect(container.textContent).toContain('The card');
+    expect(container.textContent).toContain('Could not load messages. Server error (500)');
+    room.messagesError = null;
+    await unmount();
 });
 
 test('the messages sit under an Activity caption, a section under the card', async () => {
@@ -325,6 +357,66 @@ test('Up in an empty reply box edits the last own message, and Esc ends the edit
     expect(document.activeElement).toBe(reply.view.dom);
     room.messages = [];
     await act(async () => root.unmount());
+});
+
+// A rejection the list leaves unhandled fails this test by itself.
+test('an edit the server refuses keeps its box open with the text, and one it takes closes the box', async () => {
+    const asked: string[] = [];
+    const { handleEditMessage } = room;
+    room.handleEditMessage = async (_id: string, content: string) => {
+        asked.push(content);
+        if (!content.startsWith('/')) return;
+        const error = new Error('refused');
+        onMutationError(error);
+        throw error;
+    };
+    room.messages = [
+        {
+            id: 'm1',
+            author: ME,
+            type: 'message',
+            content: 'Hello',
+            attachments: null,
+            whisperTo: null,
+            replyTo: null,
+            editedAt: null,
+            createdAt: new Date('2026-11-25T09:00:00Z'),
+        },
+    ];
+    const { container, unmount } = await renderInDocument(
+        createElement(
+            UploadProvider,
+            null,
+            createElement(
+                PreviewProvider,
+                null,
+                createElement(CommentThread, {
+                    ownerId: 'u1',
+                    mountId: 'm1',
+                    pathId: 'doc',
+                    chatName: 'first',
+                    hasReplies: false,
+                }),
+            ),
+        ),
+    );
+    const boxes = () => container.querySelectorAll('.ProseMirror').length;
+    await pressInBox(await messageBox(container), 'ArrowUp');
+    const edit = await messageBox(container);
+    const save = async (text: string) => {
+        await act(async () => {
+            edit.commands.clearContent(true);
+        });
+        await typeInBox(edit, text);
+        await pressInBox(edit, 'Enter');
+    };
+    await save('/whisper Ada secret');
+    expect([boxes(), shownText(edit)]).toEqual([2, '/whisper Ada secret']);
+    await save('Hello again');
+    expect(asked).toEqual(['/whisper Ada secret', 'Hello again']);
+    expect(boxes()).toBe(1);
+    Object.assign(room, { messages: [], handleEditMessage });
+    await unmount();
 });
 
 test('a visitor reads the card above the thread, with no loader and no reply box', async () => {

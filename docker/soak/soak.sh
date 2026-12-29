@@ -15,9 +15,11 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd -P)
 CHECKOUT=$(cd "$HERE/../.." && pwd -P)
 
-# run_ts <run dir> [final]: run.ts from the checkout, its output in run.log; the summary on stdout.
+# run_ts <run dir> [final]: run.ts from the checkout, its output in run.log; the summary on stdout. What an earlier pass
+# found and summed up goes first, so a pass that dies early can't show it as its own.
 run_ts() {
     local code=0
+    rm -f "$1/final-check.json" "$1/summary.txt"
     echo "soak: run.ts is running; follow it with: tail -f $1/run.log"
     (cd "$CHECKOUT" && bun docker/soak/src/run.ts "$@") >>"$1/run.log" 2>&1 || code=$?
     if [ -f "$1/summary.txt" ]; then cat "$1/summary.txt"; fi
@@ -238,6 +240,8 @@ code=0
 run_ts "$DIR" || code=$?
 # A failed run's beliefs are no state an archive must match, so only a passing run does the round trip.
 if [ "$code" = 0 ]; then
+    # The first pass's PASS is not the run's.
+    rm -f "$DIR/summary.txt"
     if round_trip "$DIR"; then
         header "the final check again, on the restored server"
         run_ts "$DIR" final || code=$?

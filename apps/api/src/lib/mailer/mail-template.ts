@@ -15,6 +15,7 @@ import {
     stripEigenExtension,
 } from '@workspace/lib/types/drive';
 import type { AttachmentReference } from '@workspace/lib/types/drive-reference';
+import { findWebLinks } from '@workspace/lib/validation';
 import { getPublicAppUrl } from '../config/env';
 import { getPublicOrigin, isMemberDomainAddress } from '../config/server-config';
 
@@ -110,11 +111,18 @@ export function renderAttachmentLinksText(references: AttachmentReference[], rec
 }
 
 // An admin's template may hold a URL as plain text. One already in an `<a>` passes through, and the lookbehind skips one in
-// a quoted attribute, such as `<img src>`.
+// a quoted attribute, such as `<img src>`. An escaped quote or angle bracket ends a URL, as the character itself does.
 function autolinkUrls(html: string): string {
     return html.replace(
-        /(<a\s[^>]*>[\s\S]*?<\/a>)|(?<!["'])\b(https?:\/\/[^\s<>"']+)/gi,
-        (_, anchor, url) => anchor ?? `<a href="${url}" style="color:${EMAIL_LINK}">${url}</a>`,
+        /(<a\s[^>]*>[\s\S]*?<\/a>)|(?<!["'])\bhttps?:\/\/(?:(?!&(?:quot|#39|lt|gt);)[^\s<>"'])+/gi,
+        (match, anchor) => {
+            if (anchor) return anchor;
+            // The ; of an &amp; is no punctuation, so the search reads a letter there, which keeps every position.
+            const [link] = findWebLinks(match.replace(/(&#?\w+);/g, '$1x'));
+            if (!link) return match;
+            const url = match.slice(0, link.end);
+            return `<a href="${url}" style="color:${EMAIL_LINK}">${url}</a>${match.slice(link.end)}`;
+        },
     );
 }
 

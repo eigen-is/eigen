@@ -8,8 +8,7 @@ import { useOrgRole } from '@workspace/lib/admin';
 import { authClient } from '@workspace/lib/auth';
 import { usePublicConfig } from '@workspace/lib/public';
 import { isAdminRole } from '@workspace/lib/types/admin';
-import { Button } from '@workspace/ui/components/button';
-import { EmptyState, ErrorState, LoadingState, useLayout } from '@workspace/ui/components/layout/app';
+import { EmptyState, LoadErrorState, LoadingState, useLayout } from '@workspace/ui/components/layout/app';
 import { createAuthRouteOptions } from '@workspace/ui/components/layout/pages';
 import { useEffect, useRef } from 'react';
 
@@ -51,13 +50,7 @@ function AuthGuard() {
 
     // A failed background refetch keeps the role already known.
     if (roleError && role === undefined) {
-        return (
-            <ErrorState
-                message="Couldn't check your role."
-                detail={roleError.message}
-                action={<Button onClick={() => refetchRole()}>Try again</Button>}
-            />
-        );
+        return <LoadErrorState what="your role" error={roleError} onRetry={refetchRole} />;
     }
 
     if (!isAdmin) {

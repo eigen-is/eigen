@@ -114,6 +114,8 @@ export function EventFormFields({
                 value={details.title}
                 onChange={(title) => onDetailsChange({ title })}
                 problem={!details.title.trim() && FIELD_MESSAGES.titleMissing}
+                // For a form that comes in after its dialog opened, such as once the calendars loaded.
+                autoFocus
                 disabled={detailsDisabled}
                 inputClassName="text-lg border-0 border-b rounded-none px-0 focus-visible:ring-0 focus-visible:border-primary"
             />

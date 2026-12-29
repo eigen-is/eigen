@@ -7,7 +7,7 @@ import { escapeHtml } from '@workspace/lib/html';
 import type React from 'react';
 import { useContext } from 'react';
 import { WorkbookContext } from '../../context';
-import { editedCellLook, handleFormulaInput, loadCellFont, openCellEditor } from '../../state';
+import { activeCell, editedCellLook, handleFormulaInput, loadCellFont, openCellEditor } from '../../state';
 
 type ContentEditableProps = Omit<React.ComponentProps<'div'>, 'onInput' | 'onCompositionEnd'> & {
     allowEdit: boolean;
@@ -34,10 +34,8 @@ export const ContentEditable: React.FC<ContentEditableProps> = ({ allowEdit, cop
             // A typed key opened its cell already; a character without one, such as a picked emoji, does so here.
             if (input?.inputType !== 'insertText' || !input.data) return;
             if (!draftCtx.sheetFocused || draftCtx.pickingRange) return;
-            const last = draftCtx.selections?.at(-1);
-            if (last?.row_focus == null || last.column_focus == null) return;
-            const html = escapeHtml(input.data);
-            openCellEditor(draftCtx, last.row_focus, last.column_focus, { html, caret: 'end' });
+            const cell = activeCell(draftCtx);
+            if (cell) openCellEditor(draftCtx, cell.row, cell.column, { html: escapeHtml(input.data), caret: 'end' });
         });
         loadCellFont(editedCellLook(getContext()), editor.innerText);
     };

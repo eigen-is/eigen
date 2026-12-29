@@ -2,7 +2,7 @@
 // merges, a cell's CSS for the editor box and a copy as HTML, and range text such as referenceRange and selectionName.
 // The mouse and keyboard handlers, the overlay and the clipboard read them.
 
-import { quoteSheetName } from '@workspace/formula/text';
+import { GRID_COLUMNS, quoteSheetName } from '@workspace/formula/text';
 import { getFontFamily } from '@workspace/lib/constants/fonts';
 import { cellFontName, columnIndexToLabel, SHEET_DEFAULT_FONT_SIZE } from '@workspace/lib/sheets';
 import type { CellAttrs, Rect, SheetRef } from '@workspace/lib/sheets/ops';
@@ -36,6 +36,17 @@ export function mergeBorder(ctx: GridView, row: number, column: number) {
         row: [top === 0 ? -1 : ctx.visibledatarow[top - 1] - 1, ctx.visibledatarow[bottom], top, bottom],
         column: [left === 0 ? 0 : ctx.visibledatacolumn[left - 1], ctx.visibledatacolumn[right], left, right],
     };
+}
+
+// The merge a cell lies in, which holds its text in its first cell, or the cell alone.
+export function mergeOrCell(sheet: Sheet | undefined, row: number, column: number): Rect {
+    return sheet?.merge(row, column) ?? [row, column, row, column];
+}
+
+// Whether a merge covers the cell, so its first cell holds the text and this one shows none.
+export function isCovered(sheet: Sheet, row: number, column: number): boolean {
+    const [top, left] = mergeOrCell(sheet, row, column);
+    return top !== row || left !== column;
 }
 
 export function rectOf({ row, column }: SingleRange): Rect {
@@ -99,11 +110,16 @@ export function namedRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, range:
     return merge && sameRect(merge, rectOf(range)) ? { row: [row, row], column: [column, column] } : range;
 }
 
-// The last selection's name, which the screen reader's line gives too.
+// The last selection's name, which the screen reader's line gives too: a whole column B:B, a whole row 2:2 and a whole
+// sheet A:XFD, as the end laid out moves with the scroll.
 export function selectionName(context: Pick<Context, 'book' | 'currentSheetId' | 'selections'>): string {
     const last = context.selections?.at(-1);
     if (!(last && last.row_focus != null && last.column_focus != null)) return '';
-    return rangeLabel(context, context.currentSheetId, namedRange(context, last));
+    const { row, column, row_select, column_select } = last;
+    const name = (range: RangeOrWholeAxis) => rangeLabel(context, context.currentSheetId, range);
+    if (column_select) return name({ row: [null, null], column: row_select ? [0, GRID_COLUMNS - 1] : column });
+    if (row_select) return name({ row, column: [null, null] });
+    return name(namedRange(context, last));
 }
 
 // The cells a typed reference covers, such as a highlighted range in the formula bar.

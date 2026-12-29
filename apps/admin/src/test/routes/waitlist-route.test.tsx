@@ -1,7 +1,8 @@
 // The waitlist lists its entries alone until one is opened, which then shows beside the list as a detail column. X
 // closes it, back on the entry the row pushed, and never rejects the entry: Reject is its own button in the bar. A
 // member who is no admin gets no waitlist, only word that the page needs an admin, and a role read that failed says
-// that instead.
+// that instead. The waitlist, the teams and the sign-in providers say why they failed to load, and never that there are
+// none or that the one a link names is not found.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -31,6 +32,8 @@ const mutation = () => ({
     isPending: false,
 });
 const reject = mutation();
+const waitlist: { data: WaitlistEntry[] | undefined; error: Error | null } = { data: [entry], error: null };
+const failed = { data: undefined, error: new Error('Server error (500)') };
 // The signed-in user's role in the organization, which the Admin app's guard reads, and whether that read still runs
 // or failed.
 let myRole = 'owner';
@@ -59,7 +62,8 @@ mock.module('@workspace/lib/admin', () => ({
         refetch: refetchRole,
     }),
     useIsOrgOwner: () => true,
-    useWaitlistEntries: () => ({ data: [entry], isLoading: false }),
+    useWaitlistEntries: () => waitlist,
+    useTeams: () => failed,
     useAcceptWaitlistEntry: mutation,
     useRejectWaitlistEntry: () => reject,
     useResendWaitlistInvite: mutation,
@@ -69,7 +73,11 @@ mock.module('@workspace/lib/public', () => ({
     ...realPublic,
     usePublicConfig: () => ({ data: { orgId: 'o1', waitlistEnabled: true }, isLoading: false }),
 }));
-mock.module('@workspace/lib/settings', () => ({ ...realSettings, useServerSettings: readServerSettings }));
+mock.module('@workspace/lib/settings', () => ({
+    ...realSettings,
+    useServerSettings: readServerSettings,
+    useSsoProviders: () => failed,
+}));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/admin', () => realAdmin);
@@ -97,6 +105,7 @@ beforeEach(() => {
     refetchRole.mockClear();
     myRole = 'owner';
     roleRead = 'done';
+    Object.assign(waitlist, { data: [entry], error: null });
 });
 
 async function open(url: string) {
@@ -177,7 +186,7 @@ test('a failed role read says so with a way to try again, not that the page need
     roleRead = 'failed';
     await open('/waitlist');
     expect(entryRow()).toBeUndefined();
-    expect(document.body.textContent).toContain("Couldn't check your role.");
+    expect(document.body.textContent).toContain('Could not load your role. Network error');
     expect(document.body.textContent).not.toContain('You need admin access');
     await click([...document.querySelectorAll('button')].find((b) => b.textContent === 'Try again'));
     expect(refetchRole).toHaveBeenCalledTimes(1);
@@ -187,5 +196,23 @@ test('a failed background read keeps the page of an admin whose role is already 
     roleRead = 'refetchFailed';
     await open('/waitlist');
     expect(entryRow()).toBeDefined();
-    expect(document.body.textContent).not.toContain("Couldn't check your role.");
+    expect(document.body.textContent).not.toContain('Could not load your role.');
+});
+
+test.each([
+    { url: '/waitlist?entryId=w1', what: 'the waitlist', wrong: ['Entry not found', 'No pending entries'] },
+    { url: '/teams?teamId=t1', what: 'teams', wrong: ['Team not found', 'No teams yet.'] },
+    { url: '/sso?providerId=p1', what: 'sign-in providers', wrong: ['Provider not found'] },
+])('$what: a failed load says why, and calls nothing missing', async ({ url, what, wrong }) => {
+    Object.assign(waitlist, failed);
+    await open(url);
+    expect(document.body.textContent).toContain(`Could not load ${what}. Server error (500)`);
+    for (const words of wrong) expect(document.body.textContent).not.toContain(words);
+    expect(document.querySelectorAll('[aria-label="Loading"]').length).toBe(0);
+});
+
+test('while a tab of the waitlist loads the tabs stay, so another can be opened', async () => {
+    waitlist.data = undefined;
+    await open('/waitlist');
+    expect(document.querySelectorAll('[role="tab"]')).toHaveLength(4);
 });

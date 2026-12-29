@@ -4,6 +4,7 @@
 import { getMailMessageDownloadUrl } from '@workspace/lib/api';
 import { canReportSpam, MAILBOX_ARCHIVE, MAILBOX_JUNK, MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
 import { useMailAccount } from '@workspace/lib/mail';
+import { MAILBOX_ICONS } from '@workspace/lib/mailbox-icons';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
 import { isCalendarPart } from '@workspace/lib/types/mail';
 import { DropdownMenu, DropdownMenuContent } from '@workspace/ui/components/dropdown-menu';
@@ -11,7 +12,7 @@ import { KebabTrigger, Toolbar, TooltipButton } from '@workspace/ui/components/l
 import { MessageView } from '@workspace/ui/components/mail';
 import { Separator } from '@workspace/ui/components/separator';
 import { printDocument } from '@workspace/ui/lib/print-element';
-import { AlertTriangle, Archive, Forward, Inbox, Reply, ReplyAll, Trash2 } from 'lucide-react';
+import { Archive, Forward, Inbox, Reply, ReplyAll, Trash2 } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { CalendarInviteWidget } from './calendar-invite-widget';
 import { EmailContextMenu } from './email-context-menu';
@@ -55,17 +56,18 @@ export function EmailDetailToolbar({
                 {email.mailbox !== MAILBOX_ARCHIVE && (
                     <TooltipButton icon={Archive} tooltipText="Archive" onClick={() => onArchive(email.id)} />
                 )}
+                {/* Between the two, as the Archive and the Report spam icon look much alike. */}
+                <TooltipButton icon={Trash2} tooltipText="Delete" onClick={() => onDelete(email.id)} />
                 {email.mailbox === MAILBOX_JUNK && (
                     <TooltipButton icon={Inbox} tooltipText="Not spam" onClick={() => onNotSpam(email.id)} />
                 )}
                 {canReportSpam(email.mailbox) && (
                     <TooltipButton
-                        icon={AlertTriangle}
+                        icon={MAILBOX_ICONS[MAILBOX_JUNK]}
                         tooltipText="Report spam"
                         onClick={() => onReportSpam(email.id)}
                     />
                 )}
-                <TooltipButton icon={Trash2} tooltipText="Delete" onClick={() => onDelete(email.id)} />
             </div>
             <div className="flex items-center gap-1">
                 <TooltipButton icon={Reply} tooltipText="Reply" onClick={() => onReply(email.id)} />

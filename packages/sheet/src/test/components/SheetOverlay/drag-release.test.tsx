@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { SHEET_DEFAULT_COL_WIDTH, SHEET_DEFAULT_ROW_HEIGHT } from '@workspace/lib/sheets';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 
@@ -85,6 +85,36 @@ test('a cell drag released over the range picker ends there', async () => {
     expect(selectionText(grid.context(), 's1', true)).toBe('B2:C5');
 });
 
+// WebKit sends the last move and the release before the frame that would land the move.
+test.each([
+    ['selection', 'text', (grid: Grid) => selectionText(grid.context(), 's1', true), 'B2:C5'],
+    ['pick', '=', (grid: Grid) => grid.find(CELL_EDITOR).textContent, '=B2:C5'],
+] as const)('a %s released before the frame of the last move ends where the mouse is', async (_, text, read, held) => {
+    const grid = await mountEditing(text);
+    await grid.send(CELLS, 'mousedown', grid.at(1, 1));
+    const frame = spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    act(() => {
+        for (const type of ['mousemove', 'mouseup']) {
+            grid.find(CELLS).dispatchEvent(new MouseEvent(type, { bubbles: true, buttons: 1, ...grid.at(4, 2) }));
+        }
+    });
+    frame.mockRestore();
+    expect(read(grid)).toBe(held);
+});
+
+// A tap sends its move, its press and its release in one frame, and a drag this close to the edge scrolls the grid.
+test('a tap at the edge of the grid selects one cell and scrolls nothing', async () => {
+    const grid = await mount();
+    const frame = spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    for (const type of ['mousemove', 'mousedown', 'mouseup']) {
+        act(() => {
+            grid.find(CELLS).dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 895, clientY: 109 }));
+        });
+    }
+    frame.mockRestore();
+    expect([selectionText(grid.context(), 's1', true), grid.find('.sheet-cell-area').scrollLeft]).toEqual(['I6', 0]);
+});
+
 // D5 holds text and is selected; the drop would move, fill or size what a peer's row brings under the drag.
 test.each([
     ['a move of cells', '.sheet-cs-draghandle', (grid: Grid) => grid.at(4, 3), '.sheet-cell-selected-move'],
@@ -109,6 +139,34 @@ test.each([
         expect(grid.batches.length).toBe(1);
     },
 );
+
+// The grid shows the next sheet then, whose cells no one pressed.
+test.each([
+    ['a move of cells', '.sheet-cs-draghandle', (grid: Grid) => grid.at(4, 3)],
+    ['a fill', '.sheet-cs-fillhandle', (grid: Grid) => grid.at(4, 3)],
+    ['a row resize', '.sheet-rows-change-size', () => ROW_EDGE],
+    ['a column resize', '.sheet-cols-change-size', () => COLUMN_EDGE],
+    ['a freeze of rows', '.sheet-rows-freeze-handle', () => ({ clientX: -5, clientY: 1 })],
+    ['a freeze of columns', '.sheet-cols-freeze-handle', () => ({ clientX: 1, clientY: -5 })],
+] as const)('%s ends when a peer deletes the sheet, and its release writes nothing', async (_, handle, from) => {
+    const grid = await mount();
+    await grid.step((ctx) => changeSheet(ctx, 's2'));
+    await grid.pressCell(4, 3);
+    await grid.step((ctx) => changeSheet(ctx, 's1'));
+    await grid.pressCell(4, 3);
+    const { left, top } = grid.find(handle).style;
+    await grid.send(handle, 'mousedown', from(grid));
+    await grid.send(CELLS, 'mousemove', grid.at(7, 5));
+    await grid.peers({ kind: 'sheet', delete: ['s1'] });
+    await grid.send(CELLS, 'mousemove', grid.at(8, 5));
+    await grid.send(CELLS, 'mouseup', grid.at(8, 5));
+    expect([grid.context().currentSheetId, grid.batches]).toEqual(['s2', []]);
+    if (handle.includes('freeze')) {
+        expect([grid.find(handle).style.left, grid.find(handle).style.top]).toEqual([left, top]);
+    }
+    await drag(grid, handle, from(grid), grid.at(7, 5), CELLS);
+    expect(grid.batches.length).toBe(1);
+});
 
 test("a press on the selection's border that a peer's row ends leaves no preview, and the next drag moves", async () => {
     const grid = await mount();

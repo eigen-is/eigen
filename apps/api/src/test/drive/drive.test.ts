@@ -10,14 +10,17 @@ import {
 } from '@workspace/lib/types';
 import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DriveCopyResult } from '@workspace/lib/types/drive';
+import { newMediaName } from '@workspace/lib/validation';
 import { COMMENT_INDEX_DB_CONFIG } from '../../lib/chat/comment-db-config';
 import { comments } from '../../lib/chat/comment-schema';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { arePublicLinksEnabled, updateServerSettings } from '../../lib/config/server-settings';
+import { contentDisposition } from '../../lib/core/http';
 import { getSharedDrive } from '../../lib/drive/get-drive';
 import { getHome } from '../../lib/home/get-home';
 import type { Mount } from '../../lib/mount';
 import { getUserById } from '../../lib/user';
+import { seedEigendoc } from '../fixtures/golden-documents';
 import { mailing } from '../mail-test-helpers';
 import { testRef } from '../reference-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
@@ -45,6 +48,7 @@ import {
     getTestContext,
     TEST_PNG_BYTES,
 } from '../setup';
+import { testUnlessRoot, whileUnreadable } from '../unreadable-test-helpers';
 import { eventually, findOrFail, present } from '../wait-test-helpers';
 import { webdavRequest } from '../webdav/setup';
 
@@ -239,6 +243,21 @@ describe('Drive', () => {
             const buffer = await res.arrayBuffer();
             const text = new TextDecoder().decode(buffer);
             expect(text).toBe(testFileContent);
+        });
+
+        testUnlessRoot('a file the disk refuses is an outage to a reader, not a missing file', async () => {
+            const { id } = (await uploadTestFile()).uploaded;
+            const { drive } = await getHome(ctx.alice.user.id);
+            const file = present(await drive.downloadFile(aliceMountId, id), 'the stored file');
+            const download = () =>
+                authedRequest(
+                    ctx.alice.user.sessionToken,
+                    `/drive/${ctx.alice.user.id}/${aliceMountId}/file/${id}/download`,
+                );
+            await whileUnreadable(present(file.name, 'its path'), 'folder', async () => {
+                expect((await download()).status).toBe(503);
+            });
+            expect(await (await download()).text()).toBe(testFileContent);
         });
 
         test('download has content-disposition and cache headers', async () => {
@@ -2825,21 +2844,70 @@ describe('Drive', () => {
             expect(await downloadName(second.id)).toBe(`attachment; filename="${second.name}"`);
         });
 
-        test("two uploads of one name into a document's media/ both download under that name", async () => {
+        // The media folder of a new document, which is where an attachment and a picture go.
+        async function documentWithMedia(fileName: string): Promise<{ doc: DrivePath; media: DrivePath }> {
             const doc = await drivePost(token(), ownerId(), aliceMountId, `folder/${folder.id}/create/doc`, {
-                fileName: 'with-media',
+                fileName,
             });
-            const media = await (await getHome(ownerId())).drive.resolvePath(
-                aliceMountId,
-                `/${runFolderName}/DownloadNames/${doc.name}/media`,
-            );
-            if (!media) throw new Error('expected the media folder');
+            return { doc, media: await mediaOf(doc.id) };
+        }
+
+        async function mediaOf(docId: string): Promise<DrivePath> {
+            const inside = await (await getHome(ownerId())).drive.getFolderContents(aliceMountId, docId);
+            return findOrFail(inside, (child) => child.name === 'media');
+        }
+
+        test("two uploads of one name into a document's media/ both download under that name", async () => {
+            const { media } = await documentWithMedia('with-media');
             const first = await upload(media.id, 'photo.png');
             const second = await upload(media.id, 'photo.png');
             expect(second.name).not.toBe(first.name);
             for (const file of [first, second]) {
                 expect(await downloadName(file.id)).toBe('attachment; filename="photo.png"');
             }
+        });
+
+        // The document stores a picture's name before the upload, so the server may change nothing about it.
+        test('a picture is stored under the very name its document holds, and downloads under its own', async () => {
+            const { media } = await documentWithMedia('with-pictures');
+            const longest = 'é'.repeat(116);
+            for (const [own, downloaded] of [
+                ['photo.png', 'photo.png'],
+                ['a"b.png', 'a_b.png'],
+                ['100%22.png', '100_22.png'],
+                ['50% off %0A%0D.png', '50% off _0A_0D.png'],
+                ['a\tb.png', 'a_b.png'],
+                ['a\\b/c.png', 'a_b_c.png'],
+                ['e\u0301te\u0301.png', 'été.png'],
+                ['zon 🙂.png', 'zon 🙂.png'],
+                [`${'é'.repeat(300)}.png`, `${longest}.png`],
+                ['scan', 'scan'],
+                ['photo.tar.gz', 'photo.tar.gz'],
+            ]) {
+                const name = newMediaName(own);
+                const stored = await upload(media.id, name);
+                expect(stored.name).toBe(name);
+                expect(await downloadName(stored.id)).toBe(contentDisposition('attachment', downloaded));
+            }
+        });
+
+        test("a copied document's picture downloads under its own name", async () => {
+            const { doc, media } = await documentWithMedia('to-copy');
+            const { name } = await upload(media.id, newMediaName('photo.png'));
+            const { drive } = await getHome(ownerId());
+            const figure = { type: 'figure', attrs: { mediaName: name } };
+            // A copy keeps only the files its document names.
+            seedEigendoc((await drive.getCollabDocument(aliceMountId, doc.id)).doc, {
+                type: 'doc',
+                content: [{ type: 'paragraph', content: [figure] }],
+            });
+            const target = { targetOwnerId: ownerId(), targetMountId: aliceMountId, targetParentId: runFolderId };
+            const { copies } = await assertJson<DriveCopyResult>(
+                await driveCopy(token(), ownerId(), aliceMountId, [doc.id], target),
+            );
+            const copied = await drive.getFolderContents(aliceMountId, (await mediaOf(copies[0].id)).id);
+            const picture = findOrFail(copied, (file) => file.name === name);
+            expect(await downloadName(picture.id)).toBe('attachment; filename="photo.png"');
         });
     });
 

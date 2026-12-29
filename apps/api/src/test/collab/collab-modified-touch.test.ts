@@ -10,9 +10,10 @@ import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
 import { makeSpyConn, syncFrame, syncUpdateMessage } from '../collab-test-helpers';
 import type { TestContext } from '../setup';
-import { driveGet, drivePost, getTestContext } from '../setup';
+import { driveGet, drivePost, driveUpload, getTestContext, TEST_PNG_BYTES } from '../setup';
+import { present } from '../wait-test-helpers';
 
-// A document's Modified time moves for a content change only: opening and closing it leaves
+// A document's Modified time moves for a content change or a file put into it only: opening and closing it leaves
 // the row alone, and an edit the 60 s throttle skipped is stamped at close with its own time.
 
 // A sync frame as a y-websocket client sends it.
@@ -167,5 +168,35 @@ describe('CollabDocument Modified touch', () => {
         await home.drive.touchUpdatedAt(mountId, docPath.id, stamp);
         const { path } = await home.drive.resolveFile(mountId, docPath.id);
         expect(path.updatedAt.getTime()).toBe(stamp.getTime());
+    });
+
+    test("a file in the document's own media moves its Modified time, and one in a comment thread's moves neither's", async () => {
+        const { sessionToken, id: ownerId } = ctx.alice.user;
+        const docPath = await drivePost<DrivePath>(sessionToken, ownerId, mountId, `folder/${rootId}/create/doc`, {
+            fileName: `touch-media-${crypto.randomUUID()}`,
+        });
+        const partOf = async (parentId: string, name: string) => {
+            const parts = await home.drive.getFolderContents(mountId, parentId);
+            return present(
+                parts.find((part) => part.name === name),
+                `the ${name} folder`,
+            );
+        };
+        const chats = await partOf(docPath.id, 'chat');
+        const thread = await drivePost<DrivePath>(sessionToken, ownerId, mountId, `folder/${chats.id}/create/chat`, {
+            fileName: 'thread',
+        });
+        const stamp = new Date('2026-01-05T14:30:00Z');
+        for (const { id } of [docPath, thread]) await home.drive.touchUpdatedAt(mountId, id, stamp);
+        const modifiedAfterUpload = async (media: DrivePath) => {
+            const file = new File([TEST_PNG_BYTES], 'photo.png', { type: 'image/png' });
+            await driveUpload(sessionToken, ownerId, mountId, media.id, file);
+            const rows = [docPath, thread].map(({ id }) => home.drive.resolveFile(mountId, id));
+            return (await Promise.all(rows)).map(({ path }) => path.updatedAt.getTime());
+        };
+
+        expect(await modifiedAfterUpload(await partOf(thread.id, 'media'))).toEqual([stamp.getTime(), stamp.getTime()]);
+        const [ofDoc] = await modifiedAfterUpload(await partOf(docPath.id, 'media'));
+        expect(ofDoc).toBeGreaterThan(stamp.getTime());
     });
 });

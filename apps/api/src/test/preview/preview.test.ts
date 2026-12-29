@@ -921,14 +921,26 @@ async function emptyDrawing() {
     return (await getHome(id)).drive.resolveFile('default', drawing.id);
 }
 
+type RunSpy = ReturnType<typeof spyOn<typeof documentTransformRunner, 'run'>>;
+
 // Search extracts share the runner, and the extract of another test's .vcf is itself a preview job, so only the previews
 // of the document's own type count.
-function previewRuns(
-    run: ReturnType<typeof spyOn<typeof documentTransformRunner, 'run'>>,
-    documentType: CollabPreviewJob['documentType'],
-): number {
+function previewRuns(run: RunSpy, documentType: CollabPreviewJob['documentType']): number {
     return run.mock.calls.filter(([request]) => request.kind === 'preview' && request.documentType === documentType)
         .length;
+}
+
+// A vCard's own previews, which these tests read in the foreground, as an extract runs in the background.
+function vcardRuns(run: RunSpy): number {
+    return run.mock.calls.filter(
+        ([request, { priority }]) =>
+            request.kind === 'preview' && request.documentType === 'vcard' && priority === 'foreground',
+    ).length;
+}
+
+// The priorities of the text files' own jobs. No search extract is one.
+function textRuns(run: RunSpy): TransformPriority[] {
+    return run.mock.calls.flatMap(([request, { priority }]) => (request.kind === 'text-body' ? [priority] : []));
 }
 
 // A folder grid asks for one file's preview many times at once: whatever its kind, it is built once and then read back.
@@ -1022,10 +1034,10 @@ describe('a failed preview', () => {
                 const v1 = { ...path, updatedAt: new Date(1000) };
                 expect(await getVCardPreview(mount, v1, foreground)).toBeNull();
                 expect(await getVCardPreview(mount, v1, foreground)).toBeNull();
-                expect(run).toHaveBeenCalledTimes(1);
+                expect(vcardRuns(run)).toBe(1);
 
                 expect(await getVCardPreview(mount, { ...path, updatedAt: new Date(2000) }, foreground)).toBeNull();
-                expect(run).toHaveBeenCalledTimes(2);
+                expect(vcardRuns(run)).toBe(2);
             } finally {
                 errorSpy.mockRestore();
                 run.mockRestore();
@@ -1045,7 +1057,7 @@ describe('a failed preview', () => {
             const hourAgo = new Date(Date.now() - 61 * 60 * 1000);
             utimesSync(join(mount.previewsDir, marker), hourAgo, hourAgo);
             expect(await getVCardPreview(mount, path, foreground)).toBeNull();
-            expect(run).toHaveBeenCalledTimes(2);
+            expect(vcardRuns(run)).toBe(2);
         } finally {
             errorSpy.mockRestore();
             run.mockRestore();
@@ -1060,7 +1072,7 @@ describe('a failed preview', () => {
         try {
             expect(await getVCardPreview(mount, path, foreground)).toBeNull();
             expect(await getVCardPreview(mount, path, foreground)).toBeNull();
-            expect(run).toHaveBeenCalledTimes(2);
+            expect(vcardRuns(run)).toBe(2);
         } finally {
             errorSpy.mockRestore();
             run.mockRestore();
@@ -1123,7 +1135,7 @@ describe('a text file whose rendering fails', () => {
             for (let i = 0; i < 2; i++) {
                 expect((await getTextPreview(mount, path, foreground))?.value.body).toBe(plain);
             }
-            expect(run).toHaveBeenCalledTimes(1);
+            expect(textRuns(run)).toEqual(['foreground']);
         } finally {
             warn.mockRestore();
             run.mockRestore();
@@ -1153,11 +1165,11 @@ describe('a text file whose rendering fails', () => {
         try {
             const code = await previewMount('text-priority', 'a.js', 'text/javascript', Buffer.from(CODE));
             await getTextPreview(code.mount, code.path, async () => 'background');
-            expect(run.mock.calls.map(([, { priority }]) => priority)).toEqual(['background']);
+            expect(textRuns(run)).toEqual(['background']);
 
             const text = await previewMount('text-no-job', 'a.txt', 'text/plain', Buffer.from(CODE));
             await getTextPreview(text.mount, text.path, foreground);
-            expect(run).toHaveBeenCalledTimes(1);
+            expect(textRuns(run)).toEqual(['background']);
         } finally {
             run.mockRestore();
         }
@@ -1627,6 +1639,39 @@ describe('Vector previews are text previews', () => {
         const value = await res.json();
         expect(value.mode).toBe('eigenvector');
         expect(value.body).toContain('<div class="canvas-page"');
+    });
+
+    // The drawing names its picture before the upload lands, and nothing writes to the drawing after it.
+    test('a preview made while a picture uploads gives way to one with the picture', async () => {
+        const { drive } = await getHome(ownerId);
+        const root = await driveGet(token, ownerId, mountId, 'root');
+        const drawing = await drivePost(token, ownerId, mountId, `folder/${root.id}/create/vector`, {
+            fileName: 'Uploading Drawing',
+        });
+        const collab = await drive.getCollabDocument(mountId, drawing.id);
+        seedVectorDoc(collab.doc, buildGoldenVectorScene());
+        // The cache keys a preview by whole seconds.
+        await drive.touchUpdatedAt(mountId, drawing.id, new Date(Date.now() - 60_000));
+        const previewBody = async (): Promise<string> => {
+            const res = await authedRequest(token, `/drive/${ownerId}/${mountId}/file/${drawing.id}/text-preview`);
+            return (await res.json()).body;
+        };
+        expect(await previewBody()).not.toContain('<image');
+
+        const contents = await drive.getFolderContents(mountId, drawing.id);
+        const media = present(
+            contents.find((path) => path.name === 'media'),
+            'the media folder',
+        );
+        const picture = await driveUpload(
+            token,
+            ownerId,
+            mountId,
+            media.id,
+            new File([TEST_PNG_BYTES], GOLDEN_MEDIA_NAME, { type: 'image/png' }),
+        );
+
+        await eventually(async () => (await previewBody()).includes(`/file/${picture.id}/preview`), 'the picture');
     });
 
     test('the screen-preview route no longer serves a drawing as an image', async () => {

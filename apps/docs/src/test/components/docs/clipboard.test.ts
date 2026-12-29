@@ -30,11 +30,11 @@ const text = (t: string, ...marks: object[]) => ({ type: 'text', text: t, ...(ma
 const figure = (mediaName: string) => ({ type: 'figure', attrs: { mediaName, width: 200 } });
 
 // A docs editor holding `content`, all of it selected, whose copy and cut write the clipboard as the editor's do.
-// Every image but a pending upload resolves.
+// Every image but one still uploading resolves.
 function source(content: object[]) {
     const write = (view: EditorView, event: ClipboardEvent) =>
         writeDocsClipboard(view, event, (name) =>
-            name.startsWith('pending:') ? undefined : drivePath({ name, mimeType: 'image/png' }),
+            name === 'uploading.png' ? undefined : drivePath({ name, mimeType: 'image/png' }),
         );
     const editor = new Editor({
         extensions: getDocExtensions(),
@@ -218,14 +218,21 @@ test.each([
     expect(h).toBeCloseTo(height, 6);
 });
 
-// A figure whose file does not resolve, as one still uploading, has no item; its paragraph stays in the text.
-test('a figure that does not resolve is left out', () => {
-    const clipboard = copy([
-        paragraph(text('One')),
-        paragraph(figure('pending:upload')),
-        paragraph(text('Two'), figure('chart.png')),
-    ]);
-    expect(blocks(paste(clipboard))).toEqual([['One'], [], ['Two', 'chart.png']]);
+// Neither the uploading picture nor the note's has an item. Another document may hold a file of its own under that name.
+test.each([
+    ['its own document', '', ['uploading.png', 'image.png', 'chart.png']],
+    ['another document', 'copy-', ['copy-chart.png']],
+])('a paste into %s shows no picture but the ones copied', (_where, prefix, expected) => {
+    const note = { type: 'footnote', content: [paragraph(figure('image.png'))] };
+    const target = paste(
+        copy([paragraph(figure('uploading.png'), note), paragraph(figure('chart.png'))]),
+        (item) => `${prefix}${item.mediaName}`,
+    );
+    const names: string[] = [];
+    target.state.doc.descendants((node) => {
+        if (node.type.name === 'figure') names.push(node.attrs.mediaName);
+    });
+    expect(names).toEqual(expected);
 });
 
 // Slides and sheets read the text item, so an equation beside an image keeps its linear form there.

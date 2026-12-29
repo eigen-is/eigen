@@ -109,7 +109,7 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
                 condensed={condensed}
                 title="Folders"
                 loading={isLoading}
-                error={mailboxes || !error ? undefined : 'An error occurred while loading folders.'}
+                error={mailboxes || !error ? undefined : 'Could not load folders.'}
                 action={
                     <TooltipButton
                         icon={Plus}

@@ -238,6 +238,17 @@ test('a pasted line longer than an option may be is cut to fit', async () => {
     expect(panel.options()).toEqual(['x'.repeat(MAX_SHORT_TEXT), 'Short', 'Done']);
 });
 
+test('an Enter that finishes a composed word adds no option', async () => {
+    const panel = await mount();
+    await panel.dragCells([1, 2], [6, 2]);
+    await act(async () => {
+        field('Option 1').dispatchEvent(
+            new KeyboardEvent('keydown', { key: 'Enter', keyCode: 229, bubbles: true, cancelable: true }),
+        );
+    });
+    expect(panel.options()).toEqual(['Open', 'Done', 'Late']);
+});
+
 test('the options are edited by the keyboard alone, and the focus stays in them', async () => {
     const panel = await mount();
     await panel.dragCells([1, 2], [6, 2]);

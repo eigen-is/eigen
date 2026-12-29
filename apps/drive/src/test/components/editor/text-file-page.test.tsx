@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { TEXT_PREVIEW_MAX_BYTES } from '@workspace/lib/constants/preview';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -7,10 +8,10 @@ import { renderInDocument } from '@workspace/ui/test/render-in-document';
 installHappyDom();
 
 type FileContent = { data?: { content: string; etag: string }; isLoading: boolean; error: Error | null };
-type Preview = { data?: { body: string }; isError: boolean };
+type Preview = { data?: { body: string }; error: Error | null };
 // One object per hook, as a mocked hook returns, so nothing that depends on it runs again on every render.
 const fileContent: FileContent = { isLoading: false, error: null };
-const preview: Preview = { isError: false };
+const preview: Preview = { error: null };
 const permissions = { data: { canWrite: true } };
 const breadcrumb = { data: [] };
 const fileSave = { isPending: false, mutate: () => {} };
@@ -52,15 +53,15 @@ beforeEach(() => {
     fileContent.data = { content: 'first draft', etag: '"opened"' };
     fileContent.error = null;
     preview.data = { body: '<p>first draft</p>' };
-    preview.isError = false;
+    preview.error = null;
 });
 afterEach(() => unmount());
 
 const pageText = () => document.body.textContent;
 const editButton = () => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Edit');
 
-async function openFile(name: string) {
-    const path = drivePath({ name, mimeType: 'text/plain' });
+async function openFile(name: string, size = 1024) {
+    const path = drivePath({ name, mimeType: 'text/plain', size });
     const rootRoute = createRootRoute({
         component: () => createElement(TextFilePage, { path, onClose: () => {} }),
     });
@@ -117,11 +118,20 @@ test('a file whose text cannot be read still shows its preview, without Edit', a
     expect(editButton()?.textContent).toBeUndefined();
 });
 
-test('a file whose text and preview both fail says why', async () => {
+test('a file whose text and preview both fail says why the preview did not load', async () => {
     fileContent.data = undefined;
     fileContent.error = new Error('File contains invalid UTF-8 encoding');
     preview.data = undefined;
-    preview.isError = true;
+    preview.error = new Error('Server error (500)');
     await openFile('notes.txt');
-    expect(pageText()).toContain('File contains invalid UTF-8 encoding');
+    expect(pageText()).toContain('Could not load the preview. Server error (500)');
+    expect(pageText()).not.toContain('invalid UTF-8');
+});
+
+test('a file past the preview limit says that it is too large, not that it failed to load', async () => {
+    preview.data = undefined;
+    preview.error = new Error('No preview available');
+    await openFile('server.log', TEXT_PREVIEW_MAX_BYTES + 1);
+    expect(pageText()).toContain('This file is too large to preview.');
+    expect(pageText()).not.toContain('Could not load');
 });

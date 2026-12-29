@@ -9,7 +9,7 @@ import { Column, EmptyState, useLayout } from '@workspace/ui/components/layout/a
 import { SidebarItem } from '@workspace/ui/components/layout/sidebar';
 import { ToolbarTitle, TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { cn } from '@workspace/ui/lib/utils';
-import { TableOfContents, X } from 'lucide-react';
+import { X } from 'lucide-react';
 
 type OutlineColumnProps = {
     // The body's editor: a band's or a note's headings are no part of the outline.
@@ -40,7 +40,6 @@ export function OutlineColumn({ editor, onJump, onClose }: OutlineColumnProps) {
             width="sidebar"
             className={cn('bg-background', !isMobile && 'border-r')}
             onBack={onClose}
-            toolbarBorder="always"
             toolbar={
                 <>
                     <ToolbarTitle>Outline</ToolbarTitle>
@@ -54,10 +53,7 @@ export function OutlineColumn({ editor, onJump, onClose }: OutlineColumnProps) {
             }
         >
             {headings.length === 0 ? (
-                <EmptyState
-                    icon={<TableOfContents className="h-8 w-8 opacity-40" />}
-                    message="Headings you add appear here"
-                />
+                <EmptyState message="No headings" />
             ) : (
                 <nav aria-label="Outline" className="flex h-full flex-col gap-0.5 overflow-y-auto p-2">
                     {headings.map(({ level, text }, index) => (

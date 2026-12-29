@@ -1,4 +1,4 @@
-// A folder's selected item opens in a detail column beside the list. Its share, watch and ⋮ sit in the column's bar,
+// A folder's selected item opens in a detail column beside the list. Its watch, share and ⋮ sit in the column's bar,
 // its Open in the body under the name. A row opens it on a new entry and another row or an arrow key replaces that
 // entry, so X or Esc goes back to the closed list. A link straight to an item closes by replace, so back after X
 // does not reopen it, and a link to the share dialog closes the same way.
@@ -168,12 +168,12 @@ test('X on an item a link opened replaces it, so back after it does not reopen t
     expect(page.search()).toEqual({});
 });
 
-test('share, watch and ⋮ sit in the column’s bar, and Open in the body under the name', async () => {
+test('watch, share and ⋮ sit in the column’s bar, and Open in the body under the name', async () => {
     await open(`${FOLDER}?pid=alpha.txt`);
     const bar = column()?.firstElementChild;
     const body = column()?.lastElementChild;
     const labels = [...(bar?.querySelectorAll('button') ?? [])].map((b) => b.getAttribute('aria-label'));
-    expect(labels).toEqual(['Share', 'Watch', 'More actions', 'Close']);
+    expect(labels).toEqual(['Watch', 'Share', 'More actions', 'Close']);
     expect(body?.querySelector('h2')?.textContent).toBe('alpha.txt');
     // The row under the name holds Open and Download; the sharing section further down keeps its own Share.
     const buttonsUnderName = body?.querySelector('h2')?.nextElementSibling?.querySelectorAll('button') ?? [];

@@ -10,6 +10,7 @@ import {
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
 import { ColorPickerMenuItem, IDENTITY_COLORS } from '@workspace/ui/components/media';
+import { isImeKey } from '@workspace/ui/hooks/is-ime-key';
 import { cn } from '@workspace/ui/lib/utils';
 import { ChevronDown } from 'lucide-react';
 import type React from 'react';
@@ -82,6 +83,8 @@ export const SheetItem: React.FC<{ id: string }> = ({ id }) => {
 
     const onKeyDown = useCallback(
         (e: React.KeyboardEvent<HTMLSpanElement>) => {
+            e.stopPropagation();
+            if (isImeKey(e.nativeEvent)) return;
             // The blur saves, so Escape puts the old name back first. Either way the next keys go to the grid.
             if (e.key === 'Escape' && editable.current) editable.current.innerText = name;
             if (e.key === 'Enter' || e.key === 'Escape') {
@@ -89,7 +92,6 @@ export const SheetItem: React.FC<{ id: string }> = ({ id }) => {
                 editable.current?.blur();
                 refs.cellInput.current?.focus({ preventScroll: true });
             }
-            e.stopPropagation();
         },
         [refs.cellInput, name],
     );

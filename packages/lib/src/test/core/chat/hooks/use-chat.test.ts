@@ -19,7 +19,9 @@ installTransferHarness();
 // Team ids as the server makes them, so each owner id is a reference.
 const [X, A, B, Z] = ['x', 'a', 'b', 'z'].map((letter) => letter.repeat(32));
 
-const { useChatSections, useMessages, usePostMessage } = await import('../../../../core/chat/hooks/use-chat');
+const { useAllChats, useChatSections, useMessages, usePostMessage } = await import(
+    '../../../../core/chat/hooks/use-chat'
+);
 const { act } = await import('react');
 
 function chat(id: string, ownerId: string): DrivePath {
@@ -36,6 +38,11 @@ async function groupChatsBySection(chats: DrivePath[], teams: { id: string; name
     const { personal, teams: teamSections } = latest;
     return { personal, teams: teamSections };
 }
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+    globalThis.fetch = realFetch;
+});
 
 describe('useChatSections', () => {
     test('separates personal chats from team chats, preserving order', async () => {
@@ -80,6 +87,23 @@ describe('useChatSections', () => {
         expect(result.teams.map((t) => t.id)).toEqual([A]);
     });
 
+    test('a chat list that fails to load hands on why, also to the list the start page opens from', async () => {
+        globalThis.fetch = Object.assign(async () => Response.json({ message: 'Server busy' }, { status: 503 }), {
+            preconnect: realFetch.preconnect,
+        });
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
+        queryClient.setQueryData(homeKeys.myTeams(USER), []);
+        const seen: { sections?: Error | null; all?: Error | null } = {};
+        const { unmount } = await renderHook(() => {
+            seen.sections = useChatSections().error;
+            seen.all = useAllChats().error;
+        }, queryClient);
+        await waitUntil(() => !!seen.sections, 'the chat list to fail');
+        expect(seen.sections?.message).toBe('Server busy');
+        expect(seen.all?.message).toBe('Server busy');
+        await unmount();
+    });
+
     test('empty input yields empty sections', async () => {
         expect(await groupChatsBySection([], [])).toEqual({ personal: [], teams: [] });
     });
@@ -91,11 +115,6 @@ describe('useChatSections', () => {
 describe('a new message in an open room', () => {
     const room = { ownerId: 'owner-1', mountId: 'm1', chatId: 'chat-1' };
     const key = chatKeys.messages(room.ownerId, room.mountId, room.chatId);
-    const realFetch = globalThis.fetch;
-    afterEach(() => {
-        globalThis.fetch = realFetch;
-    });
-
     const bob = parseReference('bob00000000000000000000000000000')?.ref;
 
     function message(n: number): ChatMessage {

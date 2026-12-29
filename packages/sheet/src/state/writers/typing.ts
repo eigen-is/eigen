@@ -27,7 +27,7 @@ import { sheetNames } from '../../engine/book/handle';
 import { formatAfter, parseCellInput, wrapsText } from '../../engine/format';
 import { formulaFormat } from '../../engine/formula-format';
 import type { Context } from '../context';
-import { cellEditText, closeCellEditor } from '../modules/cell-editor';
+import { cellEditText, closeCellEditor, openCellGone } from '../modules/cell-editor';
 import { cellPassesRule, describeValidationRule } from '../modules/data-validation';
 import { committedRuns, restoreEditorSelection, runStyleOf, sameRunStyle } from '../modules/inline-string';
 import { lineEdges } from '../modules/location';
@@ -49,7 +49,7 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
     if (!input || !sheet) return false;
     // The editor ends a line of a contenteditable with a break of its own.
     const typed = input.innerText.endsWith('\n') ? input.innerText.slice(0, -1) : input.innerText;
-    if (ctx.editingCellGone) {
+    if (openCellGone(ctx)) {
         if (typed === '') closeCellEditor(ctx);
         else ctx.warning = CELL_GONE;
         return typed === '';
@@ -66,13 +66,20 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
 // text is refused: the edit stays open with the focus, to be fixed.
 export function saveEdit(ctx: Context, apply: Apply): boolean {
     if (ctx.editingCellPosition.length === 0 || commitEdit(ctx, apply)) return true;
-    const input = ctx.getRefs().cellInput.current;
-    if (input) restoreEditorSelection(input);
+    restoreEditor(ctx);
     return false;
 }
 
-// Runs an edit that moves the open cell or leaves it, such as New sheet or a row inserted from a menu. The open edit is
-// saved first, in a step of its own, as a step applies once, and a refused one stays open with nothing else done.
+// Gives the open edit its caret back, in the formula bar when it is typed there.
+export function restoreEditor(ctx: Context): void {
+    const { cellInput, fxInput } = ctx.getRefs();
+    const bar = fxInput.current;
+    const input = bar && document.activeElement === bar ? bar : cellInput.current;
+    if (input) restoreEditorSelection(input);
+}
+
+// Runs a menu's edit that moves the open cell, leaves it or writes over it. The open edit is saved first, in a step of
+// its own, as a step applies once, and a refused one stays open with nothing else done.
 export function saveEditThen(setContext: (recipe: Recipe) => void, edit: Recipe): void {
     setContext(saveEdit);
     setContext((ctx, apply, derive) => {

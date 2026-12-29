@@ -41,7 +41,7 @@ mock.module('@workspace/lib/space', () => ({
     ...realSpace,
     useSpaceSettings: () => ({
         data: { email: { awayReply: useSyncExternalStore(subscribe, () => reply) } },
-        isError: false,
+        error: null,
     }),
     useSaveAwayReply: () => ({ mutateAsync: save }),
     useUpdateSpaceSettings: () => ({ mutate: update }),

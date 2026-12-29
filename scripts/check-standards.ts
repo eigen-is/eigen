@@ -241,6 +241,46 @@ function testTimeoutArgs({ path, code }: SourceFile): number {
     return hits;
 }
 
+// A job one shared helper does, by the text its hand-built copy holds, and the files that may hold it. The raw text is
+// read, as a pattern may name a string.
+const ONE_JOB: readonly { id: string; label: string; pattern: RegExp; homes: readonly string[]; fix: string }[] = [
+    {
+        id: 'one-job-app-error',
+        label: 'An AppError built by hand',
+        pattern: /new AppError\(\{/g,
+        // The sign-in hands on better-auth's own object, with no answer to read.
+        homes: ['packages/lib/src/core/api-error.ts', 'packages/lib/src/core/auth/hooks/use-sign-in.ts'],
+        fix: 'Use appErrorFrom(response) for a fetch, appErrorFromBody for an XHR or authFailure for better-auth, from @workspace/lib/api-error: they also read a message that comes as JSON.',
+    },
+    {
+        id: 'one-job-awareness-user',
+        label: 'A `user` awareness field set by hand',
+        pattern: /setLocalStateField\(\s*'user'/g,
+        homes: ['packages/ui/src/components/collab/use-awareness-identity.ts'],
+        fix: 'Use useAwarenessIdentity from @workspace/ui/components/collab.',
+    },
+    {
+        id: 'one-job-image-size',
+        label: 'An image file read with createImageBitmap',
+        pattern: /\bcreateImageBitmap\(/g,
+        homes: ['packages/ui/src/components/media/read-image-size.ts'],
+        fix: "Use readImageSize from @workspace/ui/components/media for an image's size. A file that needs the pixels goes on this row's `homes` in scripts/check-standards.ts.",
+    },
+    {
+        id: 'one-job-regex-escape',
+        label: 'A regex escaped by hand',
+        pattern: /'\\\\\$&'/g,
+        homes: [],
+        fix: 'Use buildSearchRegex from @workspace/lib/doc-search for what a user searches, or escapeRegExp from es-toolkit where the package has it.',
+    },
+];
+
+// A list read from the server with an empty default and a loading flag, and the names under which it could take the
+// failure too.
+const LIST_READ = /\bconst\s*\{([^{}]*\bdata(?:\s*:\s*\w+)?\s*=\s*\[\][^{}]*)\}\s*=\s*use[A-Z]\w*\(/g;
+const LOADING_FLAG = /\bis(?:Loading|Pending|Fetching)\b/;
+const FAILURE_FLAG = /\b(?:error|isError|isLoadingError|isSuccess)\b/;
+
 type Metric = {
     id: string;
     label: string;
@@ -253,6 +293,8 @@ type Metric = {
     // What the author does about a hit, printed under the failure.
     fix?: string;
 };
+
+const FAILED_LOAD_WORDS = /Failed to load|An error occurred while|Error loading|Couldn.t load/g;
 
 function countMatches(source: string, pattern: RegExp): number {
     return source.match(pattern)?.length ?? 0;
@@ -345,6 +387,25 @@ const METRICS: readonly Metric[] = [
         count: ({ path, code }) =>
             /^apps\/(?!api\/)[^/]+\/src\//.test(path) && !path.includes('/hooks/') ? countMatches(code, APP_LAYER) : 0,
     },
+    ...ONE_JOB.map(
+        ({ id, label, pattern, homes, fix }): Metric => ({
+            id,
+            label,
+            hardZero: true,
+            count: ({ path, text }) => (homes.includes(path) ? 0 : countMatches(text, pattern)),
+            fix,
+        }),
+    ),
+    {
+        id: 'list-without-error',
+        label: 'Lists that look empty when they fail to load',
+        hardZero: false,
+        perFile: true,
+        count: ({ code }) =>
+            [...code.matchAll(LIST_READ)].filter(([, names]) => LOADING_FLAG.test(names) && !FAILURE_FLAG.test(names))
+                .length,
+        fix: 'Take `error` too, or `isLoadingError`, and show the shared error state of @workspace/ui. If a failure changes nothing on screen, allow the file by hand in scripts/standards-baseline.json and say why in the commit.',
+    },
     {
         id: 'wrong-eigen-mime',
         label: 'Non-canonical `application/eigen…` MIMEs',
@@ -393,6 +454,13 @@ const METRICS: readonly Metric[] = [
         label: 'Capitalized words in UI labels',
         hardZero: true,
         count: ({ path, text }) => sentenceCaseHits(path, text).length,
+    },
+    {
+        id: 'failed-load-words',
+        label: 'Failed loads in words of their own',
+        hardZero: true,
+        count: ({ path, text }) => (path.startsWith('apps/api/') ? 0 : countMatches(text, FAILED_LOAD_WORDS)),
+        fix: 'Show LoadErrorState from @workspace/ui with `what` failed and its error; a small spot says "Could not load …". See docs/LAYOUT.md § A failed load has one look in every app.',
     },
     {
         id: 'unused-primitives',

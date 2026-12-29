@@ -2,7 +2,7 @@
 // databases, which a rollback also runs on the data in place. The restores use it, such as ./eigen restore, whose stage
 // runs beside a live API. So nothing imported here opens a file on load.
 
-import { Database } from 'bun:sqlite';
+import type { Database } from 'bun:sqlite';
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
@@ -14,6 +14,7 @@ import { PATHS } from '../config/paths';
 import { ApiError } from '../core/errors';
 import { isGone } from '../core/local-filesystem';
 import type { DatabaseConfig, SchemaType } from '../core/managed-database';
+import { openDatabaseFile } from '../core/managed-database';
 import { eventLoopTurn } from '../core/stream';
 import { MOUNT_DB_CONFIG } from '../mount/db-config';
 import { buildStorageKey } from '../mount/names';
@@ -53,7 +54,7 @@ export async function materializeMount(
     const isPathBased = summary.storageType === 'local';
     const isRemote = summary.storageType === 's3';
 
-    const db = new Database(metadataPath);
+    const db = openDatabaseFile(metadataPath);
     try {
         const orm = drizzle(db);
         const rows = readMountPathRows(db);
@@ -86,7 +87,7 @@ export async function materializeMount(
             }
             // A row whose storage object was already missing when the backup ran has no bytes here;
             // the restored home mirrors that absence rather than inventing an empty object.
-            if (!fs.existsSync(source)) return;
+            if (isGone(source)) return;
             const key = keyOf(row);
             if (isRemote) {
                 const staged = crypto.randomUUID();
@@ -136,7 +137,7 @@ export function homeDatabasesIn(homeDir: string, mountIds: readonly string[]): V
 export async function checkDatabases(targets: readonly VersionedDatabase[]): Promise<void> {
     for (const { filePath, config } of targets) {
         await eventLoopTurn();
-        if (!fs.existsSync(filePath)) continue;
+        if (isGone(filePath)) continue;
         // One open for both reads, so a writer is waited out once.
         const verdict = readToJudge(filePath, (db) => {
             const newer = newerSchema(db, config);
@@ -158,7 +159,7 @@ export function newerSchema(db: Database, config: DatabaseConfig<SchemaType>): s
 
 // The schema stamp of a database file, read with no migration.
 export function schemaVersionOf(filePath: string): number {
-    const db = openToCheck(filePath);
+    const db = openDatabaseFile(filePath);
     try {
         return readSchemaVersion(db);
     } finally {
@@ -175,8 +176,8 @@ export function quickCheck(filePath: string): string {
 export function redateTrash(homeDir: string, mountIds: readonly string[], now: number): void {
     for (const mountId of mountIds) {
         const metadataPath = path.join(homeDir, PATHS.DRIVE.ROOT, mountId, PATHS.DRIVE.METADATA_DB);
-        if (!fs.existsSync(metadataPath)) continue;
-        const db = new Database(metadataPath, { readwrite: true, create: false });
+        if (isGone(metadataPath)) continue;
+        const db = openDatabaseFile(metadataPath);
         try {
             db.run('UPDATE paths SET trashedAt = ? WHERE trashedAt IS NOT NULL', [now]);
         } finally {
@@ -203,8 +204,8 @@ export function containerDatabasesIn(homeDir: string, mountIds: readonly string[
         const mountDir = path.join(homeDir, PATHS.DRIVE.ROOT, mountId);
         const dataDir = path.join(mountDir, PATHS.DRIVE.DATA_DIR);
         const metadataPath = path.join(mountDir, PATHS.DRIVE.METADATA_DB);
-        if (!fs.existsSync(metadataPath)) continue;
-        const db = openToCheck(metadataPath);
+        if (isGone(metadataPath)) continue;
+        const db = openDatabaseFile(metadataPath);
         try {
             const rows = readMountPathRows(db);
             // A path-based mount's folder rows carry their own name as `file`, a flat-key one's carry none.
@@ -227,20 +228,12 @@ export function movePath(from: string, to: string): void {
     fs.renameSync(from, to);
 }
 
-// Read-write because a closed WAL database has no -shm and a read-only open fails.
-// It waits out a writer as long as the API does, so a busy database is not read as damaged.
-export function openToCheck(filePath: string): Database {
-    const db = new Database(filePath, { readwrite: true, create: false });
-    db.run('PRAGMA busy_timeout = 5000;');
-    return db;
-}
-
 // A file SQLite cannot read throws, and that is a verdict, returned as what SQLite said.
 // Any other error, such as a lock, goes to the caller.
 function readToJudge(filePath: string, read: (db: Database) => string): string {
     let db: Database | undefined;
     try {
-        db = openToCheck(filePath);
+        db = openDatabaseFile(filePath);
         return read(db);
     } catch (error) {
         const code = errnoOf(error) ?? '';

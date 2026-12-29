@@ -162,12 +162,12 @@ test('Shared calendar settings keeps the dialog contract', async () => {
 
 test('it names the calendar and the access in the share words, and lists the owner and the people with access, a former member as deleted', async () => {
     await open(shared({}));
-    expect(settings()?.querySelector('[data-slot="dialog-description"]')?.textContent).toBe('Team — Can view');
+    expect(settings()?.querySelector('[data-slot="dialog-description"]')?.textContent).toBe('Team — Viewer');
     expect(settings()?.textContent).toContain('People with access');
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(settings()?.textContent).toContain('Olga Owner');
     expect(settings()?.textContent).toContain('Ada Lovelace');
-    expect(settings()?.textContent).toContain('Can edit');
+    expect(settings()?.textContent).toContain('Editor');
     expect(settings()?.textContent).toContain('Anna Jansen (deleted)');
 });
 

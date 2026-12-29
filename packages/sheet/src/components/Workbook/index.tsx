@@ -50,10 +50,12 @@ import {
     sheetChartClipboardItem,
 } from '../../state';
 import { consumePendingCopy, copyChart } from '../../state/modules/clipboard';
+import { NO_FILE } from '../../state/notices';
 import type { Recipe } from '../../state/session';
 import { Session } from '../../state/session';
 import { deleteFloatingObject, pasteCharts } from '../../state/writers/objects';
 import { pasteCells } from '../../state/writers/paste/paste';
+import { saveEditThen } from '../../state/writers/typing';
 import { FilterMenu } from '../ContextMenu/FilterMenu';
 import { FxEditor } from '../FxEditor';
 import { WorkbookMenuBar } from '../MenuBar';
@@ -168,7 +170,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 if (!getContext().allowEdit) return;
                 const hooks = hooksRef.current;
                 const toCells = (cells: DataTransfer) =>
-                    setContext((ctx, apply, derive) =>
+                    saveEditThen(setContext, (ctx, apply, derive) =>
                         pasteCells(ctx, apply, derive, cells, valuesOnly, hooks.onPasteImageFile),
                     );
 
@@ -323,23 +325,27 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 // A selected image wins over the pending cell copy. It goes out as the Eigen clipboard item alone, as
                 // Vector's does, since a native copy event can't wait for the image's file to load.
                 if (image && floating) {
+                    // A cell table the keyboard copy staged would go out with a later copy from the browser's menu.
+                    consumePendingCopy();
                     const source = resolveMediaPath(image.mediaName);
-                    if (source) {
-                        e.preventDefault();
-                        // A cell table the keyboard copy staged would go out with a later copy from the browser's menu.
-                        consumePendingCopy();
-                        const item = buildImageClipboardItem({
-                            mediaName: image.mediaName,
-                            source,
-                            box: { width: image.width, height: image.height, angle: image.angle },
-                            crop: image.crop,
-                            flipH: image.flipH === 1,
-                            flipV: image.flipV === 1,
+                    if (!source) {
+                        setContext((draft) => {
+                            draft.warning = NO_FILE;
                         });
-                        writeEigenClipboard(e, { version: 1, items: [item] });
-                        if (e.type === 'cut') setContext(cutActiveObject);
                         return;
                     }
+                    e.preventDefault();
+                    const item = buildImageClipboardItem({
+                        mediaName: image.mediaName,
+                        source,
+                        box: { width: image.width, height: image.height, angle: image.angle },
+                        crop: image.crop,
+                        flipH: image.flipH === 1,
+                        flipV: image.flipV === 1,
+                    });
+                    writeEigenClipboard(e, { version: 1, items: [item] });
+                    if (e.type === 'cut') setContext(cutActiveObject);
+                    return;
                 }
 
                 const pending = consumePendingCopy();

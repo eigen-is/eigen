@@ -56,10 +56,9 @@ const answer = (patch: Partial<SecurityLogDay> = {}) => ({
 
 // What the page asked for, and what the next read answers.
 const reads: [string, SecurityLogKind | undefined][] = [];
-let read: { data?: ReturnType<typeof answer>; isLoading: boolean; isError: boolean } = {
+let read: { data?: ReturnType<typeof answer>; error: Error | null } = {
     data: answer(),
-    isLoading: false,
-    isError: false,
+    error: null,
 };
 
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
@@ -119,7 +118,7 @@ let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => {
     reads.length = 0;
-    read = { data: answer(), isLoading: false, isError: false };
+    read = { data: answer(), error: null };
 });
 
 async function open(url: string) {
@@ -180,7 +179,7 @@ test('a line whose people are no references still shows', async () => {
         JSON.stringify({ ...LINES[1], by: 'sync', target: 'not a reference' }),
         (key, value) => (key === 'at' ? new Date(value) : value),
     );
-    read = { data: answer({ lines: [odd] }), isLoading: false, isError: false };
+    read = { data: answer({ lines: [odd] }), error: null };
     await open(`/security-log?day=${DAY}`);
     expect(row('Reset the password')?.textContent).toContain('Reset the password of …');
 });
@@ -306,24 +305,25 @@ test('Previous day is off on the oldest day the log keeps', async () => {
 });
 
 test('an empty day and an empty kind say so', async () => {
-    read = { data: answer({ lines: [] }), isLoading: false, isError: false };
+    read = { data: answer({ lines: [] }), error: null };
     await open(`/security-log?day=${DAY}`);
     expect(text()).toContain('Nothing was logged on this day.');
     await filter('Own changes');
     expect(text()).toContain('Nothing of this kind was logged on this day.');
 });
 
-test('a failed read shows the error state', async () => {
-    read = { isLoading: false, isError: true };
-    await open(`/security-log?day=${DAY}`);
-    expect(text()).toContain('Encountering the null vector');
+test('a failed read says why, and not that the line a link names is gone', async () => {
+    read = { error: new Error('Server error (500)') };
+    await open(`/security-log?day=${DAY}&line=0`);
+    expect(text()).toContain('Could not load the security log. Server error (500)');
+    expect(text()).not.toContain('Line not found');
+    expect(document.querySelectorAll('[aria-label="Loading"]').length).toBe(0);
 });
 
 test('a cut day, lines that could not be read and a log the server cannot write are said above the list', async () => {
     read = {
         data: answer({ matched: 12345, skipped: 2, failingSinceAt: new Date('2032-01-02T07:00:00Z') }),
-        isLoading: false,
-        isError: false,
+        error: null,
     };
     await open(`/security-log?day=${DAY}`);
     expect(text()).toContain('12,345 lines match on this day, so only the last 2 are shown.');
@@ -332,7 +332,7 @@ test('a cut day, lines that could not be read and a log the server cannot write 
 });
 
 test("only All's cut day points at the filter", async () => {
-    read = { data: answer({ matched: 12345 }), isLoading: false, isError: false };
+    read = { data: answer({ matched: 12345 }), error: null };
     await open(`/security-log?day=${DAY}`);
     expect(text()).toContain('only the last 2 are shown. A filter narrows them down.');
     await filter('Admin');

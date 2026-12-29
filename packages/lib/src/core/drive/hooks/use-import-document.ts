@@ -7,7 +7,7 @@ import { getDriveImportFromDriveUrl, getDriveImportUrl } from '@workspace/lib/ap
 import type { DocumentImportOptions, ImportResult } from '@workspace/lib/types/drive-convert';
 import { LOSS_TOAST_MS } from '@workspace/lib/types/drive-convert';
 import { toast } from 'sonner';
-import { appErrorFrom, onMutationError } from '../../api-error';
+import { appErrorFrom, fetchServer, onMutationError } from '../../api-error';
 import { invalidateVersions } from '../../versioning/hooks/keys';
 import { invalidatePath } from './keys';
 
@@ -38,7 +38,7 @@ export function useImportDocument(ownerId: string, mountId: string) {
             options: DocumentImportOptions;
         }) => {
             const url = getDriveImportUrl(ownerId, mountId, pathId, options);
-            return importResultOf(await fetch(url, { method: 'POST', body: file, credentials: 'include' }));
+            return importResultOf(await fetchServer(url, { method: 'POST', body: file, credentials: 'include' }));
         },
         onSuccess: (data, variables) => {
             invalidatePath(queryClient, ownerId, mountId, variables.pathId);
@@ -66,7 +66,7 @@ export function useImportFromDrive(ownerId: string, mountId: string) {
             options: DocumentImportOptions;
         }) => {
             const url = getDriveImportFromDriveUrl(ownerId, mountId, pathId);
-            const response = await fetch(url, {
+            const response = await fetchServer(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ sourceOwnerId, sourceMountId, sourcePathId, ...options }),

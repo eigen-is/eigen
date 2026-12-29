@@ -1,7 +1,7 @@
-// Calendar's mini month, at the foot of the sidebar: the focused month with today and the days the view shows
-// marked. Its arrows browse months without moving the view, and a click on a day opens that day in the current view,
-// closing the sidebar on a phone as a sidebar link does. Outside a view there is no mode, so a day opens on the start
-// page, which picks the view for the device.
+// Calendar's mini month, in the sidebar over the calendar lists: the focused month with today and the days the view
+// shows marked. Its arrows browse months without moving the view, and a click on a day opens that day in the current
+// view, closing the sidebar on a phone as a sidebar link does. Outside a view there is no mode, so a day opens on the
+// start page, which picks the view for the device.
 
 import { useNavigate } from '@tanstack/react-router';
 import { toLocalDateString, viewDays } from '@workspace/lib/calendar';

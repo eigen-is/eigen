@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -274,6 +274,18 @@ describe('handleGlobalKeyDown — Tab while editing', () => {
 // Ctrl+; puts the date into the closed editor and Ctrl+Shift+; the time, as in Excel. Nothing is written until the
 // edit commits.
 describe('handleGlobalKeyDown — the date and time shortcuts', () => {
+    // Just after midnight in Amsterdam, where the date in UTC is still the day before.
+    const originalTz = process.env.TZ;
+    beforeEach(() => {
+        process.env.TZ = 'Europe/Amsterdam';
+        setSystemTime(new Date(2026, 0, 5, 0, 7));
+    });
+    // bun test runs in UTC with TZ unset, and neither deleting TZ nor assigning undefined brings UTC back.
+    afterEach(() => {
+        process.env.TZ = originalTz ?? 'UTC';
+        setSystemTime();
+    });
+
     function filled() {
         const ctx = listContext(null);
         const data = ctx.sheets[0].data;
@@ -287,7 +299,7 @@ describe('handleGlobalKeyDown — the date and time shortcuts', () => {
         const { ctx, cellInput } = filled();
         keyDown(ctx, ';', { mod: true, cellInput });
         expect(ctx.editingCellPosition).toEqual([1, 1]);
-        expect(cellInput.textContent).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(cellInput.textContent).toBe('2026-01-05');
         expect(ctx.sheets[0].data?.[1][1]?.v).toBe('keep');
     });
 
@@ -295,14 +307,14 @@ describe('handleGlobalKeyDown — the date and time shortcuts', () => {
         for (const key of [':', ';']) {
             const { ctx, cellInput } = filled();
             keyDown(ctx, key, { mod: true, shiftKey: true, cellInput });
-            expect(cellInput.textContent).toMatch(/^\d{2}:\d{2}$/);
+            expect(cellInput.textContent).toBe('00:07');
         }
     });
 
     test('a layout that types : without Shift opens with the time too', () => {
         const { ctx, cellInput } = filled();
         keyDown(ctx, ':', { mod: true, cellInput });
-        expect(cellInput.textContent).toMatch(/^\d{2}:\d{2}$/);
+        expect(cellInput.textContent).toBe('00:07');
     });
 
     test('a typed key opens the filled cell empty, for the key to type over, and writes nothing', () => {

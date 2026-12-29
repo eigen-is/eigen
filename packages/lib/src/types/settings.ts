@@ -97,9 +97,9 @@ export function celebrationsOn(settings: UserSettings | undefined): boolean {
     return settings?.celebrations !== false;
 }
 
-// A user who never picked a theme has the light one.
+// Until someone picks a theme, Eigen follows the computer's own setting.
 export function themeOf(settings: UserSettings | undefined): UserTheme {
-    return settings?.theme ?? 'light';
+    return settings?.theme ?? 'system';
 }
 
 export type TeamSettings = {

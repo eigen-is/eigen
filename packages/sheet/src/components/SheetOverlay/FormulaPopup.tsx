@@ -1,54 +1,21 @@
-// The popup under a cell editor that the function list and the function's hint share. It hangs a Radix popover from a
-// fixed box over the editor's rect, kept in step on resize and scroll, so the popup portals to the page body and sits
-// above the grid's own overlays.
+// The popup under a cell editor that the function list and the function's hint share: a Radix popover on the editor
+// itself, which follows it as it grows or scrolls. It portals to the page body, so it sits above the grid's own overlays.
 
 import { Popover, PopoverAnchor, PopoverContent } from '@workspace/ui/components/popover';
-import type { ReactNode } from 'react';
-import { useLayoutEffect, useState } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
 type FormulaPopupProps = {
-    anchorRef: { readonly current: HTMLElement | null };
+    anchorRef: RefObject<HTMLElement | null>;
     open: boolean;
     children: ReactNode;
 };
 
 export function FormulaPopup({ anchorRef, open, children }: FormulaPopupProps) {
-    const [rect, setRect] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
-
-    useLayoutEffect(() => {
-        if (!open) {
-            setRect(null);
-            return;
-        }
-        const update = () => {
-            const box = anchorRef.current?.getBoundingClientRect();
-            if (box) setRect({ left: box.left, top: box.top, width: box.width, height: box.height });
-        };
-        update();
-        window.addEventListener('resize', update);
-        window.addEventListener('scroll', update, true);
-        return () => {
-            window.removeEventListener('resize', update);
-            window.removeEventListener('scroll', update, true);
-        };
-    }, [open, anchorRef]);
-
-    if (!open || !rect) return null;
+    if (!open) return null;
 
     return (
         <Popover open>
-            <PopoverAnchor asChild>
-                <div
-                    style={{
-                        position: 'fixed',
-                        left: rect.left,
-                        top: rect.top,
-                        width: rect.width,
-                        height: rect.height,
-                        pointerEvents: 'none',
-                    }}
-                />
-            </PopoverAnchor>
+            <PopoverAnchor virtualRef={anchorRef} />
             <PopoverContent
                 side="bottom"
                 align="start"

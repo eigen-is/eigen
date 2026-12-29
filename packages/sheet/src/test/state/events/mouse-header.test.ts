@@ -209,7 +209,7 @@ describe.each([
         const ctx = selected(along, across, merged);
         press(axis, ctx, { line, shiftKey: true });
         expect(selectedRanges(ctx)).toEqual([whole(first, last)]);
-        expect(activeCell(ctx.selections)).toEqual(cell(along, across));
+        expect(activeCell(ctx)).toEqual(cell(along, across));
         const [start, span, side, breadth] =
             axis === 'row'
                 ? (['top_move', 'height_move', 'left_move', 'width_move'] as const)
@@ -224,7 +224,7 @@ describe.each([
         press(other, ctx, { line: 1 });
         press(axis, ctx, { line, shiftKey: true });
         expect(selectedRanges(ctx)).toEqual([whole(0, line)]);
-        expect(activeCell(ctx.selections)).toEqual(cell(0, 1));
+        expect(activeCell(ctx)).toEqual(cell(0, 1));
     });
 
     test('a drag after a Shift press goes on from the active cell, both ways', () => {
@@ -237,7 +237,7 @@ describe.each([
             dragTo(axis, ctx, line);
             expect(selectedRanges(ctx)).toEqual([whole(first, last)]);
             expect(ctx.selections).toMatchObject([{ [other]: [0, 4] }]);
-            expect(activeCell(ctx.selections)).toEqual(cell(2, 1));
+            expect(activeCell(ctx)).toEqual(cell(2, 1));
         }
     });
 
@@ -250,7 +250,7 @@ describe.each([
         expect(selectedRanges(ctx)).toEqual([whole(0, 0), whole(2, 4)]);
         dragTo(axis, ctx, 1);
         expect(selectedRanges(ctx)).toEqual([whole(0, 0), whole(1, 2)]);
-        expect(activeCell(ctx.selections)).toEqual(cell(2, 0));
+        expect(activeCell(ctx)).toEqual(cell(2, 0));
     });
 
     // A delete would otherwise take lines the person never pressed.

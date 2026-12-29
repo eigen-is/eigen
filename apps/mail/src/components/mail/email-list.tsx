@@ -8,7 +8,7 @@ import { formatDateTime } from '@workspace/lib/date';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import { ContextMenuAnchor } from '@workspace/ui/components/context-menu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
-import { EmptyState, ErrorState, LIST_SCROLL_ID, LoadingState } from '@workspace/ui/components/layout/app';
+import { EmptyState, LIST_SCROLL_ID, LoadErrorState, LoadingState } from '@workspace/ui/components/layout/app';
 import { KebabTrigger, Toolbar } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
 import { UnreadDot } from '@workspace/ui/components/unread-dot';
@@ -191,7 +191,7 @@ export function EmailList({
 
     // A failed refetch leaves the rows it has on screen.
     if (error && orderedEmails.length === 0) {
-        return <ErrorState message="Could not load emails." detail={error.message} />;
+        return <LoadErrorState what="emails" error={error} />;
     }
 
     return (

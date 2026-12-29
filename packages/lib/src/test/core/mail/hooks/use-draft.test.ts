@@ -1,7 +1,7 @@
 // What a forward does with each part of the message it forwards: the browser fetches the part from its
 // download route and uploads it to the draft's upload route, so it lands as a staged upload exactly like a
 // file the user picked, under the part's own name and type.
-import { afterAll, beforeEach, describe, expect, jest, mock, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, jest, mock, test } from 'bun:test';
 import { MAILBOX_DRAFTS } from '@workspace/lib/constants/mailboxes';
 import type { DraftAttachmentUpload } from '@workspace/lib/types/mail';
 import { SSEventType } from '@workspace/lib/types/sse';
@@ -55,8 +55,9 @@ describe('useAttachMailPart', () => {
     beforeEach(() => {
         toasts.length = 0;
         fetchCalls.length = 0;
-        served.importResponse = staged;
+        Object.assign(served, { status: 200, importResponse: staged });
     });
+    afterEach(() => void Object.assign(served, { status: 200, importResponse: null }));
 
     test("a forwarded part is fetched from its download route and uploaded under the part's name and type", async () => {
         const { act } = await import('react');
@@ -134,6 +135,18 @@ describe('useAttachMailPart', () => {
 
         expect(fetchCalls).toHaveLength(1);
         expect(toasts).toEqual(['error: Attachment 9 not found']);
+    });
+
+    test('an upload the server refuses toasts its message, not the JSON around it', async () => {
+        const { act } = await import('react');
+        const { useUploadDraftAttachment } = await import('../../../../core/mail/hooks/use-draft');
+        Object.assign(served, { status: 422, importResponse: { type: 'validation', message: 'Not a file' } });
+        const { latest, unmount } = await renderHook(() => useUploadDraftAttachment(), trackingClient().queryClient);
+        await act(async () => {
+            await latest.mutateAsync(new File(['x'], 'notes.txt')).catch(() => null);
+        });
+        await unmount();
+        expect(toasts).toEqual(['error: Not a file']);
     });
 });
 

@@ -89,18 +89,18 @@ describe('Command Validation', () => {
         test('rejects non-slash commands', () => {
             expect(validateCommand('hello')).toEqual({
                 kind: 'error',
-                error: 'Command must start with /',
+                error: 'A command starts with a plain /, with nothing before it',
             });
         });
 
         test('rejects unknown commands', () => {
             expect(validateCommand('/unknown')).toEqual({
                 kind: 'error',
-                error: 'Unknown command: /unknown',
+                error: 'Unknown command: /unknown\nType /help to see available commands.',
             });
             expect(validateCommand('/invalidcmd')).toEqual({
                 kind: 'error',
-                error: 'Unknown command: /invalidcmd',
+                error: 'Unknown command: /invalidcmd\nType /help to see available commands.',
             });
         });
 

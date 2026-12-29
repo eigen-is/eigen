@@ -1,8 +1,8 @@
 // How a failed request reaches the user: AppError reads the server's message and the status from what Eden, a fetch
-// or better-auth hands back, naming the status only when the server sent no message of its own. getErrorMessage turns
-// it into the toast's text, and onMutationError is the onError every mutation hook passes to show it. wasToasted tells
-// a caller that also sees the rejection that a toast already showed it, and isRefusal tells a dialog whether another
-// try could help.
+// or better-auth hands back, naming the status only when the server sent no message of its own. Without an answer it
+// says so, for which a plain fetch and better-auth go through fetchServer. getErrorMessage turns an error into the
+// toast's text, and onMutationError is the onError every mutation hook passes to show it. wasToasted tells a caller that
+// also sees the rejection that a toast already showed it, and isRefusal tells a dialog whether another try could help.
 
 import { toast } from 'sonner';
 import { isRecord } from './guards';
@@ -22,6 +22,8 @@ const STATUS_MESSAGES: Record<number, string> = {
     507: 'Not enough storage left',
 };
 
+export const SERVER_UNREACHABLE = "Can't reach the server";
+
 export class AppError extends Error {
     public status: number;
     // The machine-readable reason a body named beside its message, such as better-auth's error codes.
@@ -32,7 +34,9 @@ export class AppError extends Error {
         const errorStatus = response.error?.status;
         const status = typeof errorStatus === 'number' ? errorStatus : response.status;
         const value = response.error?.value;
-        super(messageFromBody(value) ?? `${STATUS_MESSAGES[status] ?? 'Request failed'} (${status})`);
+        // Without an answer Eden hands over what fetch threw, in the browser's own words, such as "Failed to fetch".
+        const message = value instanceof TypeError ? SERVER_UNREACHABLE : messageFromBody(value);
+        super(message ?? `${STATUS_MESSAGES[status] ?? 'Request failed'} (${status})`);
         this.status = status;
         this.code = isRecord(value) ? readString(value, 'code') : undefined;
     }
@@ -71,17 +75,30 @@ export async function appErrorFrom(response: Response): Promise<AppError> {
     return appErrorFromBody(response.status, response.headers.get('content-type'), await response.text());
 }
 
-// better-auth's client answers a refusal with a plain object, never an Error. `fallback` is the words when it gave none.
+// better-auth's client answers a refusal with a plain object, never an Error. `fallback` is the words when it gave none,
+// as what a mutation's toast says; a query's error state already says what failed to load.
 export function authFailure(
     { status, message, code }: { status: number; message?: string; code?: string },
-    fallback: string,
+    fallback?: string,
 ): AppError {
     return new AppError({ status, error: { status, value: { message: message ?? fallback, code } } });
 }
 
+// 503 is what Eden gives a request without an answer.
+export const unreachableError = () => new AppError({ status: 503, error: { status: 503, value: SERVER_UNREACHABLE } });
+
+// Without an answer fetch throws a TypeError. An abort is none and keeps its own error.
+export async function fetchServer(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    try {
+        return await fetch(input, init);
+    } catch (error) {
+        throw error instanceof TypeError ? unreachableError() : error;
+    }
+}
+
 // The retry every preview that runs a transform shares: the runner's queue is bounded, so its "busy"
 // (503) is worth another go, while a file the parser refuses fails the same way every time.
-export function retryWhenTransformBusy(failureCount: number, error: unknown): boolean {
+export function retryWhenTransformBusy(failureCount: number, error: Error): boolean {
     return failureCount < 3 && error instanceof AppError && error.status === 503;
 }
 

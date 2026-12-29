@@ -16,7 +16,7 @@ import { ArrowRight, FolderDown } from 'lucide-react';
 import { Fragment, useLayoutEffect, useRef, useState } from 'react';
 import { useFileActionRunner } from '../file-actions/use-file-action-runner';
 import { EmptyState } from '../layout/app/empty-state';
-import { LoadingState } from '../layout/app/loading-state';
+import { LoadStatus } from '../layout/app/error-state';
 import { PREVIEW_BODY_MAX_HEIGHT, PreviewLightbox, previewFitStyle } from '../preview-lightbox';
 import { EmlPreviewContent, MailEmlPreviewContent } from './eml-preview-content';
 import { getFileIcon } from './file-presentation';
@@ -152,24 +152,23 @@ function drivePreviewUrl(path: DrivePath): string {
 }
 
 function TextPreviewContent({ path }: { path: DrivePath }) {
-    const { data, isLoading } = useTextPreview(path.ownerId, path.mountId, path.id, path.updatedAt, true);
-    return <TextPreviewBody data={data} isLoading={isLoading} />;
+    const { data, error } = useTextPreview(path.ownerId, path.mountId, path.id, path.updatedAt, true);
+    return <TextPreviewBody data={data} error={error} />;
 }
 
 function MailTextPreviewContent({ part }: { part: MailPartRef }) {
-    const { data, isLoading } = useMailTextPreview(part.ownerId, part.messageId, part.index, true);
-    return <TextPreviewBody data={data} isLoading={isLoading} />;
+    const { data, error } = useMailTextPreview(part.ownerId, part.messageId, part.index, true);
+    return <TextPreviewBody data={data} error={error} />;
 }
 
-function TextPreviewBody({ data, isLoading }: { data: TextPreviewResult | undefined; isLoading: boolean }) {
+function TextPreviewBody({ data, error }: { data: TextPreviewResult | undefined; error: Error | null }) {
     return (
         <div className={cn(PREVIEW_PANE_CLASS, 'overflow-auto rounded bg-background')}>
-            {isLoading ? (
-                <LoadingState />
-            ) : !data?.body ? (
+            {!data ? (
+                <LoadStatus what="the preview" error={error} />
+            ) : !data.body ? (
                 <EmptyState message="No preview available" />
             ) : data.mode === 'eigendoc' ? (
-                // eigen-paper draws the page light, as the editor does, and keeps the dark theme's rules off the prose.
                 // `isolate` keeps a figure set behind the text on the paper, and `overflow-hidden` cuts one placed past
                 // the paper's edge.
                 <div

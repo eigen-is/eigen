@@ -33,6 +33,7 @@ import {
     useHeldGesture,
     usePropertyRowName,
 } from '@workspace/ui/components/properties-panel';
+import { isImeKey } from '@workspace/ui/hooks/is-ime-key';
 import type { LucideIcon } from 'lucide-react';
 import { BringToFront, ImagePlus, PanelLeft, PanelRight, Rows3, SendToBack } from 'lucide-react';
 import { useState } from 'react';
@@ -85,7 +86,7 @@ export function FigureField({
             onChange={(e) => setDraft({ text: e.target.value, base: draft?.base ?? shown })}
             onBlur={(e) => commit(e.target.value)}
             onKeyDown={(e) => {
-                if (e.nativeEvent.isComposing) return;
+                if (isImeKey(e.nativeEvent)) return;
                 // With a draft ⌘Z is the browser's, else the document's.
                 if (draft === null && undoKey(e)) return;
                 if (e.key === 'Enter') commit(e.currentTarget.value);

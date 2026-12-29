@@ -14,7 +14,7 @@ import {
 import type { MountSettingsView } from '@workspace/lib/types/settings';
 import { mapStorageType } from '@workspace/lib/types/settings';
 import { Button } from '@workspace/ui/components/button';
-import { SettingsSection } from '@workspace/ui/components/layout/app';
+import { LoadStatus, SettingsSection } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import type { MountFormValues } from '@workspace/ui/components/mount';
 import { Switch } from '@workspace/ui/components/switch';
@@ -41,8 +41,8 @@ export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
     const mountCheck = useCheckTeamMountS3(teamId);
     const mountHarden = useHardenTeamMountS3(teamId);
 
-    const { data: mounts = {} } = useTeamMounts(teamId);
-    const entries = Object.entries(mounts);
+    const { data: mounts, error } = useTeamMounts(teamId);
+    const entries = mounts && Object.entries(mounts);
     const addMount = useAddTeamMount(teamId);
     const updateMount = useUpdateTeamMount(teamId);
 
@@ -61,7 +61,7 @@ export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
 
     return (
         <SettingsSection
-            title={`Mounts (${entries.length})`}
+            title={entries ? `Mounts (${entries.length})` : 'Mounts'}
             action={
                 <Button variant="outline" size="sm" onClick={() => setShowAddMount(true)}>
                     Add
@@ -102,7 +102,9 @@ export function TeamMountsSection({ teamId }: TeamMountsSectionProps) {
                 />
             )}
 
-            {entries.length === 0 ? (
+            {!entries ? (
+                <LoadStatus what="mounts" error={error} />
+            ) : entries.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No mounts yet. Add one to give this team a drive.</p>
             ) : (
                 <DetailList>

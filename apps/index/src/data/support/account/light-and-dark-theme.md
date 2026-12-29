@@ -6,7 +6,7 @@ category: Appearance
 tags: [theme, appearance, dark, light]
 related: [account/update-profile, getting-started/about-eigen]
 order: 40
-updated: 2026-12-13
+updated: 2026-12-29
 ---
 
 Eigen comes in a light theme and a dark theme. Your choice is saved to your account, so every Eigen app keeps the same look, on any browser or computer you sign in from.
@@ -17,6 +17,6 @@ Eigen comes in a light theme and a dark theme. Your choice is saved to your acco
 2. Click **Theme**.
 3. Choose **Light**, **Dark**, or **System**.
 
-The colors change straight away. **System** follows your computer's own light or dark setting, and switches when your computer does.
+The colors change straight away. **System** follows your computer's own light or dark setting, and switches when your computer does. Eigen uses it until you pick another one.
 
 You can also pick one under **Theme** in [**Preferences**](/space/preferences) in Space.

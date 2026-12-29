@@ -1,6 +1,6 @@
 // Add to team: the teams load when the dialog opens, and a click on a team hands the selected users to
 // one add, which closes the dialog once every user has settled. While it runs, that team's row is busy and
-// the other rows wait.
+// the other rows wait. Teams that failed to load say so, not that there are none.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -22,12 +22,11 @@ type Add = { teamId: string; userIds: string[] };
 const added: Add[] = [];
 // The add that is running, if any.
 let running: Add | undefined;
-const teams = {
-    data: [
-        { id: ACME, name: 'Acme', createdAt: new Date('2026-09-01') },
-        { id: DESIGN, name: 'Design', createdAt: new Date('2026-10-01') },
-    ],
-};
+const orgTeams = [
+    { id: ACME, name: 'Acme', createdAt: new Date('2026-09-01') },
+    { id: DESIGN, name: 'Design', createdAt: new Date('2026-10-01') },
+];
+const teams: { data: typeof orgTeams | undefined; error: Error | null } = { data: orgTeams, error: null };
 const mutate = (variables: Add, options: { onSettled: () => void }) => {
     added.push(variables);
     options.onSettled();
@@ -59,6 +58,7 @@ let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => {
     running = undefined;
+    Object.assign(teams, { data: orgTeams, error: null });
 });
 
 const user = (id: string, teams: AdminUserRow['teams'] = []): AdminUserRow => ({
@@ -115,15 +115,22 @@ test('the default team every user joins is not offered', async () => {
 });
 
 test('while an add runs its team row is busy, a click adds nothing more, and the other rows wait', async () => {
-    teams.data.push({ id: SALES, name: 'Sales', createdAt: new Date('2026-10-02') });
+    orgTeams.push({ id: SALES, name: 'Sales', createdAt: new Date('2026-10-02') });
     running = { teamId: DESIGN, userIds: ['u1', 'u3'] };
     await renderDialog(true);
-    teams.data.pop();
+    orgTeams.pop();
     const row = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(name));
     expect(row('Design')?.getAttribute('aria-busy')).toBe('true');
     expect(row('Sales')?.disabled).toBe(true);
     await act(async () => row('Design')?.click());
     expect(added).toEqual([]);
+});
+
+test('teams that fail to load say so, not that there are none', async () => {
+    Object.assign(teams, { data: undefined, error: new Error('Server error (500)') });
+    await renderDialog(true);
+    expect(document.body.textContent).toContain('Could not load teams. Server error (500)');
+    expect(document.body.textContent).not.toContain('There are no teams yet.');
 });
 
 test('the search field has the focus as the dialog opens', async () => {

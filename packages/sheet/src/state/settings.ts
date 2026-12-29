@@ -36,7 +36,7 @@ export type Hooks = {
     // The comment card's hold, which the grid reads to open no other card while it holds.
     commentCardHeld?: RefObject<boolean>;
     onInsertImage?: () => void;
-    // The Eigen images of one paste, in one call, so the host inserts the ones it need not upload as one step.
+    // The Eigen images of one paste, in one call, so the host inserts them as one step.
     onPasteEigenImages?: (items: EigenClipboardImageItem[]) => void;
     onPasteImageFile?: (file: File) => void;
     // A pasted svg with no image items comes through onPasteImageFile instead.

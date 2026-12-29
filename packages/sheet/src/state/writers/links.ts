@@ -5,7 +5,7 @@
 import type { CellLinkType } from '@workspace/lib/sheets';
 import type { Op } from '@workspace/lib/sheets/ops';
 import type { Context } from '../context';
-import { scalarText } from '../modules/cell';
+import { isCovered, scalarText } from '../modules/cell';
 import { cardLink } from '../modules/hyperlink';
 import type { Apply } from '../session';
 import type { LinkOrigin } from '../types';
@@ -26,14 +26,13 @@ export function saveLink(
     if (!ctx.allowEdit) return false;
     const { linkTarget } = ctx;
     const sheet = linkTarget && ctx.book.sheet(linkTarget.sheetId);
-    if (!sheet) {
+    if (!sheet || isCovered(sheet, linkTarget.row, linkTarget.column)) {
         ctx.warning = LINK_CELL_GONE;
         return false;
     }
     const typed = cardLink(ctx.book, opened, type, address, sheet.id);
     if (!typed) return false;
-    const [r] = linkTarget.range.row;
-    const [c] = linkTarget.range.column;
+    const { row: r, column: c } = linkTarget;
     // cardLink hands back the opened link itself for fields left as they were.
     const link = typed === opened.originLink ? (sheet.content(r, c)?.link ?? typed) : typed;
     const shown = text || address.trim();

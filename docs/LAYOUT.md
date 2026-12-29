@@ -31,7 +31,7 @@ A list whose items open a detail is `ListDetailLayout`, as on the contacts, admi
 
 Mail's page is a `ListDetailLayout` too, which `useMailDetail` opens and closes over `?mailId=` and `?mode=compose`. Its virtualized list scrolls itself inside the list's body, and its reader and composer fill the detail's body themselves (`fillDetail`), so the column neither scrolls nor pads them ([MAIL.md](MAIL.md#the-open-message-and-the-composer-share-one-detail-column)).
 
-Drive's `DriveLayout` draws its `DriveDetail` as a `detail` column beside the `flex` list, with Share, Watch and the item's ⋮ in the bar and Open under the name. Every Drive listing and the editor apps' file lists open and close it through `useDetailHistory` in `useDriveListRoute`, so an arrow key's next row replaces the entry like a click on another row, and a delete closes it only when the open item went. The detail draws the listing's own row until the item's own answer (`usePathInfo`) is there, so it never blanks between two rows. Each item gets a column of its own, keyed by its id, so it opens at its top and with its sharing list folded. A listing of many owners writes `?pid=&uid=&mid=` through `selectInSearch`; the folder page, whose URL names the owner and mount, writes `?pid=` alone.
+Drive's `DriveLayout` draws its `DriveDetail` as a `detail` column beside the `flex` list, with Watch, Share and the item's ⋮ in the bar and Open under the name. Every Drive listing and the editor apps' file lists open and close it through `useDetailHistory` in `useDriveListRoute`, so an arrow key's next row replaces the entry like a click on another row, and a delete closes it only when the open item went. The detail draws the listing's own row until the item's own answer (`usePathInfo`) is there, so it never blanks between two rows. Each item gets a column of its own, keyed by its id, so it opens at its top and with its sharing list folded. A listing of many owners writes `?pid=&uid=&mid=` through `selectInSearch`; the folder page, whose URL names the owner and mount, writes `?pid=` alone.
 
 ## A column's width is its role on the page
 
@@ -132,6 +132,8 @@ On a phone ([MOBILE.md](MOBILE.md)) a `ColumnLayout` with a `mobileColumn` rende
 `AppShell`'s `sidebar` prop is a node or a function of `SidebarProps`, whose `condensed` is true on a tablet's rail. On a phone the sidebar replaces `<main>` as the one visible column, and `<main>` is hidden with CSS rather than unmounted, so an editor keeps its collab state and a list its scroll.
 
 The **Recent files** row belongs in the sidebars of Drive and the file apps (Docs, Sheets, Slides, Stickies, Vector) only, because it lists files; Mail, Chat, Calendar and Contacts have none.
+
+**A sidebar row that navigates has the pointed end (`eigen-ket-end`), as it points at what it opens to the right of it.** A label has it too, since it changes the list at the right. A row that only switches something, such as a calendar's checkbox, has none.
 
 A sidebar row is selected by its path alone (`includeSearch: false` in `SidebarItem`), because opening an item in a list adds it to the URL's search, and a match on the search would unselect a filter such as **All stickies** the moment a board is picked. A fullscreen view with only the topbar, such as `RequestAccessView`, calls `setSidebarHidden(true)` from `useLayout()` and restores it on unmount.
 
@@ -282,7 +284,9 @@ A properties panel has no Delete button. An object's Delete is its menu's last r
 
 ## An icon-only button is flat, a button with text has an edge
 
-**An icon-only button is `TooltipButton` as it comes: `ghost`, in the text color, a soft background on hover and its tooltip as its name.** It is 32px in toolbars, dialog footers and panel rows, and 28px in dense rows and properties panels. A row of bordered boxes competes with the one action that has a label, and the icon already says what it does.
+**An icon-only button is `TooltipButton` as it comes: `ghost`, in the text color, a soft background on hover and its tooltip as its name.** The ⋮ of a bar or a row and the notification bell show theirs the same way, and a menu that closes gives its button the focus back without the tooltip, which would take the next Esc. It is 32px in toolbars, dialog footers and panel rows, and 28px in dense rows and properties panels. A select in a bar is as high as the buttons beside it, through its `size="sm"`, as a height class loses to the select's own. A row of bordered boxes competes with the one action that has a label, and the icon already says what it does.
+
+Watch stands just left of Share in every bar that has both, a document's and Drive's details, so the two are found in one place. In a document someone may only read, the eye takes the place of Share.
 
 A button with text keeps an edge, `outline`, or is filled when it is the main action, so Cancel, Save and Share with team still read as buttons beside flat icons.
 
@@ -314,7 +318,7 @@ An opened item's body is built from the parts in `packages/ui/src/components/lay
 
 ## A choice is a submenu with a check
 
-**A row that shows a current option or an on state draws a check on its left, and nothing else does.** Google's menus work this way, so a user reads every Eigen menu alike, and a screen reader hears each row as checked or not.
+**A row that shows a current option or an on state draws a check at its right edge, and nothing else does.** So every label and icon of a menu starts on one line, with no empty place in front of a choice's rows, and a menu reads as a select or a list of people does, whose check is at the right too, in the color of the text (Google's menus have it at the left). The place at the right is always kept free, so nothing jumps, and a shortcut or a count stands beside the check. A toggle in a menu of actions gets an icon, as its neighbours have. A screen reader hears each row as checked or not.
 
 - A choice goes through `ChoiceMenuItems` in `dropdown-menu.tsx`: one row per option, the current one checked, each a `menuitemradio`. In a menu of actions it is `ChoiceMenuSub`, a submenu named for the property (Theme ▸, Assign to ▸). A menu whose trigger already names the choice lists the options directly.
 - An on/off setting is one `DropdownMenuCheckboxItem`. A label only some of the selection has is `checked="indeterminate"`.
@@ -326,9 +330,27 @@ An opened item's body is built from the parts in `packages/ui/src/components/lay
 
 Only `apps/drive` mounts `DriveLayout` directly. Docs, Stickies, Slides and Sheets go through `EigenDocListView` and `EigenDocSharedView`, configured by `buildConfig` in `eigendoc-config.ts` from the EigenDocType registry, so an app gets its sidebar, list and shared views without Drive code of its own. Each list route is its `createFileRoute` line, `validateDriveSearch` and `<EigenDocListView config={…} route={Route} />`: the view reads the params, the selection and the viewer from the route it is handed, typed by shape (`EigenDocListRoute`) since every app has its own route tree, and that type fails to compile for a route whose search skips `validateDriveSearch`.
 
-## Every Drive list has one empty text and one error text
+## A failed load has one look in every app
 
-`DriveList` draws both, so no page passes copy of its own. An empty list shows `EmptyState`'s default sentence in place of the table or grid, so it centers in the whole list area, with a hint only where you can drop or create (the button's own label when the list creates one kind). Drawn below the table, the two `flex-1` children split the column and the sentence sat in its lower half. A failed load shows `ErrorState`'s default sentence alone, with no error detail; the error boundary shows the same one. A page that needs other words is a different screen, such as `RequestAccessView` for a folder you can't read, or "No files yet", which a chat's attachments column shows in place of the list.
+A page, list or panel that fails to load shows `LoadErrorState`: `ErrorState`'s default sentence in red, and under it, muted, what failed and why, such as "Could not load emails. Server error (500)". The caller passes `what` and the `error`, never a sentence. A page that waits for its first data returns `LoadStatus`, which is the loader or that error, and a page of a list and its details `ListPageStatus`, which also keeps a phone's way back to the sidebar. So a query's error carries only the reason: `authFailure` gets no fallback in a query, or the line would say twice that it failed. A retry button is `onRetry`, for a document, a chat's room, an open email, an app that can't start, a dialog or Space's mail download. A list page has none.
+
+- It shows only when there is no data. A failed refetch keeps the rows on screen.
+- A list beside a detail says it once: a detail that reads its item from the list closes when the list failed, so it never says "not found" about something nobody could look up.
+- When a page reads several sources and some fail, it shows what it has under a warning line that names the others, as Drive's Trash and Calendar's views do.
+- `ErrorState` is a `role="alert"`, so a screen reader says a failed load as it shows. The one-line forms are not, so a sidebar beside it doesn't say the same failure again.
+- A small spot, such as a sidebar section or a line in a form, keeps one short line, "Could not load labels." `LoadErrorLine` draws it on a page or in a section. The backup panel writes its own, as small as the job lines it stands with.
+- The bell's list and the Version history submenu show the whole look too, in a box of one width, so the sentence wraps.
+- A screen that is no failed load, such as an invite link that expired or the error boundary, keeps `ErrorState` or `EmptyState` with its own words.
+
+`check-standards.ts` fails the older wordings, such as "Failed to load".
+
+## Every Drive list has one empty text
+
+`DriveList` draws it, so no page passes copy of its own. An empty list shows `EmptyState`'s default sentence in place of the table or grid, so it centers in the whole list area, with a hint only where you can drop or create (the button's own label when the list creates one kind). Drawn below the table, the two `flex-1` children split the column and the sentence sat in its lower half. A page that needs other words is a different screen, such as `RequestAccessView` for a folder you can't read, or a chat's attachments column ([§ An empty side panel is one line of text](#an-empty-side-panel-is-one-line-of-text)).
+
+## An empty side panel is one line of text
+
+A panel beside a document, a board or a chat with nothing to list shows `EmptyState` with "No" and what it lists, in the middle and without an icon: "No comments", "No activity", "No headings", "No attachments". A button that helps goes under it as `action`, such as **Add rule** in Sheets, or the line that says how many comments the filter hides. An icon there said nothing the panel's title doesn't.
 
 ## A loader waits 300 ms before it shows
 

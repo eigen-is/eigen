@@ -2,16 +2,14 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
-import { shiftRRuleDays } from '../../lib/calendar/recurrence';
 import type { CreateEventRequest, EventPatchRequest } from '../../lib/calendar/types';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
-import { seriesDay } from '../../lib/ical/wall-clock';
 import * as mailer from '../../lib/mailer/mailer';
 import type { User } from '../../lib/user';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { testRef } from '../reference-test-helpers';
-import { freshUser, getTestContext } from '../setup';
+import { freshUser } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
 
 const TZ = 'Europe/Amsterdam';
@@ -112,19 +110,12 @@ async function editedSeries(o: Organizer): Promise<CalendarEvent> {
     return findOrFail(await o.calendar.getEventsByUid(master.uid), (e) => e.id === master.id);
 }
 
-// "All events" as Edit event saves it: the new times, the zone, and the rule moved with the start.
+// "All events" as Edit event saves it: the new times and zone, and a rule only when the user picked one.
 async function moveSeries(o: Organizer, opened: CalendarEvent, to: Partial<CalendarEvent>): Promise<CalendarEvent> {
     const master = findOrFail(await o.calendar.getEventsByUid(opened.uid), (e) => e.id === opened.id);
-    const moved = { ...master, ...to };
-    const rrule = master.rrule && shiftRRuleDays(master.rrule, seriesDay(master), seriesDay(moved), master, moved);
-    const { startTime, endTime, allDay, timezone } = moved;
-    return o.calendar.updateEvent(
-        o.calendarId,
-        master.id,
-        { startTime, endTime, allDay, timezone, rrule },
-        o.user,
-        master.etag,
-    );
+    const { startTime, endTime, allDay, timezone } = { ...master, ...to };
+    const typed = { startTime, endTime, allDay, timezone, rrule: to.rrule };
+    return o.calendar.updateEvent(o.calendarId, master.id, typed, o.user, master.etag);
 }
 
 const TWO_DAYS_LATER = [
@@ -217,20 +208,6 @@ describe('A series that moves takes its edited and cancelled dates along', () =>
         ]);
     });
 
-    test('a set of weekdays moved a day and an hour keeps each edited date on its own day', async () => {
-        const o = await organizer();
-        const master = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;COUNT=5' });
-        await except(o, master, '2027-01-06');
-        await moveSeries(o, master, later(master, DAY + HOUR));
-        expect(await shown(o.calendar, o.calendarId)).toEqual([
-            '2027-01-05T10:00:00.000Z Weekly',
-            '2027-01-06T10:00:00.000Z Renamed',
-            '2027-01-07T10:00:00.000Z Weekly',
-            '2027-01-08T10:00:00.000Z Weekly',
-            '2027-01-11T10:00:00.000Z Weekly',
-        ]);
-    });
-
     test('a monthly second Monday moved to the second Wednesday takes 14 June to 9 June', async () => {
         const o = await organizer();
         const master = await series(o, {
@@ -274,21 +251,6 @@ describe('A series that moves takes its edited and cancelled dates along', () =>
         ]);
         expect(await fileLines(o.calendar, o.calendarId, 'RECURRENCE-ID', 'EXDATE')).toEqual([
             'RECURRENCE-ID;TZID=Europe/Amsterdam:20270111T100000',
-        ]);
-    });
-
-    test('two dates that land on one day keep the one that stayed', async () => {
-        const o = await organizer();
-        const master = await series(o, { rrule: 'FREQ=DAILY;COUNT=5' });
-        await except(o, master, '2027-01-04', { title: 'First' });
-        await except(o, master, '2027-01-05', { title: 'Second' });
-        await moveSeries(o, master, later(master, DAY));
-        expect(await shown(o.calendar, o.calendarId)).toEqual([
-            '2027-01-05T09:00:00.000Z Second',
-            '2027-01-06T09:00:00.000Z Weekly',
-            '2027-01-07T09:00:00.000Z Weekly',
-            '2027-01-08T09:00:00.000Z Weekly',
-            '2027-01-09T09:00:00.000Z Weekly',
         ]);
     });
 
@@ -879,6 +841,27 @@ describe('A date an outside organizer sends that the copy does not hold', () => 
         expect(await shown(g.calendar, g.calendarId)).toContain('2027-01-13T09:00:00.000Z Kept');
     });
 
+    test('in a move by a week, a date takes no answer the guest gave the one that was on its day', async () => {
+        const { g, send } = await guestOf();
+        const [accepted, declined] = ['ACCEPTED', 'DECLINED'].map((answer) => `ATTENDEE;PARTSTAT=${answer}:mailto:ME`);
+        await send('20261201T000000Z', 0, [series(accepted), date('20270111', 'First', accepted)]);
+        const copy = findOrFail(await g.calendar.getEventsByUid('boss@else'), (e) => !e.parentEventId);
+        await g.calendar.rsvp(copy.id, g.user, { status: 'declined', scope: 'this', recurrenceDate: '2027-01-18' });
+        const later = [at('DTSTART', '20270111'), at('DTEND', '20270111', '11')];
+        const moved = [...later, 'RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=4', 'SUMMARY:Weekly', accepted];
+        await send('20261202T000000Z', 1, [
+            moved,
+            date('20270118', 'First', accepted),
+            date('20270125', 'Weekly', declined),
+        ]);
+        const held = await g.calendar.getEventsByUid('boss@else');
+        const answers = held.map((e) => {
+            const mine = e.data?.attendees?.find((a) => a.email === g.user.email)?.status;
+            return `${e.recurrenceDate} ${mine}`;
+        });
+        expect(answers.toSorted()).toEqual(['2027-01-18 accepted', '2027-01-25 declined', 'null accepted']);
+    });
+
     test('in an update that moves nothing, the date keeps the answer the guest gave the series', async () => {
         const { g, send } = await guestOf();
         await send('20261201T000000Z', 0, [series()]);
@@ -896,9 +879,8 @@ describe('A date an outside organizer sends that the copy does not hold', () => 
 // Two members of this server, so every message travels over the home relay.
 describe("A relayed guest's copy of a moved series", () => {
     test("holds the organizer's dates and keeps the guest's own answer for one date", async () => {
-        const ctx = await getTestContext();
-        const alice = await member(ctx.alice.user.id);
-        const bob = await member(ctx.bob.user.id);
+        const alice = await member((await freshUser('Organizer')).id);
+        const bob = await member((await freshUser('Guest')).id);
         const attendees = [{ email: bob.user.email, status: 'pending' as const, role: 'required' as const }];
         const master = await editedSeries(alice);
         await alice.calendar.updateEvent(

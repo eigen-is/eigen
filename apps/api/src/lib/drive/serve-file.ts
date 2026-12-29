@@ -4,6 +4,7 @@
 
 import { DRIVE_TYPE_FILE } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { originalMediaName } from '@workspace/lib/validation';
 import { ApiError } from '../core';
 import { computeEtag, contentDisposition, matchesIfNoneMatch, rangeResponse, servedFileHeaders } from '../core/http';
 import type { Mount } from '../mount';
@@ -50,10 +51,10 @@ export async function serveFile(
     });
 }
 
-// A file goes by the name Drive shows. Inside a document nobody can rename the stored name, which an upload may
-// have numbered, so an attachment there keeps the name it was uploaded with.
+// A file downloads under the name Drive shows. Inside a document nobody chose the stored name, which can have a number
+// or a new picture's mark added to it, so a file there downloads under the name the person's own file had.
 export async function downloadName(mount: Mount, path: DrivePath): Promise<string> {
-    const uploadedAs = path.details?.originalName;
-    if (!uploadedAs || uploadedAs === path.name) return path.name;
+    const uploadedAs = originalMediaName(path.details?.originalName ?? path.name);
+    if (uploadedAs === path.name) return path.name;
     return isInsideDocument(await mount.getBreadcrumb(path.id)) ? uploadedAs : path.name;
 }

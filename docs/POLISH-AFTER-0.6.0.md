@@ -10,6 +10,7 @@ Each row says why the patches keep coming, so the next bug there is a reason to 
 |---|---|---|---|---|
 | Drags | about 15 | One lifecycle is written six times, so a fix reaches some of the copies | One hook for pictures, one `drag` field in the grid | -130 to -230, medium |
 | Tables in Docs that repair themselves | 5 | Two tabs each insert the missing cell, and in Yjs those are two cells | Widen the row's last cell, on which two tabs can agree | +25, medium |
+| The open text in Sheets | about 20 | It is only in the page, and each of about 20 menu rows must remember to save it first (`saveEditThen`) | One door for menus, dialogs and tabs that saves it and then runs; keys and presses keep their own | 0 to +55, medium |
 | Typing a formula in Sheets | 10 | The place of a picked cell is found by walking colored pieces of the page | Work on the text and one place in it | -200, high |
 | What a repeat rule may cost | 11 | Each limit predicts the cost from the rule's text | Count steps in our rrule patch and stop at a limit | -10, medium |
 | Preview versions | 5 | Someone must remember to raise a number | The build's commit is the version | -10, low |
@@ -18,17 +19,16 @@ Each row says why the patches keep coming, so the next bug there is a reason to 
 
 - **Drags**: The rule for a window that loses focus went from "land" to "cancel" and back (3c0e6bfe65, 66941c7dde, 8bd265a390) and never reached the picture drags of Sheets and Docs, where the picture follows the bare mouse and the next click drops it (run). The copies are `usePointerDrag`, `ObjectTransform` (twice), `useFigureMove`, `FloatingObjectFrame` and the grid. Moving the Sheets picture onto the hook as it is brings back a fixed bug, an open menu that stays open (2ee88b980f), so the hook must first let the press through. Needs real browsers and a finger. The grid's half is the row "A selection holds pixels, and a drag is flags in the Context" in [SHEETS-TODO.md](SHEETS-TODO.md), large and risky, which the owner lets wait until a bug forces it.
 - **Tables**: One person adds a row, another a column, both type a letter at the same moment, six times, and a table of three columns has nine or ten (run). It is rare, stops when one pauses, and lost no text. Plain widening still grows a table with cells merged over rows, and Delete column on a widened cell takes a real column's text. The guard, not tried yet: widen only at the row's end, beside the row's own last cell. [DOCS-TODO.md](DOCS-TODO.md) has a row on the same bug with another fix: choose one design and keep one row.
+- **The open text**: Two designs made apart from each other came to this door, and neither is less code: it is one rule less to remember, for about 40 call sites. The losses from a menu that we know of are fixed without it. Saving inside `Session.step` was chosen by neither, as keys, a press that picks a cell for a formula and the style of a few letters must not save. Decide first what Undo, Auto SUM and Insert function do: Undo would take back the save it just made, and the other two replace the open text on purpose.
 - **A formula being typed**: It works today, and a rewrite can break it. Take it with the next real bug there.
 - **Repeat rules**: Two readers disagree on whether it is settled. 278 random rules read in at most 40 ms; the worst save took 0.4 s, on a plain daily rule (run).
 - **Preview versions**: Leave the collab state's number and the picture previews out, or a large server draws every thumbnail again after each update, and never fall back on a constant when the build has no commit.
-- **SCIM and the Share dialog** also needed many fixes and have no better design yet beyond [the sign-in proposal](proposals/PROPOSAL_SIGN_IN.md). SCIM breaks on what another login system concludes from an answer, and on an address or admin change between two syncs. Share breaks on a save at the same time, a folder above, and an expired date. Test those cases first with any change there.
+- **SCIM and the Share dialog** also needed many fixes. SCIM now finds a person by their SSO id ([SSO.md](SSO.md#scim-finds-a-person-by-their-sub-and-else-by-address)), and neither has a better design yet for the rest. SCIM breaks on what another login system concludes from an answer, and on an address or admin change between two syncs. Share breaks on a save at the same time, a folder above, and an expired date. Test those cases first with any change there.
 
 ## Clean-ups
 
 - [ ] **`ObjectTransform` writes one drag twice** (S, about -40): with the drags above.
-- [ ] **`FormulaPopup` follows its cell by hand** (S, about -30): it moves a box and anchors the popover to that, where the anchor's `virtualRef` can take the cell itself. Look at it in the browser.
 - [ ] **Admin's three tables and two pickers share a scaffold** (S, about -40): they get arrow keys with it.
-- [ ] **Route schemas write 13 lists by hand** (S, 0 lines): `enumOf` reads the one list. The check from round 8 keeps new ones out.
 - [ ] **Two shapes for a sheet rectangle** (S, at most -40): mainly `xlsx/rules.ts` and `coalescedRanges`.
 - [ ] **`Drive.runInOrder` repeats `FolderLocks`** (XS, about -12), and WebDAV has XML helpers beside those in `lib/dav` (XS, about -12).
 - [ ] **The search text of a Stickies board holds HTML tags** (XS, run) and can pass the 100 KB limit.
@@ -41,6 +41,8 @@ Looks double and should stay two: the row and the column header; the upload and 
 ## Tests
 
 **Pass though they should fail** (S together, mostly proven by breaking the code): `import/sheets/xlsx/import-law` with every insert refused; `collab/collab-restore-race` with every restore failing; `collab/collab-state-route`, which never makes the snapshot it promises; two in `import/doc/docx/limits` that can't tell which guard refused, delete them; "copies are charged" in the same file; the random law of `import/doc/docx/round-trip`, which never counts what it skips; `calendar/calendar-inbound-request`, "another organizer", which passes because the mail is old; `webdav/locks`, "LOCK refresh"; `drive/drive-is-inside-container`, which tests a function written in the test.
+
+**Leans on another test** (S): Mail's "another account's count that fails to load shows no dot and no error" fails when the whole suite runs with `--randomize`, and passes alone and in order.
 
 **Rules without a test**: a mail folder's rename and delete reach the disk (`mail/mail-durability`, 25 lines); an upload that timed out and then fails or never answers (`storage/upload-queue-failure-injection`, 50 lines); the owner check of "Shared by me" and "Shared with me" (`acl/foreign-routes`, 2 lines, no leak); pictures in the element budget of an Excel import (`import/sheets/xlsx/drawing`, 10 lines); two tests that only run as root, which no workflow does (`cli/configure`, `cli/restore`).
 
@@ -59,11 +61,11 @@ Looks double and should stay two: the row and the column header; the upload and 
 **For the whole suite**
 
 - [ ] **Drag and drop on a Stickies board** (M, 100 lines): `use-drag-and-drop.ts` has no test, and a dropped card that ends in no column goes unnoticed. With a real document: a move, a column, Alt-copy, one undo step and a colleague's edit.
-- [ ] **Pictures and turning on a canvas** (M, 120 lines): what happens once an upload lands or fails, and a rotate while a colleague moves the shape.
+- [ ] **Turning on a canvas** (S): a rotate while a colleague moves the shape.
 - [ ] **Calendar** (S, 23 lines): an all-day event opened west of UTC, and the warning that moving an invitation makes the organizer see a decline.
 - [ ] **Docs** (S, 36 lines): Replace on a match that a colleague's edit moved, Replace image with another image selected meanwhile, and a footnote put in only once its menu has closed.
 - [ ] **Small ones in the apps** (S, about 50 lines): a held slide dragged up; Download your version and Reload server version in the code editor; a paste in Sheets that never enters the page; an undo step in Sheets with a formula that grew too long; an editor who doesn't see "Editors can share"; the login page with an address that is no text; an Admin server setting that must show in place of its switch. The last two and the footnote have a test that can't fail, so strengthen it.
-- [ ] **A walk over the routes that proves each one uses its access check** (S, about 40 lines): `team-mailbox-routes.test.ts` does it for mail. The same for Drive's content routes, and for SCIM beyond [the row before 0.6.0](POLISH-0.6.0.md#round-5-accounts-and-access), would have caught four findings. `shared-drive-gating.test.ts` calls every method as a stranger; a second pass as a reader proves the write checks.
+- [ ] **A walk over the routes that proves each one uses its access check** (S, about 40 lines): `team-mailbox-routes.test.ts` does it for mail. `auth/scim.test.ts` does it for SCIM. The same for Drive's content routes would have caught three findings. `shared-drive-gating.test.ts` calls every method as a stranger; a second pass as a reader proves the write checks.
 - [ ] **Share `present()`** (S), which only the API's helpers have, then a ratchet on `if (!x) throw` in tests: about 900, slowly going down, with 159 new ones since 0.5.2.
 - [ ] **A ratchet on casts and `!` in tests** (XS): about 350 and 115 by a rough count, hardly any new. Count with the patterns of `check-standards.ts`.
 - [ ] **One line in the write-tests skill** (XS): a test for a refusal must be able to tell which guard refused, and a mock records who and which, not only what.

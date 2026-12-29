@@ -48,6 +48,8 @@ The backlog for the canvas apps: Slides, Vector and the canvas engine they share
 
 ## Bugs and small fixes
 
+- **A picture pasted before the slide has focus does nothing** (S): Open a deck and press Ctrl+V (Mac: ⌘V) without a click on the slide, or after a click on its thumbnail, and nothing happens, without a word. A pasted file only reaches the canvas's own paste target (`use-canvas-clipboard.ts`). Take it from the page while no field has the focus, as copied shapes might want too.
+
 Verified, bounded, cheap to fix on the next touch.
 
 - **⌘Z in a panel field while a text is open undoes only the typing** (S): With a text box or a shape's text open, type a number in the panel, such as Padding, and press ⌘Z: the browser takes back one digit at a time, and each is written as a new edit. The canvas keys are off then (`enabled` in `canvas-editor.tsx`), and `CanvasPropertiesPanel` gives its fields no `PropertyHistoryContext`. Give them the canvas history while a text is open, not always, or one press undoes twice.
