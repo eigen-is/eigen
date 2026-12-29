@@ -1,5 +1,6 @@
 // shadcn's Progress on Radix: a horizontal bar that fills to a value from 0 to 100, such as an upload's
-// progress. indicatorClassName is our own prop, so a caller can color the fill.
+// progress. Radix gets the value too, so a screen reader hears how full the bar is. indicatorClassName is our
+// own prop, so a caller can color the fill.
 
 import { cn } from '@workspace/ui/lib/utils';
 import { Progress as ProgressPrimitive } from 'radix-ui';
@@ -14,6 +15,7 @@ function Progress({
     return (
         <ProgressPrimitive.Root
             data-slot="progress"
+            value={value}
             className={cn('bg-primary/20 relative h-2 w-full overflow-hidden rounded-full', className)}
             {...props}
         >

@@ -9,6 +9,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **OpenDocument files** — Docs, Sheets and Slides open and save `.odt`, `.ods` and `.odp`, the formats of LibreOffice. Import or convert one as you do an Office file, and save one under **File → Download**
 - **Any page size in Slides and Docs** — in Slides, **File → Page setup…** makes a deck a poster such as A2, an A4 handout or any size you type, in portrait too, and a PowerPoint file you convert keeps its own size. In Docs, you can type a paper size
 
+### Fixed
+
+- **Progress bars** — a screen reader says how full an upload's or a backup's bar is, and how strong a new password is
+
 ## [0.6.0] - 2026-12-29
 
 You can now see who else has a document open, and one click shows you the part they are looking at. You can also crop pictures, choose exactly how an event repeats, make your own folders in Mail and give a shared link an end date. We fixed many bugs, mostly in Sheets, Docs and Calendar, and several security problems, so update soon. Do you run a server? Then first read the two lines marked "breaking", about spreadsheets and about signing in through your organization.
