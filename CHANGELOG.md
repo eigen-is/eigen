@@ -75,7 +75,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Security
 
 - **Sign-in codes for guests** — a guest signs in with six letters, far harder to guess than six digits. A code works for an hour, and asking again mails the same code
-- **Shared documents** — someone with only read access can no longer delete other people's new text in Docs, keep a doc from opening, or close the editor in Slides, Vector and Stickies. Crafted text in a doc no longer covers the app or, in most cases, keeps it from opening
+- **Shared documents** — someone with only read access can no longer delete other people's new text in Docs, keep a doc from opening, or close the editor in Slides, Vector and Stickies. Crafted text in a doc no longer covers the app
 - **Access you took away** — saving the **Share** dialog in Drive, or a calendar's name or color, no longer gives access back to someone removed meanwhile in another window
 - **Deleted comments on a public link** — a public link no longer carries the text and author of comments you deleted
 - **Shared calendars** — someone with only **Free/busy** on a team's calendar sees just when the team is busy, also through Eigen's API. A **Viewer** sees only "Busy" for an event marked private in another app
