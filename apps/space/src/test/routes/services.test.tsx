@@ -121,14 +121,22 @@ test("Mail's section shows to someone with only a team's mailbox, and to nobody 
 });
 
 test.each([
-    { what: 'calendars', read: calendars },
-    { what: 'drives', read: mounts },
-    { what: 'teams', read: teams },
-])('$what that fail to load say so, and a failed refetch of loaded ones does not', async ({ what, read }) => {
-    const failures = (container: HTMLElement) => container.textContent?.match(/Could not load [^.]*\./g) ?? [];
-    read.error = new Error('Server error (500)');
-    expect(failures((await open('/services')).container)).toEqual([`Could not load your ${what}.`]);
-    await unmount();
-    read.data = [];
-    expect(failures((await open('/services')).container)).toEqual([]);
-});
+    { what: 'calendars', section: 'Calendar (CalDAV)', read: calendars },
+    { what: 'drives', section: 'Drive (WebDAV)', read: mounts },
+    { what: 'team drives', section: 'Drive (WebDAV)', read: teams },
+])(
+    '$what that fail to load say so in $section, and a failed refetch of loaded ones does not',
+    async ({ what, section, read }) => {
+        const failures = (container: HTMLElement) =>
+            [...container.querySelectorAll('section')].flatMap((element) =>
+                (element.textContent?.match(/Could not load [^.]*\./g) ?? []).map(
+                    (line) => `${element.querySelector('h3')?.textContent}: ${line}`,
+                ),
+            );
+        read.error = new Error('Server error (500)');
+        expect(failures((await open('/services')).container)).toEqual([`${section}: Could not load your ${what}.`]);
+        await unmount();
+        read.data = [];
+        expect(failures((await open('/services')).container)).toEqual([]);
+    },
+);
