@@ -43,7 +43,7 @@ type LinkDraft = { text: string; type: CellLinkType; address: string };
 export function LinkEditDialog({ link, draft }: { link: LinkOrigin; draft?: LinkDraft }) {
     const { getContext, setContext, refs } = useContext(WorkbookContext);
     const book = useWorkbook((c) => c.book);
-    const sheetId = useWorkbook((c) => c.linkTarget?.sheet ?? c.currentSheetId);
+    const sheetId = useWorkbook((c) => c.linkTarget?.sheetId ?? c.currentSheetId);
     const dialogProps = useDialogProps();
     const { showDialog, showNonModalDialog } = useDialog();
     const [displayText, setDisplayText] = useState(draft?.text ?? link.originText);
@@ -81,7 +81,7 @@ export function LinkEditDialog({ link, draft }: { link: LinkOrigin; draft?: Link
         const reopen = (address: string) => {
             setContext((ctx, apply) => {
                 const { linkTarget } = ctx;
-                if (!linkTarget || !selectSheet(ctx, apply, linkTarget.sheet)) return;
+                if (!linkTarget || !selectSheet(ctx, apply, linkTarget.sheetId)) return;
                 const { row, column } = linkTarget;
                 ctx.selections = normalizeSelection(ctx, [{ row: [row, row], column: [column, column] }]);
             });

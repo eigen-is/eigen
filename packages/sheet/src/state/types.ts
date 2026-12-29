@@ -43,7 +43,7 @@ export type TakenRange = Pick<Selection, 'row' | 'column' | 'row_select' | 'colu
 // One such range with the sheet it is on.
 export type TakenCells = { sheetId: string; range: TakenRange };
 
-export type CellAddress = { sheet: string; row: number; column: number };
+export type CellAddress = { sheetId: string; row: number; column: number };
 
 // The reference a pick writes into a formula. `[null, null]` on one axis means the whole axis: `row: [null, null]` is a
 // whole-column reference, and `column: [null, null]` a whole-row one.

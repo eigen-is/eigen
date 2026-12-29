@@ -14,7 +14,7 @@ const opened = (originText = '') => ({ originText, originType: 'webpage' as cons
 function linkGrid(...specs: SheetSpec[]) {
     const grid = writerGrid(...specs);
     const openOn = (row: number) => {
-        grid.ctx.linkTarget = { sheet: 'S', row, column: 0 };
+        grid.ctx.linkTarget = { sheetId: 'S', row, column: 0 };
     };
     openOn(0);
     return { ...grid, openOn };
