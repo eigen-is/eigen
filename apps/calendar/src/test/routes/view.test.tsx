@@ -350,7 +350,7 @@ test('a shared calendar that fails to load is named above the grid, which keeps 
     failedShared = [shared];
     ownEvents.data = [event({ title: 'Standup', startTime: at(13, 9) })];
     const { container } = await open(`${OCTOBER}?eventId=elsewhere`);
-    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Could not load Team');
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Could not load Team.');
     expect(pills(container)).toContain('Standup');
     expect(container.textContent).not.toContain("This event isn't in this view");
 });
@@ -358,7 +358,7 @@ test('a shared calendar that fails to load is named above the grid, which keeps 
 test('shared calendars whose list fails to load are said to be missing above the grid', async () => {
     sharedCalendars.isLoadingError = true;
     await open();
-    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Could not load the calendars shared with you');
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('Could not load the calendars shared with you.');
 });
 
 test('the previous and next buttons are named for the view', async () => {

@@ -199,7 +199,7 @@ export function CardForm({
                             <Label>Color</Label>
                             {/* The strong dot of each color, as the filter shows it: the pale ones a card stores look
                                 alike in dark mode. */}
-                            <div className="flex gap-1">
+                            <div className="flex gap-1.5">
                                 {EIGEN_STICKIES_COLORS[0].map((c) => (
                                     <ColorSwatch
                                         key={c.value}

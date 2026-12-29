@@ -210,7 +210,7 @@ test('a drive whose trash failed to load is named above the list of the others',
     trash.failedDrives = ['Design files', 'Archive'];
     const container = await open();
     expect(container.querySelector('[role="alert"]')?.textContent).toBe(
-        'Could not load the trash of Design files, Archive',
+        'Could not load the trash of Design files, Archive.',
     );
     expect(names(container, ['a.txt'])).toEqual(['a.txt']);
 });

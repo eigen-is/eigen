@@ -336,7 +336,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                             popover={referenceKind(access.id) === 'team'}
                         />
                         {access.owner ? (
-                            <span className="text-xs text-muted-foreground w-28 shrink-0 text-right">Owner</span>
+                            <span className="text-xs text-muted-foreground w-32 shrink-0 text-right">Owner</span>
                         ) : (
                             <Select
                                 value={access.read ? (access.write ? 'editor' : 'viewer') : 'remove'}
@@ -346,7 +346,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                                     )
                                 }
                             >
-                                <SelectTrigger aria-labelledby={`${formId}-${access.id}`} className="w-28 shrink-0">
+                                <SelectTrigger aria-labelledby={`${formId}-${access.id}`} className="w-32 shrink-0">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -369,7 +369,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                             label={<>(inherited from /{access.sourceFolderName})</>}
                             popover={referenceKind(access.id) === 'team'}
                         />
-                        <span className="text-xs text-muted-foreground w-28 shrink-0 text-right">
+                        <span className="text-xs text-muted-foreground w-32 shrink-0 text-right">
                             <AccessLabel access={access} />
                         </span>
                     </div>
@@ -429,7 +429,7 @@ export function DriveAccessListEdit({ path, onEmailClick, requester }: DriveAcce
                                 value={visibility}
                                 onChange={(value) => editGeneralAccess({ visibility: value, visibilityExpiresAt })}
                                 options={LINK_PERMISSIONS}
-                                className="w-28"
+                                className="w-32"
                             />
                         )}
                     </GeneralAccess>

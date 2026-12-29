@@ -179,7 +179,7 @@ function CalendarView() {
                         <div className="flex h-full flex-col">
                             {notLoaded && (
                                 <Alert variant="warning" className="shrink-0 rounded-none border-x-0 border-t-0">
-                                    <AlertDescription>Could not load {notLoaded}</AlertDescription>
+                                    <AlertDescription>Could not load {notLoaded}.</AlertDescription>
                                 </Alert>
                             )}
                             <div className="min-h-0 flex-1">
