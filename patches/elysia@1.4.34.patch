@@ -1,12 +1,12 @@
 diff --git a/dist/ws/index.mjs b/dist/ws/index.mjs
-index 62b3fac27265b87f5e4eecd85dbb46e91f93fa09..a4e247cdea3e2e289cf50f725f256696ed88c91e 100644
+index c327695b199476a12a073c04bbdcac9c151bf9f5..73edebcb8b445e2aeb037e4da53b059a15913cb5 100644
 --- a/dist/ws/index.mjs
 +++ b/dist/ws/index.mjs
 @@ -167,15 +167,7 @@ class ElysiaWS {
- const createWSMessageParser = (parse) => {
+ const createWSMessageParser = (parse, raw) => {
    const parsers = typeof parse == "function" ? [parse] : parse;
    return async function(ws, message) {
--    if (typeof message == "string") {
+-    if (!raw && typeof message == "string") {
 -      const start = message?.charCodeAt(0);
 -      if (start === 34 || start === 47 || start === 91 || start === 123)
 -        try {

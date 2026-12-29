@@ -266,7 +266,7 @@ Each line is a decided choice. Five more have sections of their own: [the day li
 - `AGGREGATE` with an error cell as `k` answers that error, where Excel answers `#VALUE!`.
 - An intersection with a union is `#VALUE!`, where Excel intersects each area.
 - On a true tie in the 16th digit, `&""`, `FIXED` and `ROUND` give the exact answer, where Excel can round the other way.
-- numfmt shows `h:mm AM/pm` wrong, and shows a negative duration where Excel shows `#######`.
+- numfmt shows a negative duration where Excel shows `#######`.
 - `LOOKUP` with a result range shorter than its lookup range is `#N/A`, where Excel reads past the range.
 - `AGGREGATE` with an even option keeps filtered rows, as Excel documents the options.
 - Through an xlsx round trip an unknown function name loses its letter case, a shared formula past the grid's edge is `#REF!` where Excel wraps it, and `TYPE` of a range after import is 64 where Excel says 16.

@@ -43,7 +43,7 @@
   ],
   "dependencies": {
     "@elysiajs/server-timing": "^1.4.1",
-    "@tanstack/react-query": "^5.108.9",
+    "@tanstack/react-query": "^5.109.0",
     "@tanstack/react-router": "^1.170.33",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
@@ -69,7 +69,7 @@
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.6"
   },
   "resolutions": {
     "jsdom": "^29.1.1",
@@ -79,10 +79,10 @@
   "trustedDependencies": [],
   "patchedDependencies": {
     "ical.js@2.2.1": "patches/ical.js@2.2.1.patch",
-    "numfmt@4.1.5": "patches/numfmt@4.1.5.patch",
-    "elysia@1.4.33": "patches/elysia@1.4.33.patch",
+    "numfmt@4.2.0": "patches/numfmt@4.2.0.patch",
     "rrule@2.8.1": "patches/rrule@2.8.1.patch",
     "yjs@13.6.33": "patches/yjs@13.6.33.patch",
-    "@tiptap/y-tiptap@3.0.9": "patches/@tiptap%2Fy-tiptap@3.0.9.patch"
+    "@tiptap/y-tiptap@3.0.9": "patches/@tiptap%2Fy-tiptap@3.0.9.patch",
+    "elysia@1.4.34": "patches/elysia@1.4.34.patch"
   }
 }

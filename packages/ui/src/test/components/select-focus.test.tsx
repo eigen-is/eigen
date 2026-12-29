@@ -74,24 +74,28 @@ test('a pick leaves the focus on the page when nothing had it', async () => {
 });
 
 // An open select takes the page's pointer events, so a press on anything outside, its own trigger included, lands on
-// the page and only closes it.
+// the page and only closes it. The list waits for the whole press, a finger's and a pen's click included.
+const pressPage = (pointerType: string) =>
+    act(async () => {
+        const init = { bubbles: true, cancelable: true, button: 0, pointerType };
+        document.documentElement.dispatchEvent(new PointerEvent('pointerdown', init));
+        document.documentElement.dispatchEvent(new PointerEvent('pointerup', init));
+        document.documentElement.click();
+    });
+
 test.each([
     ['Escape', () => pressKeyAtFocus('Escape')],
-    [
-        'a press outside',
-        () =>
-            act(async () => {
-                document.documentElement.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-            }),
-    ],
+    ['a mouse press outside', () => pressPage('mouse')],
+    ['a tap outside', () => pressPage('touch')],
+    ['a pen press outside', () => pressPage('pen')],
 ])('%s closes a list the mouse opened and gives the focus back to the field', async (_way, close) => {
     await render(page);
     await focus(named('Name'));
     await pressTrigger(selectTrigger('Kind'));
-    expect(document.querySelector('[role="listbox"]')).not.toBeNull();
+    expect(document.querySelectorAll('[role="listbox"]')).toHaveLength(1);
     await close();
     await nextTask();
-    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    expect(document.querySelectorAll('[role="listbox"]')).toHaveLength(0);
     expect(focused()).toBe('Name');
 });
 
