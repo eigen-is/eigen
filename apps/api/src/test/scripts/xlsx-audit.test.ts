@@ -567,10 +567,11 @@ describe('round trip', () => {
         };
         const [many, few] = [compare(800), compare(50)];
         expect(many().map(({ kind, listed, count }) => [kind, listed, count])).toEqual([['validation', false, 1]]);
-        const over16 = () => {
-            for (let i = 0; i < 16; i++) few();
+        // Four times the same cells on both sides, so that a fast machine too takes long enough to measure.
+        const rounds = (run: () => void, times: number) => () => {
+            for (let i = 0; i < times; i++) run();
         };
-        const ratio = await costRatio({ run: many }, { run: over16 });
+        const ratio = await costRatio({ run: rounds(many, 4) }, { run: rounds(few, 4 * 16) });
         expect(ratio).toBeLessThan(5);
     });
 

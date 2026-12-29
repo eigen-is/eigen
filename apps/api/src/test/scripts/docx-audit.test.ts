@@ -69,7 +69,7 @@ describe('source side', () => {
         const [spaces, letters] = [await docx(' '.repeat(10_000)), await docx('x'.repeat(10_000))];
         expect(auditSource(spaces).words).toEqual(['a', 'b']);
         const rounds = (input: ArrayBuffer) => () => {
-            for (let i = 0; i < 40; i++) auditSource(input);
+            for (let i = 0; i < 80; i++) auditSource(input);
         };
         const ratio = await costRatio({ run: rounds(spaces) }, { run: rounds(letters) });
         expect(ratio).toBeLessThan(5);

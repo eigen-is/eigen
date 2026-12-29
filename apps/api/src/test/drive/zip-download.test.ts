@@ -1145,7 +1145,7 @@ describe('a download and the Home it holds', () => {
             }
         });
 
-        // Bun cuts a silent connection some seconds after its idle timeout: about 4 s at the shortest one, 16 s at 10 s.
+        // Bun cuts a silent connection some seconds after its idle timeout: up to 4 s at the shortest one, 16 s at 10 s.
         test.skipIf(!runSlow)('a client that stops reading is cut and lets go', async () => {
             const server = serve(1);
             const client = silentClient(server.port);
