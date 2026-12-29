@@ -231,9 +231,9 @@ test('a drag inside a selected box moves it, and a click inside it opens it', as
 
     await pointer('pointerdown', 150, 150);
     expect(session.current?.anchor).toBeNull();
-    // A hand's jitter is no drag.
-    await pointer('pointermove', 151, 151);
-    await pointer('pointerup', 151, 151);
+    // A hand's jitter, up to 3 px, is no drag.
+    await pointer('pointermove', 153, 150);
+    await pointer('pointerup', 153, 150);
     expect(session.current?.anchor).toMatchObject({ type: 'textBox', pos: 1 });
     expect(a.state.doc.nodeAt(1)?.attrs).toMatchObject({ offsetX: 40, offsetY: 30 });
 });

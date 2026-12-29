@@ -243,7 +243,7 @@ export function useFigureResize<T extends FigureSize>({
     return { preview, onTransform, onCommit, onGestureEnd };
 }
 
-// How far, in screen px, a press travels before it is a drag rather than a click.
+// The furthest, in screen px, a press travels and is still a click.
 const CLICK_SLOP = 3;
 
 // A drag of a figure in front of or behind the text previews its travel in page px and writes once, at the release.
@@ -268,9 +268,12 @@ function useFigureMove({ editor, getPos, selected }: Pick<NodeViewProps, 'editor
         let moved: FigureShift | null = null;
         // It prevents the press, so ProseMirror sees no mousedown and neither selects text nor starts the browser's drag.
         startDrag(e, {
-            threshold: onClick ? CLICK_SLOP : 0,
+            threshold: 0,
             move: (at) => {
-                moved = { dx: (at.clientX - e.clientX) / scale, dy: (at.clientY - e.clientY) / scale };
+                const dx = at.clientX - e.clientX;
+                const dy = at.clientY - e.clientY;
+                if (onClick && !moved && Math.hypot(dx, dy) <= CLICK_SLOP) return;
+                moved = { dx: dx / scale, dy: dy / scale };
                 setTravel(moved);
             },
             end: () => {
