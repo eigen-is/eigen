@@ -335,6 +335,7 @@ A page, list or panel that fails to load shows `LoadErrorState`: `ErrorState`'s 
 - It shows only when there is no data. A failed refetch keeps the rows on screen.
 - A list beside a detail says it once: a detail that reads its item from the list closes when the list failed, so it never says "not found" about something nobody could look up.
 - When a page reads several sources and some fail, it shows what it has under a warning line that names the others, as Drive's Trash and Calendar's views do.
+- `ErrorState` is a `role="alert"`, so a screen reader says a failed load as it shows. The one-line forms are not, so a sidebar beside it doesn't say the same failure again.
 - A small spot, such as a sidebar section or a line in a form, keeps one short line, "Could not load labels." `LoadErrorLine` draws it on a page or in a section. The backup panel writes its own, as small as the job lines it stands with.
 - The bell's list and the Version history submenu show the whole look too, in a box of one width, so the sentence wraps.
 - A screen that is no failed load, such as an invite link that expired or the error boundary, keeps `ErrorState` or `EmptyState` with its own words.
