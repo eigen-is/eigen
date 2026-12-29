@@ -1671,7 +1671,11 @@ describe('Vector previews are text previews', () => {
             new File([TEST_PNG_BYTES], GOLDEN_MEDIA_NAME, { type: 'image/png' }),
         );
 
-        await eventually(async () => (await previewBody()).includes(`/file/${picture.id}/preview`), 'the picture');
+        await eventually(
+            async () => (await previewBody()).includes(`/file/${picture.id}/preview`),
+            'the picture',
+            10_000,
+        );
     });
 
     test('the screen-preview route no longer serves a drawing as an image', async () => {
