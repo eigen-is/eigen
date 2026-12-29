@@ -27,6 +27,7 @@ import { freezeOf } from '../modules/freeze';
 import { lineAt, lineEdges } from '../modules/location';
 import { activeCell, focusOf, normalizeSelection, selectAll } from '../modules/selection';
 import { extendFocusTo, focusCell, moveHighlightCell, moveHighlightRange } from '../modules/selection-move';
+import { LOADING } from '../notices';
 import type { Apply } from '../session';
 import { fill } from '../writers/blocks';
 import { clearCells, toggleTickBox } from '../writers/cells';
@@ -282,7 +283,7 @@ function openFocusedDropdown(ctx: Context, e: KeyboardEvent) {
 
 // A grid the host lets edit once its document has loaded says why a key opened no cell; a viewer's says nothing.
 function refuseWhileLoading(ctx: Context, editsOnceLoaded: boolean) {
-    if (editsOnceLoaded && ctx.loading) ctx.warning = 'The sheet is still loading.';
+    if (editsOnceLoaded && ctx.loading) ctx.warning = LOADING;
 }
 
 // `editsOnceLoaded` is the host's word that this tab may edit, which the grid takes only once the document loaded.

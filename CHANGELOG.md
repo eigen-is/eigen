@@ -47,7 +47,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Working together in Docs** — while others type, your cursor and selection stay on your text and the page doesn't jump. Your next key could overwrite other text, and a new table column could lose words in a footnote
 - **Undo** — Ctrl+Z (Mac: ⌘Z) in Docs works right after a change in a side panel, and no longer removes text while a menu is open. In Sheets, Slides, Vector and Stickies it works with a German keyboard. Thanks to [Blazze](https://github.com/blazze-dev)
 - **Tables in Docs** — a table wider than the page scrolls sideways, where its last columns were cut off. In a PDF, a table's header row repeats on every page
-- **Pictures that upload slowly** — in Docs, Slides and Vector, a picture stays when someone opens the document while it uploads. Their tab could remove it for everyone
+- **Pictures that upload slowly** — in Docs, Slides and Vector, a picture stays when someone opens the document while it uploads. Their tab could remove it for everyone. In Sheets, a picture from your computer shows at once, in the cell you chose
 - **Code in no known language** — a code block in Docs such as `npm install` no longer comes out empty in a Word, PDF or HTML download
 - **Pictures and text from Office files** — cropped and flipped pictures show as in the file in Docs, Sheets and Slides. White text on a dark box in a Word file stays white. Thanks to [Volkan Tuncay](https://github.com/volkan-creator)
 - **Typing in Sheets** — what you type is saved when you go to another tab, right-click another cell, or sort, paste or insert rows from a menu. It could be lost or land in another cell

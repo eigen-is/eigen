@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, images, pictures, media]
 related: [sheets/get-started, sheets/export-spreadsheet]
 order: 145
-updated: 2026-12-24
+updated: 2026-12-29
 ---
 
 Put a picture on top of a spreadsheet. It floats over the grid, and you move and size it with the mouse or with the panel on the right.
@@ -16,7 +16,7 @@ Put a picture on top of a spreadsheet. It floats over the grid, and you move and
 2. Open the **Insert** menu and click **Image**.
 3. Pick a picture from your Drive and click **Select**, or click **Upload from device** and choose a file from your computer.
 
-The image appears at the top-left corner of the cell once it has uploaded. You can also drag an image file from your computer onto the grid.
+The image appears at the top-left corner of the cell. You can also drag an image file from your computer onto the grid, or paste a copied image. An image file from your computer shows at once and uploads while you go on working. Other people with the spreadsheet open see it when the upload is done, and an image that can't be uploaded goes away again.
 
 Sheets keeps its own copy of the image, so changing or deleting the original in Drive leaves this one as it is.
 

@@ -1,6 +1,6 @@
 // Turns the media names a document stores into URLs. A document keeps its pictures and attachments in a media folder
 // of its own and stores only their names, so a renderer such as a canvas image or a chat embed asks this provider for
-// the URL. It also uploads a new picture under the name the document stored at once, shows it from a local blob URL
+// the URL. It also uploads a new picture under the name the document stores, shows it from a local blob URL
 // until the server's copy is there, and has a picture taken out of the document only when its file is not stored. It
 // finds a comment's thread by name in the document's chat folder too.
 
