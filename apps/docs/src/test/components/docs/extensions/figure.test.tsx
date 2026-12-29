@@ -262,6 +262,28 @@ test('an unlocked grip stretches a picture and stores its height', async () => {
     expect(editor.state.doc.nodeAt(2)?.attrs).toMatchObject({ width: 250, height: 100 });
 });
 
+// The offsets follow the edge a north-west grip moves, from where the figure is at the drop.
+test("a grip on an image in front of the text keeps a peer's move made meanwhile", async () => {
+    const attrs = { ...figure.attrs, height: 100, layout: 'front', offsetX: 20, offsetY: 40 };
+    const { editor } = await mount([paragraph({ ...figure, attrs }, text('a'))]);
+    await act(async () => {
+        editor.commands.setNodeSelection(1);
+    });
+    const at = (type: string, target: EventTarget | null, clientX: number, clientY: number) =>
+        act(async () => {
+            target?.dispatchEvent(
+                new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX, clientY }),
+            );
+        });
+    await at('pointerdown', document.querySelector('[data-figure-chrome] .eigen-selection-handle'), 0, 0);
+    await at('pointermove', document, 50, 25);
+    await act(async () => {
+        editor.view.dispatch(editor.state.tr.setNodeAttribute(1, 'offsetX', 200));
+    });
+    await at('pointerup', document, 50, 25);
+    expect(editor.state.doc.nodeAt(1)?.attrs).toMatchObject({ width: 150, height: 75, offsetX: 250, offsetY: 65 });
+});
+
 // An image has no floor but a pixel a side, so a grip can draw a thin divider, as a docx brings one, or a small icon.
 test('an unlocked grip keeps each side of an image to a pixel', () => {
     expect(fitFigureBox({ x: 0, y: 0, width: 40, height: 4.4, angle: 0 }, 600, null)).toEqual({

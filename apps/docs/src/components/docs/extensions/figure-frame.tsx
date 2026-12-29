@@ -178,15 +178,14 @@ export type FigureResize<T extends FigureSize = FigureSize> = {
 };
 
 // A resize previews locally and writes once, at the commit. `fit` turns a dragged box into the fitted size, and `stored`
-// picks what the node keeps of it, which the commit writes with the offsets a west or a north grip moved.
+// picks what the node keeps of it. The commit writes the sides that changed, and the offsets a west or a north grip moved.
 export function useFigureResize<T extends FigureSize>({
     editor,
     getPos,
-    node,
     getMaxWidth,
     fit,
     stored,
-}: Pick<NodeViewProps, 'editor' | 'getPos' | 'node'> & {
+}: Pick<NodeViewProps, 'editor' | 'getPos'> & {
     getMaxWidth: () => number;
     fit: (box: Box, maxWidth: number) => T;
     stored: (size: T) => Partial<FigureSize>;
@@ -218,11 +217,20 @@ export function useFigureResize<T extends FigureSize>({
         (next: Box, start: Box) => {
             const box = keptOnPaper(next, start, gestureRoom.current);
             const size = fit(box, gestureMaxWidth.current);
-            const offsets = shiftedOffsets(readFigureFrameAttrs(node.attrs), shiftOf(box, start, size));
             const pos = getPos();
-            if (pos !== undefined) editor.commands.resizeFigure(pos, { ...stored(size), ...offsets });
+            // The figure as it is now, which a peer may have edited since the press.
+            const node = pos === undefined ? null : editor.state.doc.nodeAt(pos);
+            if (pos === undefined || !node) return;
+            const sides = stored(size);
+            for (const side of ['width', 'height'] as const) {
+                // A side the grip left alone stays as stored. A picture with no height yet takes the one it drew at.
+                const isStored = readFrameSide(node.attrs[side]) !== null;
+                if (isStored && sides[side] === Math.round(start[side])) delete sides[side];
+            }
+            const offsets = shiftedOffsets(readFigureFrameAttrs(node.attrs), shiftOf(box, start, size));
+            editor.commands.resizeFigure(pos, { ...sides, ...offsets });
         },
-        [editor, getPos, node.attrs, fit, stored],
+        [editor, getPos, fit, stored],
     );
 
     // Every gesture ends here, an Escape or a click that commits nothing too, and a deselect mid-drag unmounts the

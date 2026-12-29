@@ -80,7 +80,7 @@ function TextBoxView(props: NodeViewProps) {
         ({ width, height }: FigureSize) => (height === drawn.current ? { width } : { width, height }),
         [],
     );
-    const resize = useFigureResize({ editor, getPos, node, getMaxWidth, fit: fitTextBox, stored });
+    const resize = useFigureResize({ editor, getPos, getMaxWidth, fit: fitTextBox, stored });
     const preview = resize.preview?.size;
 
     // The look as every surface draws it, a grip's preview size in its place. The node changes with every keystroke in
