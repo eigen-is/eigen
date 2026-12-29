@@ -40,6 +40,7 @@ import { normalizeSelection, rectAround } from '../../modules/selection';
 import { NOTICES } from '../../notices';
 import type { Apply, Derive } from '../../session';
 import type { Selection } from '../../types';
+import { endingAt } from '../../utils';
 import { shownGrid } from '../../view';
 import { moveCells, refused } from '../cells';
 import { indexed, TOO_LONG, typedCells, valueContent } from '../typing';
@@ -83,12 +84,7 @@ export function pasteCells(
 // A whole row or column copied or cut brings what its sheet holds now, also the rows a peer added since.
 function grown(copyState: CopyState, copied: Sheet): CopyState {
     const { rows, columns } = shownGrid(copied);
-    const copyRange = copyState.copyRange.map((range) => ({
-        ...range,
-        ...(range.column_select && { row: [0, rows - 1] }),
-        ...(range.row_select && { column: [0, columns - 1] }),
-    }));
-    return { ...copyState, copyRange };
+    return { ...copyState, copyRange: copyState.copyRange.map((range) => endingAt(range, rows - 1, columns - 1)) };
 }
 
 // A cut lands once, as a move, and is over: the clipboard still holds its cells, and a next paste lands them as a table.

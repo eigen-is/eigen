@@ -1,8 +1,5 @@
-// clipToUsedExtent bounds a header-click (whole-row / whole-column) selection to the used
-// extent so Insert -> Tick box and border-all don't materialize cells past the data. The
-// bordered-extent scan must respect the selection's fixed axis: a border far down in ANOTHER
-// column must not stretch a whole-column selection's rows (a regression that made insertCheckbox
-// seed thousands of empty cells).
+// clipToUsedExtent ends a whole row or column at the sheet's used cells, so Insert > Tick box writes none past the
+// data. A border counts only along the selection's own lines: one far down in another column must not stretch it.
 
 import { describe, expect, test } from 'bun:test';
 import type { Context, Selection } from '../../../state/index';

@@ -2217,6 +2217,16 @@ describe('the door: values written past the last line laid out', () => {
         expect(summed(session)).toBe(LINES);
     });
 
+    test.each<[Axis]>([['column'], ['row']])("a whole %s takes in a peer's value on the first line past it", (axis) => {
+        const { session, land, document } = door([{ id: 'S' }]);
+        session.step(pressHeader(axis));
+        const { visibledatarow, visibledatacolumn } = session.context();
+        const [row, column] = axis === 'column' ? [visibledatarow.length, 0] : [0, visibledatacolumn.length];
+        document.peers(0, peersBatch(inputOp('S', { cells: [[row, column, { v: 1 }]] })));
+        land();
+        expect(summed(session)).toBe(1);
+    });
+
     test.each<[string, Axis, (ctx: Context) => void, boolean]>([
         ['copied column', 'column', handleCopy, false],
         ['copied column, values only,', 'column', handleCopy, true],

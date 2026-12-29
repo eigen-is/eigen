@@ -1,6 +1,6 @@
 // The Custom sort dialog keeps the dialog contract. It sorts the selected range by the column picked under Sort by,
-// ascending or descending, and closes. With a header row ticked, it names the columns by their header and leaves that row in place, and two columns
-// with the same header are still two choices. Cancel closes it with the range as it was.
+// ascending or descending, and closes. With a header row ticked, it names the columns by their header and leaves that
+// row in place, and two columns with the same header are still two choices. Cancel closes it with the range as it was.
 
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { expectFormContract } from '@workspace/ui/test/form-contract';

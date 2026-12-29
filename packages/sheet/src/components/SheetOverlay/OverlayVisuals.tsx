@@ -15,6 +15,7 @@ import type { OverlayRegionSpec, Presence } from '../../state';
 import {
     cellGlyphAtPointer,
     cellSelection,
+    endingAt,
     freezeOf,
     onCellsMoveStart,
     onFillStart,
@@ -132,14 +133,7 @@ export function OverlayVisuals({ containerRef, pane }: Props) {
             {formulaRangeSelections.length > 0 && (
                 <div>
                     {formulaRangeSelections.map((range) => {
-                        const [top, left, bottom, right] = rectOf(range);
-                        const { column_select, row_select } = range;
-                        const rect: Rect = [
-                            top,
-                            left,
-                            column_select ? lastRow : bottom,
-                            row_select ? lastColumn : right,
-                        ];
+                        const rect = rectOf(endingAt(range, lastRow, lastColumn));
                         const box = rangeBox(lines, rect);
                         if (!box) return null;
                         return (

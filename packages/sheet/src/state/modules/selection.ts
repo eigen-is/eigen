@@ -9,6 +9,7 @@ import type { Rect } from '@workspace/lib/sheets/ops';
 import { disjoint } from '@workspace/lib/sheets/rect';
 import type { Context, GridView } from '../context';
 import type { Axis, Selection, SingleRange, TakenRange } from '../types';
+import { endingAt } from '../utils';
 import { grownOverMerges, mergeOrCell, rectOf } from './cell';
 import { cellRectAt, lineEdges } from './location';
 
@@ -38,11 +39,8 @@ export function normalizeSelection(ctx: GridView, selection: readonly Selection[
     // The pixels a box covers between two edges, a pixel short of the far one.
     const between = (start: number, end: number) => (end - start <= 0 ? 0 : end - start - 1);
     const normalized = selection.map((held): Selection => {
-        // A caller may pass `[n]`, whose end is the last line of a whole row or column, or `n`.
-        const [firstRow, endRow = firstRow] = held.row;
-        const [firstColumn, endColumn = firstColumn] = held.column;
-        const lastRow = held.column_select ? ctx.visibledatarow.length - 1 : endRow;
-        const lastColumn = held.row_select ? ctx.visibledatacolumn.length - 1 : endColumn;
+        const ended = endingAt(held, ctx.visibledatarow.length - 1, ctx.visibledatacolumn.length - 1);
+        const [firstRow, firstColumn, lastRow, lastColumn] = rectOf(ended);
         const { row_focus = firstRow, column_focus = firstColumn } = held;
         const focus = cellRectAt(ctx, row_focus, column_focus);
         const [top] = lineEdges(firstRow, ctx.visibledatarow);
@@ -61,7 +59,7 @@ export function normalizeSelection(ctx: GridView, selection: readonly Selection[
         };
         const same = held.row[1] === lastRow && held.column[1] === lastColumn;
         if (same && Object.entries(boxes).every(([key, value]) => Reflect.get(held, key) === value)) return held;
-        return { ...held, row: [firstRow, lastRow], column: [firstColumn, lastColumn], ...boxes };
+        return { ...ended, ...boxes };
     });
     return normalized.every((next, at) => next === selection[at]) ? selection : normalized;
 }
@@ -123,12 +121,7 @@ export function replaceLast(ctx: Context, selection: Selection) {
 
 // The selected ranges, a whole row or column to the grid's end, as Excel formats one.
 export function selectedRanges(ctx: Pick<Context, 'selections'>): Rect[] {
-    return (ctx.selections ?? []).map(({ row, column, row_select, column_select }) => [
-        row[0],
-        column[0],
-        column_select ? GRID_ROWS - 1 : row[1],
-        row_select ? GRID_COLUMNS - 1 : column[1],
-    ]);
+    return (ctx.selections ?? []).map((held) => rectOf(endingAt(held, GRID_ROWS - 1, GRID_COLUMNS - 1)));
 }
 
 // The smallest rectangle that holds every range.

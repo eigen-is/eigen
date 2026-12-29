@@ -5,7 +5,7 @@ import { parseRgb } from '@workspace/lib/constants/colors';
 import { BORDER_LOOK_KEYS } from '@workspace/lib/sheets';
 import { kebabCase } from 'es-toolkit';
 import type { Context } from '../context';
-import type { Selection } from '../types';
+import type { Selection, TakenRange } from '../types';
 
 // A browser's rgb() or rgba() as the #rrggbb the sheet stores, its alpha dropped. Any other color comes back as it is.
 export function rgbToHex(color: string): string {
@@ -26,6 +26,18 @@ export function byRow(a: { r: number; c: number }, b: { r: number; c: number }):
 }
 
 const BORDER_KEYS = new Set<string>(BORDER_LOOK_KEYS.map(([, key]) => key));
+
+// The range with a whole column ending at `lastRow` and a whole row at `lastColumn`: the end a range holds is where the
+// grid ended as it was taken. A caller may give one line as `[n]`.
+export function endingAt<R extends TakenRange>(range: R, lastRow: number, lastColumn: number): R {
+    const [top, bottom = top] = range.row;
+    const [left, right = left] = range.column;
+    return {
+        ...range,
+        row: [top, range.column_select ? lastRow : bottom],
+        column: [left, range.row_select ? lastColumn : right],
+    };
+}
 
 // A whole row or column stops at the sheet's last used row or column, so a writer reads no empty cells past it. A cell
 // is used when it holds a value, a look other than a border, or a merge. A dragged range stays as selected.
@@ -60,9 +72,5 @@ export function clipToUsedExtent(ctx: Pick<Context, 'book' | 'currentSheetId'>, 
         if (!bordersOnly || (column_select && c1 >= column[0] && c0 <= column[1])) lastRow = Math.max(lastRow, r1);
         if (!bordersOnly || (row_select && r1 >= row[0] && r0 <= row[1])) lastColumn = Math.max(lastColumn, c1);
     }
-    return {
-        ...selection,
-        row: column_select ? [row[0], lastRow] : row,
-        column: row_select ? [column[0], lastColumn] : column,
-    };
+    return endingAt(selection, lastRow, lastColumn);
 }
