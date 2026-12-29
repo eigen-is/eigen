@@ -1,8 +1,9 @@
 // Add to team: the teams load when the dialog opens, and a click on a team hands the selected users to
-// one add, which closes the dialog once every user has settled. While it runs, that team's row is busy and
-// the other rows wait. Teams that failed to load say so, not that there are none.
+// one add, which closes the dialog once every user has settled. While it runs, that team's row shows a
+// spinner and every row waits. Teams that failed to load say so, not that there are none.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
+import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -89,6 +90,9 @@ async function renderDialog(open: boolean, onOpenChange: (open: boolean) => void
     ));
 }
 
+const teamRow = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((row) => row.textContent?.includes(name));
+
 test('a closed dialog loads no teams', async () => {
     await renderDialog(false);
     expect(teamLoads).toEqual([]);
@@ -99,7 +103,7 @@ test('a team click adds the selected users not yet in it in one go, then closes 
     await renderDialog(true, (open) => closes.push(open));
     expect(teamLoads).toContain('org-1');
 
-    const team = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Design'));
+    const team = teamRow('Design');
     if (!team) throw new Error('the Design team is not listed');
     await act(async () => team.click());
 
@@ -109,20 +113,32 @@ test('a team click adds the selected users not yet in it in one go, then closes 
 
 test('the default team every user joins is not offered', async () => {
     await renderDialog(true);
-    const names = [...document.querySelectorAll('button')].map((b) => b.textContent);
+    const names = [...document.querySelectorAll('[role="option"]')].map((b) => b.textContent);
     expect(names).toContain('Design');
     expect(names).not.toContain('Acme');
 });
 
-test('while an add runs its team row is busy, a click adds nothing more, and the other rows wait', async () => {
+test('the search ignores accents, and Enter picks the first team it finds', async () => {
+    orgTeams.push({ id: SALES, name: 'Équipe', createdAt: new Date('2026-10-02') });
+    await renderDialog(true);
+    orgTeams.pop();
+    const search = document.querySelector('[role="dialog"] input');
+    if (!(search instanceof HTMLInputElement)) throw new Error('no search field');
+    await type(search, 'equipe');
+    await act(async () =>
+        search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
+    );
+    expect(added).toEqual([{ teamId: SALES, userIds: ['u1', 'u2', 'u3'] }]);
+});
+
+test('while an add runs its team row shows a spinner, and no row adds anything more', async () => {
     orgTeams.push({ id: SALES, name: 'Sales', createdAt: new Date('2026-10-02') });
     running = { teamId: DESIGN, userIds: ['u1', 'u3'] };
     await renderDialog(true);
     orgTeams.pop();
-    const row = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(name));
-    expect(row('Design')?.getAttribute('aria-busy')).toBe('true');
-    expect(row('Sales')?.disabled).toBe(true);
-    await act(async () => row('Design')?.click());
+    expect(teamRow('Design')?.querySelector('.eigen-late')).not.toBeNull();
+    expect(teamRow('Sales')?.querySelector('.eigen-late')).toBeNull();
+    for (const name of ['Design', 'Sales']) await act(async () => teamRow(name)?.click());
     expect(added).toEqual([]);
 });
 
@@ -135,5 +151,5 @@ test('teams that fail to load say so, not that there are none', async () => {
 
 test('the search field has the focus as the dialog opens', async () => {
     await renderDialog(true);
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Search teams');
+    expect(document.activeElement?.getAttribute('placeholder')).toBe('Search teams...');
 });

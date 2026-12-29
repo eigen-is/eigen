@@ -1,14 +1,14 @@
-// The dialog that adds users to a team one click at a time, from a team's Members section. It searches the users
-// who are not members yet, and a click adds that one through useAddTeamMembers while the dialog stays open for the
-// next.
+// The dialog that adds users to a team one at a time, from a team's Members section. It searches the users who are not
+// members yet, and a click, or the arrow keys and Enter, adds one through useAddTeamMembers while the dialog stays open
+// for the next.
 
 import { useAddTeamMembers } from '@workspace/lib/admin';
 import type { OrgMember } from '@workspace/lib/types/admin';
 import { referenceOf } from '@workspace/lib/types/owner';
 import { textMatcher } from '@workspace/lib/types/search';
-import { Button } from '@workspace/ui/components/button';
+import { EigenLoader } from '@workspace/ui/components/braket/eigen-loader';
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@workspace/ui/components/command';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
-import { Input } from '@workspace/ui/components/input';
 import { LoadStatus } from '@workspace/ui/components/layout/app';
 import { UserItem } from '@workspace/ui/components/user';
 import { Plus } from 'lucide-react';
@@ -50,46 +50,37 @@ function MemberPicker({ teamId, availableMembers }: { teamId: string; availableM
     }, [availableMembers, search]);
 
     return (
-        <>
-            <Input
-                aria-label="Search users"
-                placeholder="Search by name or email..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                autoFocus
-            />
-            <div className="app-gutter-bleed max-h-64 overflow-y-auto">
-                {filtered.length === 0 ? (
-                    <p className="text-sm text-muted-foreground text-center py-4">
-                        {availableMembers.length === 0
-                            ? 'All members are already in this team.'
-                            : 'No members match your search.'}
-                    </p>
-                ) : (
-                    filtered.map((m) => {
-                        const adding = addMembers.isPending && !!addMembers.variables?.userIds.includes(m.userId);
-                        return (
-                            <Button
-                                key={m.userId}
-                                variant="ghost"
-                                pending={adding}
-                                disabled={addMembers.isPending && !adding}
-                                className="h-auto w-full justify-start gap-3 px-2 py-2 text-left font-normal"
-                                onClick={() => {
-                                    addMembers.mutate({ teamId, userIds: [m.userId] });
-                                    setSearch('');
-                                }}
-                            >
-                                <UserItem
-                                    reference={referenceOf({ id: m.userId, email: m.email, isGuest: false })}
-                                    className="flex-1 min-w-0"
-                                />
-                                {!adding && <Plus className="text-muted-foreground" />}
-                            </Button>
-                        );
-                    })
-                )}
-            </div>
-        </>
+        <Command label="Search users" shouldFilter={false}>
+            <CommandInput placeholder="Search by name or email..." value={search} onValueChange={setSearch} autoFocus />
+            <CommandList className="max-h-64" label="Users">
+                <CommandEmpty>
+                    {availableMembers.length === 0
+                        ? 'All members are already in this team.'
+                        : 'No members match your search.'}
+                </CommandEmpty>
+                {filtered.map((m) => (
+                    <CommandItem
+                        key={m.userId}
+                        value={m.userId}
+                        disabled={addMembers.isPending}
+                        className="gap-3 py-2"
+                        onSelect={() => {
+                            addMembers.mutate({ teamId, userIds: [m.userId] });
+                            setSearch('');
+                        }}
+                    >
+                        <UserItem
+                            reference={referenceOf({ id: m.userId, email: m.email, isGuest: false })}
+                            className="flex-1 min-w-0"
+                        />
+                        {addMembers.isPending && addMembers.variables.userIds.includes(m.userId) ? (
+                            <EigenLoader className="eigen-late" />
+                        ) : (
+                            <Plus />
+                        )}
+                    </CommandItem>
+                ))}
+            </CommandList>
+        </Command>
     );
 }

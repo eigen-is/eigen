@@ -1,7 +1,8 @@
-// Add member opens on its search, and a click on a user adds that one to the team and clears the search, while the
-// dialog stays open for the next. While an add runs, that user's row is busy and the other rows wait.
+// Add member opens on its search, and a click on a user, or the arrow keys and Enter, adds that one to the team and
+// clears the search, while the dialog stays open for the next. While an add runs, that user's row is busy and the other rows wait.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { OrgMember } from '@workspace/lib/types/admin';
+import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -64,26 +65,25 @@ async function open() {
 }
 
 const search = () => {
-    const field = document.querySelector('input[aria-label="Search users"]');
-    if (!(field instanceof HTMLInputElement)) throw new Error('no field labelled Search users');
+    const field = document.querySelector('[role="dialog"] input');
+    if (!(field instanceof HTMLInputElement)) throw new Error('no search field');
     return field;
 };
 const row = (name: string) =>
-    [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent?.includes(name));
+    [...document.querySelectorAll('[role="option"]')].find((b) => b.textContent?.includes(name));
 
 test('the search has the focus as the dialog opens, and the users are listed by name', async () => {
     await open();
     expect(document.activeElement).toBe(search());
-    expect(row('Ada')).toBeDefined();
-    expect(row('Grace')).toBeDefined();
+    expect([...document.querySelectorAll('[role="option"]')].map((option) => option.textContent)).toEqual([
+        'Ada',
+        'Grace',
+    ]);
 });
 
 test('a click adds that user to the team, clears the search and keeps the dialog open', async () => {
     await open();
-    await act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(search(), 'ad');
-        search().dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    await type(search(), 'ád');
     expect(row('Grace')).toBeUndefined();
     await act(async () => row('Ada')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(addMembers.mock.calls).toEqual([[{ teamId: 'team-1', userIds: [ADA] }]]);
@@ -91,14 +91,21 @@ test('a click adds that user to the team, clears the search and keeps the dialog
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 });
 
-test('while an add runs its row is busy, a click adds nothing more, and the other rows wait', async () => {
+test('the arrow keys move over the users by name, and Enter adds the one they are on', async () => {
+    await open();
+    const press = (key: string) =>
+        act(async () => search().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+    await press('ArrowDown');
+    await press('Enter');
+    expect(addMembers.mock.calls).toEqual([[{ teamId: 'team-1', userIds: [GRACE] }]]);
+});
+
+test('while an add runs its row shows a spinner, and no row adds anything more', async () => {
     running = { teamId: 'team-1', userIds: [ADA] };
     await open();
-    const ada = row('Ada');
-    const grace = row('Grace');
-    if (!(ada instanceof HTMLButtonElement) || !(grace instanceof HTMLButtonElement)) throw new Error('no rows');
-    expect(ada.getAttribute('aria-busy')).toBe('true');
-    expect(grace.disabled).toBe(true);
-    await act(async () => ada.click());
+    expect(row('Ada')?.querySelector('.eigen-late')).not.toBeNull();
+    expect(row('Grace')?.querySelector('.eigen-late')).toBeNull();
+    for (const name of ['Ada', 'Grace'])
+        await act(async () => row(name)?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(addMembers).not.toHaveBeenCalled();
 });

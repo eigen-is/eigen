@@ -1,6 +1,6 @@
 // The dialog that adds one or more users to a team, such as the selection the users list's "Add to team…" menu entry
-// passes, or the one user whose detail shows it. The admin searches the organization's teams and clicks one, and every
-// user joins it through useAddTeamMembers. A team every user is already in is left out, and so is the default team,
+// passes, or the one user whose detail shows it. The admin searches the organization's teams and picks one with a click
+// or the arrow keys and Enter, and every user joins it through useAddTeamMembers. A team every user is already in is left out, and so is the default team,
 // which every user joins.
 
 import { useAddTeamMembers, useTeams } from '@workspace/lib/admin';
@@ -8,9 +8,9 @@ import { usePublicConfig } from '@workspace/lib/public';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { textMatcher } from '@workspace/lib/types/search';
-import { Button } from '@workspace/ui/components/button';
+import { EigenLoader } from '@workspace/ui/components/braket/eigen-loader';
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@workspace/ui/components/command';
 import { FormDialog } from '@workspace/ui/components/form-dialog';
-import { Input } from '@workspace/ui/components/input';
 import { LoadStatus } from '@workspace/ui/components/layout/app';
 import { UserAvatar } from '@workspace/ui/components/user';
 import { Plus } from 'lucide-react';
@@ -87,39 +87,28 @@ function TeamPicker({ users, organizationId, defaultTeamId, onAdded }: TeamPicke
     };
 
     return (
-        <>
-            <Input
-                aria-label="Search teams"
-                placeholder="Search teams..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                autoFocus
-            />
-            <div className="app-gutter-bleed max-h-64 overflow-y-auto">
-                {!orgTeams ? (
-                    <LoadStatus what="teams" error={error} />
-                ) : filtered.length === 0 ? (
-                    <p className="text-sm text-muted-foreground text-center py-4">{emptyText}</p>
-                ) : (
-                    filtered.map((team) => {
-                        const adding = addMembers.isPending && addMembers.variables?.teamId === team.id;
-                        return (
-                            <Button
-                                key={team.id}
-                                variant="ghost"
-                                pending={adding}
-                                disabled={addMembers.isPending && !adding}
-                                className="h-auto w-full justify-start gap-3 px-2 py-2 text-left"
-                                onClick={() => handleAdd(team.id)}
-                            >
-                                <UserAvatar reference={teamOwnerId(team.id)} size="sm" />
-                                <span className="flex-1 min-w-0 truncate">{team.name}</span>
-                                {!adding && <Plus className="text-muted-foreground" />}
-                            </Button>
-                        );
-                    })
-                )}
-            </div>
-        </>
+        <Command label="Search teams" shouldFilter={false}>
+            <CommandInput placeholder="Search teams..." value={search} onValueChange={setSearch} autoFocus />
+            <CommandList className="max-h-64" label="Teams">
+                {orgTeams ? <CommandEmpty>{emptyText}</CommandEmpty> : <LoadStatus what="teams" error={error} />}
+                {filtered.map((team) => (
+                    <CommandItem
+                        key={team.id}
+                        value={team.id}
+                        disabled={addMembers.isPending}
+                        className="gap-3 py-2 font-medium"
+                        onSelect={() => handleAdd(team.id)}
+                    >
+                        <UserAvatar reference={teamOwnerId(team.id)} size="sm" />
+                        <span className="flex-1 min-w-0 truncate">{team.name}</span>
+                        {addMembers.isPending && addMembers.variables.teamId === team.id ? (
+                            <EigenLoader className="eigen-late" />
+                        ) : (
+                            <Plus />
+                        )}
+                    </CommandItem>
+                ))}
+            </CommandList>
+        </Command>
     );
 }
