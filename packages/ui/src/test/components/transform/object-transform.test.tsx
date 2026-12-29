@@ -26,6 +26,7 @@ async function pressGrip(props: { formatSize?: (box: Box) => string } = {}) {
             showRotate: false,
             onTransform: () => {},
             onCommit: () => {},
+            onGestureEnd: () => {},
             ...props,
         }),
     ));
@@ -138,6 +139,7 @@ async function hold(selector: string, index: number, props: Partial<ObjectTransf
                 heard.last = next;
             },
             onCommit: () => {},
+            onGestureEnd: () => {},
             ...props,
         }),
     ));

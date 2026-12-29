@@ -81,7 +81,7 @@ export type ObjectTransformProps = {
     // that changed and a peer's edit of the others stays.
     onCommit: (next: Box, start: Box) => void;
     // Once per gesture, however it ends, an unmount among them. A host clears its preview here.
-    onGestureEnd?: () => void;
+    onGestureEnd: () => void;
 };
 
 export function ObjectTransform({
@@ -113,11 +113,11 @@ export function ObjectTransform({
             end: () => {
                 setGesture(null);
                 if (!sameBox(latest, box)) onCommit({ ...latest, angle: normalizeAngle(latest.angle) }, box);
-                onGestureEnd?.();
+                onGestureEnd();
             },
             cancel: () => {
                 setGesture(null);
-                onGestureEnd?.();
+                onGestureEnd();
             },
         });
         if (!started) return;
