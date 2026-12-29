@@ -110,11 +110,15 @@ export function namedRange(ctx: Pick<Context, 'book' | 'currentSheetId'>, range:
     return merge && sameRect(merge, rectOf(range)) ? { row: [row, row], column: [column, column] } : range;
 }
 
-// The last selection's name, which the screen reader's line gives too.
+// The last selection's name, which the screen reader's line gives too, a whole column as B:B and a whole row as 2:2.
 export function selectionName(context: Pick<Context, 'book' | 'currentSheetId' | 'selections'>): string {
     const last = context.selections?.at(-1);
     if (!(last && last.row_focus != null && last.column_focus != null)) return '';
-    return rangeLabel(context, context.currentSheetId, namedRange(context, last));
+    const { row, column, row_select, column_select } = last;
+    let range: RangeOrWholeAxis = namedRange(context, last);
+    if (column_select) range = { row: [null, null], column };
+    else if (row_select) range = { row, column: [null, null] };
+    return rangeLabel(context, context.currentSheetId, range);
 }
 
 // The cells a typed reference covers, such as a highlighted range in the formula bar.

@@ -68,19 +68,20 @@ test("the name box names a merge's top-left cell alone", async () => {
 test('the name box names a whole column whose first cell starts a merge, not that cell', async () => {
     const columns: Selection = { row: [0, 99], column: [3, 4], row_focus: 0, column_focus: 3, column_select: true };
     await render({ merges: ['D1:E1'] }, columns, createElement(NameBox));
-    expect(nameBox()).toBe('D1:E100');
+    expect(nameBox()).toBe('D:E');
 });
 
-test('the name box names an ordinary column by its whole range', async () => {
+// A whole line's end moves as the grid grows under a scroll, and a screen reader would read each new name.
+test('the name box names a whole column by its letter, without the row it ends at', async () => {
     const column: Selection = { row: [0, 99], column: [3, 3], row_focus: 0, column_focus: 3, column_select: true };
     await render({}, column, createElement(NameBox));
-    expect(nameBox()).toBe('D1:D100');
+    expect(nameBox()).toBe('D:D');
 });
 
-test('the name box names rows a header selected across a merge in their first cell by their whole range', async () => {
+test('the name box names rows a header selected across a merge in their first cell by their numbers', async () => {
     const rows: Selection = { row: [2, 3], column: [0, 25], row_focus: 2, column_focus: 0, row_select: true };
     await render({ merges: ['A3:B4'] }, rows, createElement(NameBox));
-    expect(nameBox()).toBe('A3:Z4');
+    expect(nameBox()).toBe('3:4');
 });
 
 test('the name box names the selection where the book holds no merge', async () => {
@@ -180,8 +181,8 @@ test('the screen reader names a selected merge by its top-left cell, as the name
     expect(heard()).toBe('B. 3 ');
 });
 
-test('the screen reader names rows selected across a merge in their first cell by their whole range', async () => {
+test('the screen reader names rows selected across a merge in their first cell by their numbers', async () => {
     const rows: Selection = { row: [2, 3], column: [0, 25], row_focus: 2, column_focus: 0, row_select: true };
     await render({ merges: ['A3:B4'] }, rows, createElement(SheetOverlay));
-    expect(heard()).toBe('A. 3:Z. 4 ');
+    expect(heard()).toBe('3:4 ');
 });
