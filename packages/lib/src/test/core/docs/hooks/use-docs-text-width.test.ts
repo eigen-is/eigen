@@ -6,7 +6,8 @@ import { docsTextWidth } from '@workspace/lib/types/settings';
 import { deepMerge } from '../../../../core/deep-merge';
 import { spaceKeys } from '../../../../core/space/hooks/keys';
 import { installHappyDom } from '../../../happy-dom';
-import { renderHook, settingsClient } from '../../../render-hook';
+import { renderHook } from '../../../render-hook';
+import { settingsClient } from '../../../settings-client';
 
 installHappyDom();
 

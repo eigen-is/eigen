@@ -1,7 +1,8 @@
 import { afterAll, expect, mock, test } from 'bun:test';
 import type { UserSettings } from '@workspace/lib/types/settings';
 import { installHappyDom } from '../../../happy-dom';
-import { renderHook, settingsClient } from '../../../render-hook';
+import { renderHook } from '../../../render-hook';
+import { settingsClient } from '../../../settings-client';
 
 installHappyDom();
 
