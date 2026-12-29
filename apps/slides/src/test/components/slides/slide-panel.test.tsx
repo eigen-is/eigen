@@ -73,8 +73,8 @@ async function finger(type: 'start' | 'move' | 'end', target: Element, clientY: 
     await send(target, new TouchEvent(`touch${type}`, { bubbles: true, cancelable: true, touches }));
 }
 
-async function hold(slide: Element) {
-    await finger('start', slide, 10);
+async function hold(slide: Element, clientY = 10) {
+    await finger('start', slide, clientY);
     await waitUntil(() => overlay() !== null, 'the held slide to lift');
 }
 
@@ -138,16 +138,20 @@ describe('a finger on the slide rail', () => {
         expect(menuText()).toBe('f2');
     });
 
-    test('a held slide let go on another one moves there and opens no menu', async () => {
+    test.each([
+        ['down', 'f1', 160, 'f2'],
+        ['up, to the front', 'f2', 40, null],
+    ])('a held slide let go on another one %s moves there and opens no menu', async (_way, id, dropY, afterId) => {
         const { first, second } = await renderRail();
         // happy-dom lays nothing out, and the drop goes to the slide whose middle is nearest.
         first.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
         second.getBoundingClientRect = () => new DOMRect(0, 100, 100, 100);
-        await hold(first);
-        await finger('move', first, 160);
-        await finger('end', first, 160);
+        const held = id === 'f1' ? first : second;
+        await hold(held, id === 'f1' ? 10 : 110);
+        await finger('move', held, dropY);
+        await finger('end', held, dropY);
         await waitUntil(() => overlay() === null, 'the drop');
-        expect(moves).toEqual([{ id: 'f1', afterId: 'f2' }]);
+        expect(moves).toEqual([{ id, afterId }]);
         expect(menuText()).toBe('no menu');
     });
 

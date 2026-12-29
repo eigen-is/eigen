@@ -314,6 +314,11 @@ const savedTimes = () => {
     return [saved?.startTime ?? opened.startTime, saved?.endTime ?? opened.endTime];
 };
 
+const dateIn = (label: string) => {
+    const input = field(label);
+    return input instanceof HTMLInputElement ? input.value : `${label} is no input`;
+};
+
 test('an emptied start date or all-day end date keeps the form, and Save keeps the date', async () => {
     await open();
     await type('Start date', '');
@@ -356,6 +361,23 @@ test('an all-day end set before the start comes along to a new start date', asyn
     await save();
     await settle();
     expect(savedTimes()).toEqual([new Date(Date.UTC(2026, 11, 5)), new Date(Date.UTC(2026, 11, 6))]);
+});
+
+// Its days are stored as midnights in UTC, which west of it fall on the evening before.
+test('west of UTC an all-day event shows its own days, and a new end leaves its start alone', async () => {
+    const originalTz = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+        const [startTime, endTime] = [new Date(Date.UTC(2026, 9, 9)), new Date(Date.UTC(2026, 9, 11))];
+        await open({ ...dentist, allDay: true, startTime, endTime });
+        expect(['Start date', 'End date'].map(dateIn)).toEqual(['2026-10-09', '2026-10-10']);
+        await type('End date', '2026-10-12');
+        await save();
+        await settle();
+        expect(savedTimes()).toEqual([startTime, new Date(Date.UTC(2026, 9, 13))]);
+    } finally {
+        process.env.TZ = originalTz ?? 'UTC';
+    }
 });
 
 test('passing through the end time keeps the length of an event over several days', async () => {
@@ -833,6 +855,18 @@ test("a move to another owner's calendar asks first, and Move saves it in one ca
     expect(idle.mutateAsync).not.toHaveBeenCalled();
     expect(deleteEvent.mutateAsync).not.toHaveBeenCalled();
     expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+test("a move of an invitation to another owner's calendar warns that the organizer sees a decline", async () => {
+    await openTheirs({ ...dentist, invitation: true });
+    await save();
+    expect(dialogTitles()).toEqual(['Move to another calendar owner?']);
+    expect(dialogText().some((text) => text?.includes('the organizer sees a decline'))).toBe(true);
+    expect(moveEvent.mutateAsync).not.toHaveBeenCalled();
+
+    await click('Move');
+    await settle();
+    expect(moveEvent.mutateAsync).toHaveBeenCalledTimes(1);
 });
 
 // A date without guests may belong to a series with them, who hear of a move to another owner as a cancellation.

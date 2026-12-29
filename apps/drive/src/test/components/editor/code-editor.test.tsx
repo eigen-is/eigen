@@ -3,7 +3,7 @@
 // conflict dialog instead of being overwritten, and its Overwrite ends where the save that met it would have. Save
 // closes the editor, Mod+S keeps it open, and neither runs behind a dialog. Unsaved edits, or a save in flight, ask
 // "Discard changes?" before Cancel, Back, a sidebar link or a closed tab drops them; Keep editing puts the caret back.
-import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import type { EditorSaveResult } from '@workspace/lib/types/file-kinds';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -61,6 +61,7 @@ afterEach(async () => {
 
 async function openEditor(content = 'first draft') {
     const done = mock(() => {});
+    const reload = mock(() => {});
     const rootRoute = createRootRoute({ component: Outlet });
     const recent = createRoute({ getParentRoute: () => rootRoute, path: '/recent', component: () => 'Recent files' });
     const edit = createRoute({
@@ -73,7 +74,7 @@ async function openEditor(content = 'first draft') {
                 path: drivePath({ name: 'notes.txt', mimeType: 'text/plain' }),
                 onBack: () => router.navigate({ to: '/recent' }),
                 onDone: done,
-                onReload: () => {},
+                onReload: reload,
             }),
     });
     window.history.replaceState(null, '', '/edit');
@@ -141,7 +142,7 @@ async function openEditor(content = 'first draft') {
         return event.defaultPrevented;
     };
     const at = () => router.state.location.pathname;
-    return { done, text, type, pressEnterAtEnd, click, pressModS, leaveForRecent, unload, at };
+    return { done, reload, text, type, pressEnterAtEnd, click, pressModS, leaveForRecent, unload, at };
 }
 
 const asking = () => document.body.textContent?.includes('Discard changes?') ?? false;
@@ -229,6 +230,29 @@ test('a conflict on Save keeps the edits, and Overwrite forces them through, the
     await editor.click('Overwrite');
     expect(server.sent[1]).toEqual({ content: 'more first draft', expectedEtag: '"opened"', force: true });
     expect(editor.done).toHaveBeenCalledTimes(1);
+});
+
+test("Download your version saves the typed text in the file's own bytes, and only then closes the editor", async () => {
+    server.answers.push({ conflict: true, currentEtag: '"theirs"' });
+    const editor = await openEditor('\uFEFFone\r\ntwo\r\n');
+    await editor.type('my ');
+    await editor.click('Save');
+    const saved: { blob: Blob; closed: boolean }[] = [];
+    const createObjectURL = spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+        if (blob instanceof Blob) saved.push({ blob, closed: editor.reload.mock.calls.length > 0 });
+        return 'blob:http://localhost:3000/notes';
+    });
+    // happy-dom would follow the link and leave the page.
+    const follow = spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    await editor.click('Download your version');
+    follow.mockRestore();
+    createObjectURL.mockRestore();
+    // As bytes, since Blob.text() drops the byte order mark.
+    const bytes = await Promise.all(saved.map(async ({ blob }) => Buffer.from(await blob.arrayBuffer()).toString()));
+    expect(bytes).toEqual(['\uFEFFmy one\r\ntwo\r\n']);
+    expect(saved.map(({ closed }) => closed)).toEqual([false]);
+    expect(editor.reload).toHaveBeenCalledTimes(1);
+    expect(server.sent).toHaveLength(1);
 });
 
 test('Overwrite after a Mod+S conflict keeps the editor open', async () => {

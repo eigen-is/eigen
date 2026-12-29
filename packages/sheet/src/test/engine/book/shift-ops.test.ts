@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_ROWS } from '@workspace/formula/text';
+import { GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import type { CellAttrs, FormatOp, InputOp, LinesOp, Op, RecordOp, Rect, Span } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
@@ -102,6 +102,29 @@ describe('engine/book/shift-ops — shiftOps', () => {
             ];
             expect(shiftOps(ops, lines(true, false, 3, 2))).toBeNull();
             expect(shiftOps(ops, lines(true, false, 3, 1))).toHaveLength(2);
+        });
+
+        // The insert takes the reference from row 9 to row 11, a digit more. Keeping the rest would undo half a step.
+        test.each<[string, (f: string) => Op]>([
+            ['a listed cell', (f) => input([[0, 2, { f }]])],
+            ['a filled run', (f) => fill([[[0, 2, 1, 2], { f }]])],
+            [
+                'a conditional format',
+                (f) => ({
+                    kind: 'record',
+                    sheet: 'a',
+                    type: 'conditionalFormat',
+                    id: 'r',
+                    set: formulaRule([[0, 2, 1, 2]], f),
+                    whole: 1,
+                }),
+            ],
+        ])('an entry is null when the formula of %s would be too long to store', (_, holding) => {
+            const formula = (length: number) => `="${'a'.repeat(length - '=""&R9C1'.length)}"&R9C1`;
+            const entry = (length: number) => [input([[0, 0, { v: 1 }]]), holding(formula(length))];
+            const edit = lines(true, true, 4, 2);
+            expect(shiftOps(entry(MAX_STORED_LENGTH - 1), edit)).toHaveLength(2);
+            expect(shiftOps(entry(MAX_STORED_LENGTH), edit)).toBeNull();
         });
 
         test('an entry of another sheet with no formula comes back as it is', () => {

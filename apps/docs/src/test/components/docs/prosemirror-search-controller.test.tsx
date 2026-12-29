@@ -35,7 +35,7 @@ async function open(content: string) {
         });
         return out;
     };
-    return { controller: found.controller, runs };
+    return { controller: found.controller, runs, editor };
 }
 
 const CASES: [string, string, [string, string[]][]][] = [
@@ -79,6 +79,17 @@ test.each(CASES)('Replace keeps %s as it was', async (_case, content, expected) 
     const [match] = controller.search('Acme', OPTIONS);
     controller.replace?.(match?.id ?? '', 'Acme', 'Eigen', OPTIONS, false);
     expect(runs()).toEqual(expected);
+});
+
+test("Replace leaves the text of a match a colleague's edit moved, and answers where it is now", async () => {
+    const { controller, runs, editor } = await open('<p>see Acme</p>');
+    const [match] = controller.search('Acme', OPTIONS);
+    editor.view.dispatch(editor.state.tr.insertText('now ', 1).setMeta('addToHistory', false));
+    const [moved] = controller.replace?.(match.id, 'Acme', 'Eigen', OPTIONS, false) ?? [];
+    expect(runs()).toEqual([['now see Acme', []]]);
+    // The answer holds the match where it is now, so the next Replace lands.
+    controller.replace?.(moved.id, 'Acme', 'Eigen', OPTIONS, false);
+    expect(runs()).toEqual([['now see Eigen', []]]);
 });
 
 test.each(CASES)('Replace all keeps %s as it was', async (_case, content, expected) => {
