@@ -7,7 +7,7 @@ import { addedSheets, sheetAdd, withSheets } from '@workspace/lib/test/sheet-run
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
-import { bookOf, sheetOf } from './book-fixtures';
+import { sheetOf, uncomputedBookOf } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
 import { refusalOf } from './room-fixtures';
@@ -44,7 +44,7 @@ function landed(content: Book, op: Op): Op[] {
 
 // A book whose first sheet reads two sheets that are not there yet by their names, one formula naming both.
 const WAITING = () =>
-    bookOf(
+    uncomputedBookOf(
         sheetOf(
             'a',
             {},
@@ -139,7 +139,7 @@ describe('engine/book/apply-sheet — sheets added as one op', () => {
 
 describe('engine/book/apply-sheet — sheets deleted as one op', () => {
     const three = () =>
-        bookOf(
+        uncomputedBookOf(
             sheetOf('a', {}, { cells: [[0, 0, { f: '=[b]!R1C1+[c]!R1C1' }]] }),
             sheetOf(
                 'b',

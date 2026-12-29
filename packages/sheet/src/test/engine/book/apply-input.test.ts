@@ -11,7 +11,7 @@ import { Workbook } from '../../../engine/book/workbook';
 import type { InputParts } from '../../book';
 import { inputOp } from '../../book';
 import type { Book } from './book-fixtures';
-import { bookOf, expectValid } from './book-fixtures';
+import { expectValid, uncomputedBookOf } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
 
@@ -72,7 +72,7 @@ function cellsOf(book: Workbook, sheet = 'a'): ListedSheet['cells'] {
 
 describe('engine/book/apply-input — what an input writes', () => {
     test('cells take values, errors, formulas, rich runs, links and the quote mark', () => {
-        const book = new Workbook(bookOf(sheetOf('a', { cells: [[0, 0, { v: 2 }]] })));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a', { cells: [[0, 0, { v: 2 }]] })));
         applyOps(book, [
             input({
                 cells: [
@@ -101,7 +101,7 @@ describe('engine/book/apply-input — what an input writes', () => {
     });
 
     test('a listed cell inside a run wins over it: runs land first, then cells', () => {
-        const book = new Workbook(bookOf(sheetOf('a')));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a')));
         const op = input({ runs: [[[0, 0, 2, 1], { v: 1 }]], cells: [[1, 1, { v: 9 }]] });
         applyOps(book, [op]);
         expect(cellsOf(book)).toEqual([
@@ -115,7 +115,7 @@ describe('engine/book/apply-input — what an input writes', () => {
     });
 
     test('listed cells on the top and the bottom row of a run are read once each, with the run', () => {
-        const content = bookOf(sheetOf('a', { cells: [[3, 4, { v: 5 }]] }));
+        const content = uncomputedBookOf(sheetOf('a', { cells: [[3, 4, { v: 5 }]] }));
         const op = input({
             runs: [[[3, 4, 5, 4], { v: 1 }]],
             cells: [
@@ -132,7 +132,7 @@ describe('engine/book/apply-input — what an input writes', () => {
     });
 
     test('a listed cell inside a run is read once, with the run, for the inverse', () => {
-        const content = bookOf(sheetOf('a', { cells: [[1, 1, { v: 5 }]] }));
+        const content = uncomputedBookOf(sheetOf('a', { cells: [[1, 1, { v: 5 }]] }));
         const op = input({
             runs: [
                 [[5, 0, 5, 1], { v: 2 }],
@@ -165,16 +165,16 @@ describe('engine/book/apply-input — what an input writes', () => {
             [4, 0, { v: 'x', qp: 1 }],
             [1, 1, { v: 2 }],
         ];
-        const book = new Workbook(bookOf(sheetOf('a', { cells })));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a', { cells })));
         applyOps(book, [input({ runs: [[[1, 0, 3, 0], null]] })]);
         expect(cellsOf(book)).toEqual([
             [0, 0, { v: 1 }],
             [4, 0, { v: 'x', qp: 1 }],
             [1, 1, { v: 2 }],
         ]);
-        expect(expectLaw2(bookOf(sheetOf('a', { cells })), [input({ runs: [[[1, 0, 3, 0], null]] })])).toEqual([
-            input({ cells: cells.slice(1, 4) }),
-        ]);
+        expect(
+            expectLaw2(uncomputedBookOf(sheetOf('a', { cells })), [input({ runs: [[[1, 0, 3, 0], null]] })]),
+        ).toEqual([input({ cells: cells.slice(1, 4) })]);
     });
 
     test('a run of only a link or only a mark empties the values under it, and each run lays its own entry', () => {
@@ -192,7 +192,7 @@ describe('engine/book/apply-input — what an input writes', () => {
                 ],
             }),
         ];
-        const book = new Workbook(bookOf(sheetOf('a', { cells })));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a', { cells })));
         applyOps(book, ops);
         expect(cellsOf(book)).toEqual([
             [0, 0, { link: LINK }],
@@ -200,7 +200,7 @@ describe('engine/book/apply-input — what an input writes', () => {
             [0, 1, { qp: 1 }],
             [1, 1, { qp: 1 }],
         ]);
-        expectLaw2(bookOf(sheetOf('a', { cells })), ops);
+        expectLaw2(uncomputedBookOf(sheetOf('a', { cells })), ops);
     });
 
     test('a cell with only a link or a mark is read with its own run, when a later run in its column reads a value', () => {
@@ -218,11 +218,11 @@ describe('engine/book/apply-input — what an input writes', () => {
                 ],
             }),
         ];
-        expect(expectLaw2(bookOf(sheetOf('a', { cells })), ops)).toEqual([input({ cells })]);
+        expect(expectLaw2(uncomputedBookOf(sheetOf('a', { cells })), ops)).toEqual([input({ cells })]);
     });
 
     test('a formula run is one stored key in every cell, and a value run that value in every cell', () => {
-        const book = new Workbook(bookOf(sheetOf('a', { cells: [[0, 0, { v: 3 }]] })));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a', { cells: [[0, 0, { v: 3 }]] })));
         applyOps(book, [
             input({
                 runs: [
@@ -245,7 +245,7 @@ describe('engine/book/apply-input — what an input writes', () => {
     });
 
     test('an input replaces the link and the mark of a cell, and keeps its look and records', () => {
-        const content = bookOf(
+        const content = uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [0, 0, { v: 'x', link: LINK, qp: 1 }],
@@ -283,7 +283,7 @@ describe('engine/book/apply-input — what an input writes', () => {
     });
 
     test('an input on a sheet the book does not hold is skipped alone', () => {
-        const content = bookOf(sheetOf('a'));
+        const content = uncomputedBookOf(sheetOf('a'));
         const book = new Workbook(content);
         const before = bytes(book);
         const ops = [input({ cells: [[0, 0, { v: 1 }]] }, 'gone'), input({ cells: [[1, 0, { v: 2 }]] })];
@@ -296,7 +296,7 @@ describe('engine/book/apply-input — what an input writes', () => {
 
 describe('engine/book/apply-input — a value given beside a formula', () => {
     test('a formula this build cannot evaluate keeps the value it comes with, and its inverse carries it', () => {
-        const content = bookOf(sheetOf('a'), sheetOf('n', { fields: { name: 'N', order: 'a1' } }));
+        const content = uncomputedBookOf(sheetOf('a'), sheetOf('n', { fields: { name: 'N', order: 'a1' } }));
         const book = new Workbook(content);
         applyOps(book, [
             input({
@@ -328,7 +328,7 @@ describe('engine/book/apply-input — a value given beside a formula', () => {
     });
 
     test('a formula given no value holds #REF! at once, which its inverse gives back', () => {
-        const book = new Workbook(bookOf(sheetOf('a', { cells: [[0, 0, { v: 5 }]] })));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a', { cells: [[0, 0, { v: 5 }]] })));
         applyOps(book, [input({ cells: [[0, 0, { f: KEPT }]] })]);
         const inverse = applyOps(book, [input({ cells: [[0, 0, { v: 1 }]] })]);
         expect(inverse).toEqual([input({ cells: [[0, 0, { f: KEPT, v: '#REF!', e: 1 }]] })]);
@@ -338,7 +338,7 @@ describe('engine/book/apply-input — a value given beside a formula', () => {
     });
 
     test('LAW 2 over given values and fills of them', () => {
-        const content = bookOf(sheetOf('a', { cells: [[0, 0, { f: KEPT, v: 7 }]] }));
+        const content = uncomputedBookOf(sheetOf('a', { cells: [[0, 0, { f: KEPT, v: 7 }]] }));
         expectLaw2(content, [
             input({ runs: [[[0, 0, 4, 1], { f: KEPT, v: 3 }]], cells: [[9, 0, { f: SPAN, v: 'x' }]] }),
             input({ cells: [[2, 1, { f: KEPT, v: 4 }]] }),
@@ -348,7 +348,7 @@ describe('engine/book/apply-input — a value given beside a formula', () => {
 
 describe('engine/book/apply-input — the inverse groups the old content into runs', () => {
     const grouped = (cells: ListedSheet['cells'], runs: InputParts['runs'], list?: InputParts['cells']) => {
-        const content = bookOf(sheetOf('a', { cells }));
+        const content = uncomputedBookOf(sheetOf('a', { cells }));
         return expectLaw2(content, [input({ runs, cells: list })]);
     };
 
@@ -505,7 +505,7 @@ describe('engine/book/apply-input — the inverse groups the old content into ru
 
 describe('engine/book/apply-input — the book keeps what the engine reads back', () => {
     test('a formula typed with the name of a held sheet is stored bound, and undo and redo keep the bound text', () => {
-        const content = bookOf(
+        const content = uncomputedBookOf(
             sheetOf('a'),
             sheetOf('b', { fields: { name: 'Data', order: 'a1' }, cells: [[0, 0, { v: 5 }]] }),
         );
@@ -523,7 +523,7 @@ describe('engine/book/apply-input — the book keeps what the engine reads back'
 
     test('a formula too long to store bound holds #REF! in place of the name, and undo brings that back', () => {
         const long = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&'N'!R1C1`;
-        const content = bookOf(sheetOf('a'), sheetOf(LONG_ID, { fields: { name: 'N', order: 'a1' } }));
+        const content = uncomputedBookOf(sheetOf('a'), sheetOf(LONG_ID, { fields: { name: 'N', order: 'a1' } }));
         const book = new Workbook(content);
         applyOps(book, [input({ cells: [[0, 0, { f: long }]] })]);
         const stored = `="${'a'.repeat(MAX_STORED_LENGTH - 62)}"&#REF!`;
@@ -535,7 +535,7 @@ describe('engine/book/apply-input — the book keeps what the engine reads back'
 
 describe('engine/book/apply-input — a rename that binds formulas typed with the new name', () => {
     const typed = "='Later'!R1C1+1";
-    const content = bookOf(
+    const content = uncomputedBookOf(
         sheetOf('a', {
             cells: [
                 [0, 0, { f: typed }],
@@ -601,7 +601,7 @@ describe('engine/book/apply-input — a rename that binds formulas typed with th
 
 describe('engine/book/apply-input — sizes', () => {
     test('a fill of one key down a column of 1,000,000 empty cells has one null run for its inverse', () => {
-        const content = bookOf(sheetOf('a', { cells: [[0, 1, { v: 2 }]] }));
+        const content = uncomputedBookOf(sheetOf('a', { cells: [[0, 1, { v: 2 }]] }));
         const book = new Workbook(content);
         const rect: Rect = [1, 3, 1_000_000, 3];
         const inverse = applyOps(book, [input({ runs: [[rect, { f: '=RC[-1]*R1C2' }]] })]);
@@ -615,7 +615,7 @@ describe('engine/book/apply-input — sizes', () => {
     });
 
     test('an op of 50,000 runs and 100,000 cells beside them reads and writes each place once', async () => {
-        const book = new Workbook(bookOf(sheetOf('a')));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a')));
         const runs = Array.from({ length: 50_000 }, (_, at): [Rect, CellContent] => {
             const [top, column] = [(at % 1_000) * 3, Math.floor(at / 1_000) * 2];
             return [[top, column, top + 1, column], { v: 1 }];
@@ -672,7 +672,7 @@ describe('engine/book/apply-input — sizes', () => {
 
 describe('engine/book/apply-input — what blocks hold', () => {
     const content = () =>
-        bookOf(
+        uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [2, 0, { v: 1 }],

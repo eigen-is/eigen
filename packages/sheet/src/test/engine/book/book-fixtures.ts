@@ -55,7 +55,7 @@ export function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Par
 }
 
 // A stored book of these sheets whose cells hold no answers yet; `bookOf` of room-fixtures.ts holds them.
-export function bookOf(...sheets: ListedSheet[]): Book {
+export function uncomputedBookOf(...sheets: ListedSheet[]): Book {
     return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
 }
 

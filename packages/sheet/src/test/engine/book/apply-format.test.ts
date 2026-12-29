@@ -17,7 +17,7 @@ import { listedBook } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
-import { bookOf, expectValid } from './book-fixtures';
+import { expectValid, uncomputedBookOf } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
 import { LAST_COLUMN, LAST_ROW, sheetOf, WHOLE } from './room-fixtures';
@@ -82,7 +82,7 @@ const RED_TOP = sheetOf('a', { looks: [{ bg: '#ff0000', bl: 1 }], bands: [0, 2, 
 
 describe('engine/book/apply-format — what a cell format writes', () => {
     test('the named keys are set or cleared on every cell, and every other key of a look stays', () => {
-        const book = new Workbook(bookOf(RED_TOP));
+        const book = new Workbook(uncomputedBookOf(RED_TOP));
         applyOps(book, [format([[3, 0, 6, 1]], { it: 1, bdt: SIDE }, ['bg'])]);
         expect(lookAt(book, 2, 0)).toEqual({ bl: 1, bg: '#ff0000' });
         expect(lookAt(book, 3, 0)).toEqual({ bl: 1, it: 1, bdt: SIDE });
@@ -93,7 +93,7 @@ describe('engine/book/apply-format — what a cell format writes', () => {
     });
 
     test('a whole column, a whole row and the whole sheet are written in the bands and runs they touch', () => {
-        const book = new Workbook(bookOf(RED_TOP));
+        const book = new Workbook(uncomputedBookOf(RED_TOP));
         const sheet = book.sheets.get('a');
         applyOps(book, [format([[0, 4, LAST_ROW, 4]], { fc: '#00ff00' })]);
         expect(sheet?.bands.weight()).toEqual({ runs: 3, bands: 4 });
@@ -108,7 +108,7 @@ describe('engine/book/apply-format — what a cell format writes', () => {
     });
 
     test('rectangles in one op that share no cell are written as one, and undone in the reverse of that order', () => {
-        const content = bookOf(RED_TOP);
+        const content = uncomputedBookOf(RED_TOP);
         const inverse = expectLaw2(content, [
             format(
                 [
@@ -136,7 +136,7 @@ describe('engine/book/apply-format — what a cell format writes', () => {
     });
 
     test('a run-style key restyles every run of a rich cell in the ranges, and no other cell', () => {
-        const content = bookOf(
+        const content = uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [0, 0, { s: MIXED_RUNS }],
@@ -164,14 +164,14 @@ describe('engine/book/apply-format — what a cell format writes', () => {
     });
 
     test('a key that is not a run-style key leaves the runs as they are', () => {
-        const book = new Workbook(bookOf(sheetOf('a', { cells: [[0, 0, { s: MIXED_RUNS }]] })));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a', { cells: [[0, 0, { s: MIXED_RUNS }]] })));
         const inverse = applyOps(book, [format([[0, 0, 0, 0]], { bg: '#ff0000', fa: '0.00' }, ['ht'])]);
         expect(cellsOf(book)).toEqual([[0, 0, { s: MIXED_RUNS }]]);
         expect(inverse.every((op) => op.kind === 'format')).toBe(true);
     });
 
     test('a link is set in the extras of every cell, keeping its runs, its mark and its value, and cleared so', () => {
-        const content = bookOf(
+        const content = uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [0, 0, { s: PLAIN_RUNS }],
@@ -203,7 +203,7 @@ describe('engine/book/apply-format — what a cell format writes', () => {
     });
 
     test('a format on a sheet the book does not hold is skipped alone', () => {
-        const book = new Workbook(bookOf(RED_TOP));
+        const book = new Workbook(uncomputedBookOf(RED_TOP));
         const before = bytes(book);
         expect(applyOps(book, [format([WHOLE], { bl: 1 }, undefined, 'gone')])).toEqual([]);
         expect(applyOps(book, [{ ...lines('rows', [[0, 3]], { size: 9 }), sheet: 'gone' }])).toEqual([]);
@@ -213,7 +213,7 @@ describe('engine/book/apply-format — what a cell format writes', () => {
 
 describe('engine/book/apply-format — the inverse of a cell format', () => {
     test('one op per named key and per old value, over the cells whose value changed, coalesced', () => {
-        const inverse = expectLaw2(bookOf(RED_TOP), [format([[0, 0, 9, 1]], { bg: '#00ff00', it: 1 })]);
+        const inverse = expectLaw2(uncomputedBookOf(RED_TOP), [format([[0, 0, 9, 1]], { bg: '#00ff00', it: 1 })]);
         expect(inverse).toEqual([
             format([[0, 0, 9, 1]], undefined, ['it']),
             format([[0, 0, 4, 0]], { bg: '#ff0000' }),
@@ -229,13 +229,13 @@ describe('engine/book/apply-format — the inverse of a cell format', () => {
     });
 
     test('a key the op does not name is not restored, and a cell that held the value set is not named', () => {
-        const inverse = expectLaw2(bookOf(RED_TOP), [format([[0, 0, 9, 0]], { bl: 1 }, ['fc'])]);
+        const inverse = expectLaw2(uncomputedBookOf(RED_TOP), [format([[0, 0, 9, 0]], { bl: 1 }, ['fc'])]);
         expect(inverse).toEqual([format([[5, 0, 9, 0]], undefined, ['bl'])]);
     });
 
     test('a clear of a key no cell holds has no inverse op, and a clear of a held key sets it back', () => {
-        expect(expectLaw2(bookOf(RED_TOP), [format([[0, 1, 9, 3]], undefined, ['bl'])])).toEqual([]);
-        expect(expectLaw2(bookOf(RED_TOP), [format([[2, 0, 9, 0]], undefined, ['bl'])])).toEqual([
+        expect(expectLaw2(uncomputedBookOf(RED_TOP), [format([[0, 1, 9, 3]], undefined, ['bl'])])).toEqual([]);
+        expect(expectLaw2(uncomputedBookOf(RED_TOP), [format([[2, 0, 9, 0]], undefined, ['bl'])])).toEqual([
             format([[2, 0, 4, 0]], { bl: 1 }),
         ]);
     });
@@ -246,7 +246,7 @@ describe('engine/book/apply-format — the inverse of a cell format', () => {
         for (let column = 0; column < 100; column += 1) {
             bands.push(column, 100, ...Array.from({ length: 100 }, (_, run) => [run, 1 + ((run + column) % 2)]).flat());
         }
-        const content = bookOf(sheetOf('a', { looks: [{ fc: '#111111' }, { fc: '#222222' }], bands }));
+        const content = uncomputedBookOf(sheetOf('a', { looks: [{ fc: '#111111' }, { fc: '#222222' }], bands }));
         const book = new Workbook(content);
         const before = bytes(book);
         const inverse = applyOps(book, [format([WHOLE], { bl: 1 })]);
@@ -261,7 +261,7 @@ describe('engine/book/apply-format — the inverse of a cell format', () => {
         for (let column = 0; column < 100; column += 1) {
             for (let row = 0; row < 1000; row += 1) ranges.push([row, column, row, column]);
         }
-        const book = new Workbook(bookOf(sheetOf('a')));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a')));
         const inverse = applyOps(book, [format(ranges, { bg: '#ff0000' })]);
         expect(inverse).toEqual([format([[0, 0, 999, 99]], undefined, ['bg'])]);
         expect(book.sheets.get('a')?.bands.weight()).toEqual({ runs: 2, bands: 2 });
@@ -269,19 +269,21 @@ describe('engine/book/apply-format — the inverse of a cell format', () => {
 
     test('a border side is an old value like any other', () => {
         const other = { style: 2, color: '#ff0000' };
-        const content = bookOf(sheetOf('a', { looks: [{ bdl: SIDE }, { bdl: other }], bands: [0, 2, 0, 1, 3, 2] }));
+        const content = uncomputedBookOf(
+            sheetOf('a', { looks: [{ bdl: SIDE }, { bdl: other }], bands: [0, 2, 0, 1, 3, 2] }),
+        );
         const inverse = expectLaw2(content, [format([[0, 0, 5, 0]], { bdl: other })]);
         expect(inverse).toEqual([format([[0, 0, 2, 0]], { bdl: SIDE })]);
     });
 
     test('a rich cell whose runs agree with its look is restored by the format ops alone', () => {
-        const content = bookOf(sheetOf('a', { cells: [[0, 0, { s: PLAIN_RUNS }]] }));
+        const content = uncomputedBookOf(sheetOf('a', { cells: [[0, 0, { s: PLAIN_RUNS }]] }));
         const inverse = expectLaw2(content, [format([[0, 0, 2, 0]], { bl: 1 })]);
         expect(inverse).toEqual([format([[0, 0, 2, 0]], undefined, ['bl'])]);
     });
 
     test('a rich cell whose runs disagree on a named run-style key gets its old content in an input, last', () => {
-        const content = bookOf(
+        const content = uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [0, 0, { s: MIXED_RUNS, link: OTHER }],
@@ -308,7 +310,7 @@ describe('engine/book/apply-format — the inverse of a cell format', () => {
     });
 
     test('a link inverse clears the ranges, then sets each old link back over the cells that held it', () => {
-        const content = bookOf(
+        const content = uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [0, 0, { v: 1, link: OTHER }],
@@ -331,7 +333,7 @@ describe('engine/book/apply-format — the inverse of a cell format', () => {
     });
 
     test('LAW 2 over a format after an input on rich cells and an input after a format', () => {
-        const content = bookOf(RED_TOP, sheetOf('b', { fields: { name: 'b', order: 'a1' } }));
+        const content = uncomputedBookOf(RED_TOP, sheetOf('b', { fields: { name: 'b', order: 'a1' } }));
         const rich: InputOp = {
             kind: 'input',
             sheet: 'a',
@@ -363,7 +365,11 @@ describe('engine/book/apply-format — LAW 3: an inverse restores only the keys 
     }
 
     test('A sets bl on R, B sets it on R′, A’s inverse lands: every cell of R ∩ R′ keeps it', () => {
-        const book = afterUndo(bookOf(RED_TOP), format([[0, 0, 5, 5]], { bl: 1 }), format([[3, 3, 9, 9]], { it: 1 }));
+        const book = afterUndo(
+            uncomputedBookOf(RED_TOP),
+            format([[0, 0, 5, 5]], { bl: 1 }),
+            format([[3, 3, 9, 9]], { it: 1 }),
+        );
         for (let row = 3; row <= 5; row += 1) {
             for (let column = 3; column <= 5; column += 1) expect(lookAt(book, row, column)).toEqual({ it: 1 });
         }
@@ -374,7 +380,7 @@ describe('engine/book/apply-format — LAW 3: an inverse restores only the keys 
 
     test('A sets bg over cells of another color, B clears their bl, A’s inverse puts the color back and not bl', () => {
         const book = afterUndo(
-            bookOf(RED_TOP),
+            uncomputedBookOf(RED_TOP),
             format([[0, 0, 5, 5]], { bg: '#00ff00' }),
             format([[3, 0, 9, 9]], undefined, ['bl']),
         );
@@ -389,7 +395,7 @@ describe('engine/book/apply-format — LAW 3: an inverse restores only the keys 
     test('a format that clears every other key keeps a peer’s key outside its own', () => {
         const rest = LOOK_KEYS.filter((key) => key !== 'bl' && key !== 'it');
         const book = afterUndo(
-            bookOf(RED_TOP),
+            uncomputedBookOf(RED_TOP),
             format([[0, 0, 5, 5]], { bl: 1 }, rest),
             format([[3, 3, 9, 9]], { it: 1 }),
         );
@@ -398,7 +404,7 @@ describe('engine/book/apply-format — LAW 3: an inverse restores only the keys 
     });
 
     test('A sets a link, B sets bl over it, A’s inverse lands: bl stays; and the other way round', () => {
-        const content = bookOf(RED_TOP);
+        const content = uncomputedBookOf(RED_TOP);
         const linked = afterUndo(content, format([[0, 0, 5, 5]], { link: LINK }), format([[3, 3, 9, 9]], { bl: 1 }));
         expect(lookAt(linked, 4, 4)).toEqual({ bl: 1 });
         expect(cellsOf(linked)).toEqual([]);
@@ -408,7 +414,7 @@ describe('engine/book/apply-format — LAW 3: an inverse restores only the keys 
     });
 
     test('A sets size on rows, B hides some of them, A’s inverse lands: they stay hidden; and the other way round', () => {
-        const content = bookOf(sheetOf('a', { rows: [[[0, 1], { custom: 1 }]] }));
+        const content = uncomputedBookOf(sheetOf('a', { rows: [[[0, 1], { custom: 1 }]] }));
         const sized = afterUndo(content, lines('rows', [[0, 5]], { size: 30 }), lines('rows', [[3, 9]], { hidden: 1 }));
         expect(sheetContent(sized)?.rows).toEqual([
             [[0, 1], { custom: 1 }],
@@ -426,7 +432,7 @@ describe('engine/book/apply-format — LAW 3: an inverse restores only the keys 
     });
 
     test('the same on columns, a clear against a set', () => {
-        const content = bookOf(sheetOf('a', { columns: [[[0, 9], { size: 80, custom: 1 }]] }));
+        const content = uncomputedBookOf(sheetOf('a', { columns: [[[0, 9], { size: 80, custom: 1 }]] }));
         const book = afterUndo(
             content,
             lines('columns', [[0, 5]], undefined, ['size']),
@@ -441,7 +447,7 @@ describe('engine/book/apply-format — LAW 3: an inverse restores only the keys 
 
 describe('engine/book/apply-format — a line format', () => {
     test('the named keys are set or cleared on every line of the spans, and the others stay', () => {
-        const content = bookOf(
+        const content = uncomputedBookOf(
             sheetOf('a', {
                 rows: [
                     [[3, 4], { size: 30, custom: 1 }],
@@ -470,7 +476,7 @@ describe('engine/book/apply-format — a line format', () => {
     });
 
     test('its inverse is one op per named key and per old value, over the runs of lines that held it', () => {
-        const content = bookOf(
+        const content = uncomputedBookOf(
             sheetOf('a', {
                 rows: [
                     [[3, 4], { size: 30, custom: 1 }],
@@ -513,7 +519,7 @@ describe('engine/book/apply-format — a line format', () => {
     });
 
     test('a line format changes no cell, look or link', () => {
-        const content = bookOf({ ...RED_TOP, cells: [[0, 0, { v: 1, link: LINK }]] });
+        const content = uncomputedBookOf({ ...RED_TOP, cells: [[0, 0, { v: 1, link: LINK }]] });
         const inverse = expectLaw2(content, [lines('columns', [[0, LAST_COLUMN]], { size: 12, custom: 1 })]);
         expect(inverse).toEqual([
             lines('columns', [[0, LAST_COLUMN]], undefined, ['size']),
@@ -528,7 +534,7 @@ describe('engine/book/apply-format — two peers formatting one range (the falsi
     test('3: a format that clears the rest against a single key: the order decides, each order keeps LAW 2', () => {
         const paste = format([[0, 0, 0, 1]], { bl: 1 }, REST);
         const peer = format([[0, 1, 0, 1]], { bg: '#ff0000' });
-        const content = bookOf(sheetOf('a'));
+        const content = uncomputedBookOf(sheetOf('a'));
         const first = new Workbook(content);
         applyOps(first, [paste, peer]);
         expect(lookAt(first, 0, 1)).toEqual({ bl: 1, bg: '#ff0000' });
@@ -550,7 +556,7 @@ describe('engine/book/apply-format — two peers formatting one range (the falsi
                 }
             }
             bands.push(side, 0);
-            const content = bookOf(sheetOf('a', { looks, bands }));
+            const content = uncomputedBookOf(sheetOf('a', { looks, bands }));
             const clear = format([[0, 0, side - 1, side - 1]], undefined, [...LOOK_KEYS]);
             const inverse = side < 100 ? expectLaw2(content, [clear]) : applyOps(new Workbook(content), [clear]);
             const values = new Set(looks.map(({ bg }) => bg));
@@ -563,7 +569,9 @@ describe('engine/book/apply-format — two peers formatting one range (the falsi
     });
 
     test('9: the undo of a paste after a peer set a key the paste cleared names that key in an op of its own', () => {
-        const content = bookOf(sheetOf('a', { looks: [{ it: 1, bg: '#0000ff' }], bands: [0, 2, 0, 1, 1, 0, 1, 0] }));
+        const content = uncomputedBookOf(
+            sheetOf('a', { looks: [{ it: 1, bg: '#0000ff' }], bands: [0, 2, 0, 1, 1, 0, 1, 0] }),
+        );
         const paste = format([[0, 0, 0, 1]], { bl: 1 }, REST);
         const peer = format([[0, 0, 0, 1]], { bg: '#ff0000' });
         const book = new Workbook(content);
@@ -588,7 +596,7 @@ describe('engine/book/apply-format — two peers formatting one range (the falsi
 
 describe('engine/book/apply-format — the look sweep', () => {
     test('looks a format wore and took off leave the table at the sweep, and the bands stay canonical', () => {
-        const content = bookOf(RED_TOP);
+        const content = uncomputedBookOf(RED_TOP);
         const book = new Workbook(content);
         const ops = Array.from({ length: 80 }, (_, at) => format([[at, 3, at, 3]], { fc: `#0000${at + 10}` }));
         const inverse = applyOps(book, [...ops, format([[0, 3, 99, 3]], undefined, ['fc'])]);

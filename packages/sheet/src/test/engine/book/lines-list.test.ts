@@ -9,7 +9,7 @@ import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
 import { tickBox } from '../../state/factories/validations';
 import type { Book } from './book-fixtures';
-import { bookOf } from './book-fixtures';
+import { uncomputedBookOf } from './book-fixtures';
 import { bytes } from './bytes';
 import { expectReads, modelAfter, modelOf } from './model';
 import { LAST_ROW, refusalOf } from './room-fixtures';
@@ -71,7 +71,7 @@ function landed(content: Book, op: LinesOp): Op[] {
 
 // Twelve rows of values in column A, formulas over them in column C, looks, keys and records among them.
 const FULL = () =>
-    bookOf(
+    uncomputedBookOf(
         sheetOf('a', {
             cells: [
                 ...Array.from({ length: 12 }, (_, row): [number, number, { v: number }] => [row, 0, { v: row + 1 }]),
@@ -129,7 +129,7 @@ describe('engine/book/apply-lines — many spans in one op', () => {
     });
 
     test('a record cut by the second span alone goes, and comes back with the undo', () => {
-        const content = bookOf(sheetOf('a', { records: { merge: { m: { rect: [20, 0, 21, 0] } } } }));
+        const content = uncomputedBookOf(sheetOf('a', { records: { merge: { m: { rect: [20, 0, 21, 0] } } } }));
         const inverse = landed(
             content,
             lines(true, false, [
@@ -166,7 +166,7 @@ describe('engine/book/apply-lines — many spans in one op', () => {
     );
 
     test('columns: spans deleted and inserted across bands', () => {
-        const content = bookOf(
+        const content = uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [0, 0, { v: 1 }],
@@ -220,7 +220,7 @@ describe('engine/book/apply-lines — many spans in one op', () => {
     });
 
     test('a list is refused whole when one span is: nothing of the spans before it lands', () => {
-        const content = bookOf(sheetOf('a', { cells: [[LAST_ROW - 3, 0, { v: 'end' }]] }));
+        const content = uncomputedBookOf(sheetOf('a', { cells: [[LAST_ROW - 3, 0, { v: 'end' }]] }));
         const book = new Workbook(content);
         const before = bytes(book);
         // Two rows fit under the last cell, and the third span would push it off the grid.
