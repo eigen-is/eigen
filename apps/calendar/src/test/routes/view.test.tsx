@@ -6,7 +6,7 @@
 // the day, an unknown view or day is not found, and the start page opens the view last picked on that kind of device.
 // The schedule lists only the days with events, opens an event's detail on a click, and says when the days are empty.
 // The time grid draws a column per day under a link to that day, timed events as blocks at their minutes, multi-day
-// all-day events as one bar, and the current time only while today is in view. Google's keys switch the view on the
+// all-day events as one bar, and the current time only while today is in view, in place of an hour it would cover. Google's keys switch the view on the
 // same day, go to today and open New event, and do nothing while a dialog is open. The sidebar's mini month sits over
 // the calendar lists at full width, marks the view's days, browses months on its own, and opens a clicked day in the
 // current view. With an event open, a click on it opens Edit event, one on empty grid only closes it and a drag still
@@ -1040,6 +1040,36 @@ test('the current time shows only while today is in view', async () => {
     await unmount();
     const nextWeek = await open('/view/week/2026-10-20');
     expect(nextWeek.container.textContent).not.toContain('14:19');
+});
+
+// The hours in the grid's gutter that are left out, of the 24 a day has.
+const hoursLeftOut = (container: HTMLElement): string[] => {
+    const shown = [...container.querySelectorAll('.overflow-y-auto span.text-muted-foreground')].map(
+        (label) => label.textContent,
+    );
+    const hours = Array.from({ length: 24 }, (_, hour) => `${String(hour).padStart(2, '0')}:00`);
+    return hours.filter((hour) => !shown.includes(hour));
+};
+
+test.each([
+    { hour: 11, minute: 11, leftOut: ['11:00'] },
+    { hour: 10, minute: 49, leftOut: ['11:00'] },
+    { hour: 11, minute: 30, leftOut: [] },
+    // 00:00 hangs under its line, so the time meets it for longer.
+    { hour: 0, minute: 25, leftOut: ['00:00'] },
+] satisfies { hour: number; minute: number; leftOut: string[] }[])(
+    'at $hour:$minute the hours under the current time are left out: $leftOut',
+    async ({ hour, minute, leftOut }) => {
+        setSystemTime(new Date(2026, 9, 14, hour, minute));
+        const { container } = await open('/view/week/2026-10-13');
+        expect(hoursLeftOut(container)).toEqual(leftOut);
+    },
+);
+
+test('a week without today shows every hour', async () => {
+    setSystemTime(new Date(2026, 9, 14, 11, 11));
+    const { container } = await open('/view/week/2026-10-20');
+    expect(hoursLeftOut(container)).toEqual([]);
 });
 
 // A day column of the grid's hours. happy-dom has no layout, so a column's top is at 0 and clientY is its pixel.
