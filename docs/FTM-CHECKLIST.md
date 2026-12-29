@@ -29,49 +29,51 @@ The plan column names a proposal in `docs/proposals/` or a row in a backlog. A p
 | Documents | 22 | 14 | 6 | 2 | 0 |
 | Word processing | 10 | 8 | 0 | 2 | 0 |
 | Spreadsheets | 16 | 12 | 0 | 4 | 0 |
-| Presentations | 11 | 5 | 2 | 4 | 0 |
+| Presentations | 11 | 6 | 2 | 3 | 0 |
 | Video meetings | 18 | 0 | 0 | 18 | 0 |
-| Chat | 24 | 9 | 5 | 10 | 0 |
+| Chat | 24 | 10 | 5 | 9 | 0 |
 | AI | 4 | 0 | 0 | 4 | 0 |
 | Platforms | 15 | 5 | 4 | 6 | 0 |
 | Migration | 5 | 1 | 3 | 1 | 0 |
 | Integrations | 5 | 1 | 0 | 4 | 0 |
-| **Total** | **228** | **97** | **36** | **91** | **4** |
+| **Total** | **228** | **99** | **36** | **89** | **4** |
 
 ## Where the gaps are, and which ones have a plan
 
-Most gaps have no plan. The proposals that do exist cover a handful of rows each, and several cover a row only in part. Read this list before quoting a proposal as the answer to a row.
+Nearly half of the gaps have no plan. The proposals that do exist cover a handful of rows each, and several cover a row only in part. Read this list before quoting a proposal as the answer to a row.
 
 | Proposal or backlog row | Status | Rows it would close | What it would not close |
 |---|---|---|---|
-| Single sign-on ([SSO.md](SSO.md)) | Built (issue #16). What is left, such as SAML and mapping groups to teams, are the "SSO" rows of [ROADMAP-POST-1.md](ROADMAP-POST-1.md) | Sign-in to Eigen with the organisation's own identity provider over OIDC, and accounts made on first sign-in or over SCIM, which also deactivates the people who leave, so rows 22 and 219 in part | Row 224 asks the opposite: Eigen as the identity provider for other services. Eigen's SSO makes Eigen a client of another provider. It builds on the identity change of 0.5.0, which names a member by id |
-| [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) | Not started, size L; [ROADMAP-POST-1.md](ROADMAP-POST-1.md) | Scripts in JavaScript over a list of actions that checks permissions. Phase 2 lets an outside assistant such as Claude write and run scripts over MCP, so it can read and change a user's files, mail and calendar with that user's rights: rows 201 and 202, in part. Its tokens give rows 226 and 227 an API, and its admin switch is a central off switch, row 203 | It brings no assistant inside Eigen: the user brings their own. The actions leave out Chat, so row 228 stays open. Its OAuth server serves MCP clients only, not sign-in elsewhere (row 224) |
+| Single sign-on ([SSO.md](SSO.md)) | Built (issue #16). What is left, such as SAML and mapping groups to teams, is in [SSO.md § What we could add next](SSO.md#what-we-could-add-next) | Sign-in to Eigen with the organisation's own identity provider over OIDC, and accounts made on first sign-in or over SCIM, which also deactivates the people who leave, so rows 22 and 219 in part | Row 224 asks the opposite: Eigen as the identity provider for other services. Eigen's SSO makes Eigen a client of another provider. It builds on the identity change of 0.5.0, which names a member by id |
+| [PROPOSAL_SCRIPTING_PLATFORM.md](proposals/PROPOSAL_SCRIPTING_PLATFORM.md) | Not started, size L; [ROADMAP-POST-1.md](ROADMAP-POST-1.md) | Scripts in JavaScript over a list of actions that checks permissions. Phase 2 lets an outside assistant such as Claude write and run scripts over MCP, so it can read and change a user's files, mail and calendar with that user's rights: rows 201 and 202, in part. Its tokens give rows 226 and 227 an API, and its admin switch is a central off switch, row 203. Phase 4 is an assistant inside Eigen, a chat sidebar with a model the admin or the user connects (row 200) | The actions leave out Chat, so row 228 stays open. Its OAuth server serves MCP clients only, not sign-in elsewhere (row 224) |
 | Team mail ([MAIL.md](MAIL.md#a-team-mailbox-is-one-mailbox-its-members-share)) | Built. A team's mail goes to every member as a copy, or to a mailbox the members share, and a team can have aliases whose mail goes the same way and which a team mailbox writes from | Distribution lists (rows 18 and 60) and shared mailboxes (rows 19 and 61), and a team calendar that invites outside guests as the team | Personal aliases (rows 20 and 59), which [PROPOSAL_MAIL_ALIASES.md](proposals/PROPOSAL_MAIL_ALIASES.md) plans |
 | [MAIL.md § What we could add next](MAIL.md#what-we-could-add-next) | Not built, not planned. The spam filter itself is built (rows 7 and 9) | Rejection of the worst spam at the door, and training from mail clients over IMAP (row 9, in part) | Malware scanning (row 10) |
 | Public links ([ACL.md](ACL.md#a-public-link-opens-a-path-to-anyone-without-a-login)) | Built, raised by the owner because users ask for it again and again | A view-only link that needs no account (row 106) | Edit links are a possible phase 2 |
 | [PROPOSAL_CALENDAR_IMPORT.md](proposals/PROPOSAL_CALENDAR_IMPORT.md) | File import built, subscriptions not; ROADMAP.md row "Calendar subscriptions" | Subscribing to an outside calendar feed (row 82) | Sharing a calendar with outside people (row 81) |
 | [PROPOSAL_PORTABLE_DOCUMENTS.md](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md) | Not built; ROADMAP.md row | A document downloaded as one file and uploaded on any Eigen server (row 55, in part) | Chat rooms have no export |
 | [PROPOSAL_EXTERNAL_MAIL_PROVIDER.md](proposals/PROPOSAL_EXTERNAL_MAIL_PROVIDER.md) | Not built, waits for SSO's Microsoft and Google sign-in; a [ROADMAP.md](ROADMAP.md#p1-high-value-per-effort-start-next) P1 row | Eigen's Mail on a mailbox at another provider, which eases a migration | A one-shot IMAP import (row 220), which it calls separate, smaller work |
+| [PROPOSAL_VIDEO_CALLS.md](proposals/PROPOSAL_VIDEO_CALLS.md) | Not built, and recommended for after 1.0 | Calls in a document, a chat or a team, and meetings by link: rows 158 to 164, 166, 169, 173 to 175 and 196, and row 168 in part, as people can be removed and not muted | Recording and transcription (rows 170 and 171), more than 25 people (row 172), a blurred background and reactions (rows 165 and 167) |
 | [DOCS-TODO.md](DOCS-TODO.md) "Suggesting mode (track changes)" | Not built, size XL | Suggested changes in Docs (row 128), and part of who changed what (row 112) | |
 | ROADMAP.md "Search: full chat history", "Search: calendar events", "Comments: a mention sends no mail" | Not built, each small | Rows 187, 92 and 127 | |
 
-On 15 November 2026 the owner turned the gaps an organisation meets first into roadmap rows: public links, a view-and-comment role and CSV in Sheets in P1, and four packs between P1 and P2 ([ROADMAP.md § Packs from the Follow the Money checklist](ROADMAP.md#packs-from-the-follow-the-money-checklist)):
+On 15 November 2026 the owner turned the gaps an organisation meets first into roadmap rows: a view-and-comment role and CSV in Sheets in P1, and four packs between P1 and P2 ([ROADMAP.md § Packs from the Follow the Money checklist](ROADMAP.md#packs-from-the-follow-the-money-checklist)):
 
 | Pack | What it brings | Checklist rows |
 |---|---|---|
-| [Security pack](ROADMAP.md#security-pack) | In build order: password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 31, 34 to 37 |
-| [Mail pack](ROADMAP.md#mail-pack) | Aliases for a person, forwarding and rules, conversation view | 20, 59, 62 to 64, 67, 74, 75 |
+| [Security pack](ROADMAP.md#security-pack) | Password rules, passkeys and hardware keys, a recovery address with forgot password, malware scanning | 2, 8, 10, 31, 34 to 37 |
+| [Mail pack](ROADMAP.md#mail-pack) | Aliases for a person, forwarding and rules, conversation view | 20, 59, 62, 63, 67, 74, 75 |
 | [Admin pack](ROADMAP.md#admin-pack) | Bulk import, a quota per user, handing a leaver's files to someone else | 22, 25, 39, 113, 114, 219 |
-| [Calendar pack](ROADMAP.md#calendar-pack) | Reminders, a video link to an outside meeting server, colleagues' free time, working hours, week start, subscriptions, search | 82, 84, 85, 89, 90, 92, 93, 174 |
+| [Calendar pack](ROADMAP.md#calendar-pack) | Reminders, a video link to an outside meeting server, colleagues' free time, working hours, week start, subscriptions, a read-only feed, search | 81, 82, 84, 85, 89, 90, 92, 93, 174 |
 
 These gaps still have no proposal and no roadmap row:
 
 - **Security and admin:** an Advanced Protection mode, encryption at rest (an operator can encrypt the disk or bucket), end-to-end encryption, more than one mail domain, an org-wide mail log, and alerts on a possible break-in.
-- **Calendar and contacts:** sharing a calendar with outside people, rooms, booking pages, a contact card in Mail, and tasks with due dates.
-- **Sheets and slides:** pivot tables, protected ranges, slide layouts, a presenter view, tables on slides.
-- **Video meetings:** video in Eigen itself. The calendar pack links events to an outside server instead.
-- **Chat:** threads (the `replyTo` column exists, with no interface), pinning, a list of a chat's files, mute, presence, formatting, code blocks, reactions, calls, custom emoji and retention.
-- **Platforms and integrations:** desktop and mobile apps, push notifications, Eigen as an identity provider, and webhooks into Chat.
+- **Mail:** labels.
+- **Calendar:** rooms and booking pages.
+- **Sheets and slides:** pivot tables, protected ranges, slide layouts.
+- **Video meetings:** recording, transcription, more than 25 people, a blurred background and reactions.
+- **Chat:** threads (the `replyTo` column exists, with no interface), pinning, mute, presence, formatting, code blocks, reactions, custom emoji and retention.
+- **Platforms and integrations:** desktop and mobile apps, Eigen as an identity provider, and webhooks into Chat.
 
 ## What to work on, and what to leave
 
@@ -114,7 +116,7 @@ For a newsroom like Follow the Money the security rows weigh most, which is why 
 | 19 | Shared mailboxes | Yes | An org admin gives a team a mailbox, which every member opens in Mail or a mail app and answers from as the team ([MAIL.md](MAIL.md#a-team-mailbox-is-one-mailbox-its-members-share)). Who may open it is who is in the team | |
 | 20 | Mail aliases for users | No | One address per user, with no aliases and no sending as another address from your own mailbox | [Mail pack](ROADMAP.md#mail-pack) |
 | 21 | Set other users' rights centrally | Partly | An admin sets a member's role (admin or member) and their teams, which decide team-drive access. Nothing finer | None |
-| 22 | Manage users in bulk | Partly | Admin has no multi-select, import or bulk edit. A login system can add people and deactivate the ones who leave, over SCIM ([SSO.md](SSO.md#a-login-system-deactivates-the-people-it-removes-over-scim)) | [Admin pack](ROADMAP.md#admin-pack) |
+| 22 | Manage users in bulk | Partly | Admin selects several users to add them to a team at once, and has no import and no other bulk edit. A login system can add people and deactivate the ones who leave, over SCIM ([SSO.md](SSO.md#a-login-system-deactivates-the-people-it-removes-over-scim)) | [Admin pack](ROADMAP.md#admin-pack) |
 | 23 | Add more than one domain | No | One mail domain, fixed at setup (`MAIL_DOMAIN`) | None |
 | 24 | Storage use per user | Yes | A disk column in the users table and usage bars per user | |
 | 25 | A storage quota per user | Partly | A server-wide default and per-team overrides ([QUOTA.md](QUOTA.md)); no quota per user | [Admin pack](ROADMAP.md#admin-pack) |
@@ -140,7 +142,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | # | Requirement | Eigen | What is there, what is missing | Plan |
 |---|---|---|---|---|
 | 40 | Continuity doesn't depend on individual people | No | One maintainer. The MIT license lets anyone fork and carry on | None |
-| 41 | Offered for at least 5 years | No | About 20 months, and before 1.0 | |
+| 41 | Offered for at least 5 years | No | Under two years, and before 1.0 | |
 | 42 | At least one customer with 80 or more users | No | No reference customer. The only instance the project runs is the demo, which resets every hour | |
 | 43 | An SLA | No | The software comes with no warranty | |
 | 44 | At least 99.9% availability in the SLA | No | Depends on whoever runs it | |
@@ -168,7 +170,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 61 | Open a shared mailbox and read and send from it | Yes | Members switch to the team's mailbox at the top of Mail's sidebar, and what they send there goes out from the team's address | |
 | 62 | Forward mail automatically | No | Forward is a button only | [Mail pack](ROADMAP.md#mail-pack) |
 | 63 | Rules to tag or forward mail | No | No Sieve and no rules | [Mail pack](ROADMAP.md#mail-pack) |
-| 64 | Folders and/or labels | Partly | Folders show and take messages by move or drag, and the web app makes, renames and deletes folders. No labels | [Mail pack](ROADMAP.md#mail-pack) |
+| 64 | Folders and/or labels | Partly | Folders show and take messages by move or drag, and the web app makes, renames and deletes folders. No labels | None |
 | 65 | An automatic away reply | Yes | Set in Space under Mail, with a first and an optional last day. Each sender gets it once, while the spam filter runs | |
 | 66 | A mail signature | Yes | Set in Space under Mail | |
 | 67 | Conversation view | No | The list is flat, one row per message | [Mail pack](ROADMAP.md#mail-pack) |
@@ -190,7 +192,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 78 | Several calendars | Yes | | |
 | 79 | Share a calendar with colleagues | Yes | With people or a team | |
 | 80 | Calendars shared with the whole organisation | Yes | An admin turns on a team calendar, and the default team holds every user | |
-| 81 | Share a calendar with outside people | No | Shares reach only Eigen users; guests have no calendar, and there is no public feed | None |
+| 81 | Share a calendar with outside people | No | Shares reach only Eigen users; guests have no calendar, and there is no public feed | [Calendar pack](ROADMAP.md#calendar-pack) "A read-only feed of one calendar", in part |
 | 82 | Subscribe to outside calendars by iCal link | No | Only a one-off .ics import | [PROPOSAL_CALENDAR_IMPORT.md](proposals/PROPOSAL_CALENDAR_IMPORT.md); ROADMAP.md "Calendar subscriptions"; [Calendar pack](ROADMAP.md#calendar-pack) |
 | 83 | Who may view or edit, per calendar | Yes | Free/busy, read or write, per person or team | |
 | 84 | Working hours and work location | No | | [Calendar pack](ROADMAP.md#calendar-pack) |
@@ -212,7 +214,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 95 | Find and use colleagues' contact details | Yes | Contacts lists each team's members, and the default team holds everyone | |
 | 96 | Personal contacts | Yes | With import, export and CardDAV | |
 | 97 | Contact groups and lists | Yes | Coloured labels act as groups; a selection can be mailed or messaged at once | |
-| 98 | Personal tasks, for example tied to the calendar | Partly | Stickies cards can be assigned and resolved. They have no due date and no tie to the calendar, and CalDAV carries no tasks | None |
+| 98 | Personal tasks, for example tied to the calendar | Partly | Stickies cards can be assigned and resolved. They have no due date and no tie to the calendar, and CalDAV carries no tasks | [ROADMAP-POST-1.md](ROADMAP-POST-1.md#deferred-large-net-new-builds-or-low-value-per-effort-today) "Calendar: tasks (`VTODO`)" |
 
 ## Documents
 
@@ -236,7 +238,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 114 | Transfer ownership of folders | No | Same as row 113 | [Admin pack](ROADMAP.md#admin-pack) |
 | 115 | A trash for deleted documents | Yes | Kept 30 days by default ([SOFT-DELETE.md](SOFT-DELETE.md)) | |
 | 116 | Find documents by name | Yes | | |
-| 117 | Find documents by the text inside | Partly | ⌘K searches the text of your own drives and your teams' drives, up to about 100 KB per file. Files others shared with you are not searched ([SEARCH.md](SEARCH.md)) | None |
+| 117 | Find documents by the text inside | Partly | ⌘K searches the text of your own drives and your teams' drives, up to about 100 KB per file. Files others shared with you are not searched ([SEARCH.md](SEARCH.md)) | [ROADMAP.md P2](ROADMAP.md#documents-and-drive) "Search: items shared into the home" |
 | 118 | Recently opened or edited documents | Yes | Recent files in Drive | |
 | 119 | Store and share files of at least 1 GB | Partly | The default upload limit is 35 MB; an admin can raise it to 1023 MiB, a hair over 1 GB. An upload can't resume after a break | None |
 | 120 | Preview PDF files | Yes | | |
@@ -250,7 +252,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 | 123 | Import, edit and export .docx | Yes | Comments are not carried either way | [DOCS-TODO.md](DOCS-TODO.md) "Docx: comments in export and import" |
 | 124 | Export to PDF | Yes | Through WeasyPrint, from the same HTML as the editor ([EXPORT.md](EXPORT.md)) | |
 | 125 | Font, size, colour, alignment, lists, headings, tables | Yes | Four fonts to choose from | |
-| 126 | Comments | Yes | Needs write access |; [ROADMAP.md P1](ROADMAP.md#p1-high-value-per-effort-start-next) "A view-and-comment role" |
+| 126 | Comments | Yes | Needs write access | [ROADMAP.md P1](ROADMAP.md#p1-high-value-per-effort-start-next) "A view-and-comment role" |
 | 127 | Mention people in comments to notify them | Yes | An in-app notification. No mail is sent, so someone who isn't signed in hears nothing | ROADMAP.md "Comments: a mention sends no mail" |
 | 128 | Suggest changes for another user to accept or reject | No | A docx import accepts tracked changes outright | [DOCS-TODO.md](DOCS-TODO.md) "Suggesting mode (track changes)", size XL |
 | 129 | Word count | Yes | No page count | [DOCS-TODO.md](DOCS-TODO.md) "A page count in Word count" |
@@ -295,7 +297,7 @@ Eigen is open-source software, MIT licensed, that an organisation hosts itself o
 
 ## Video meetings
 
-Eigen has no video meetings and no code toward them: no WebRTC, no screen sharing, and no tie to Jitsi, BigBlueButton or similar. The [Calendar pack](ROADMAP.md#calendar-pack) gives events a video link to a Jitsi or BigBlueButton server the admin names, which answers rows 158, 159 and 174 in part; nothing plans video in Eigen itself.
+Eigen has no video meetings and no code toward them: no WebRTC, no screen sharing, and no tie to Jitsi, BigBlueButton or similar. The [Calendar pack](ROADMAP.md#calendar-pack) gives events a video link to a Jitsi or BigBlueButton server the admin names, which answers rows 158, 159 and 174 in part. Calls in Eigen itself are a proposal, not built: [PROPOSAL_VIDEO_CALLS.md](proposals/PROPOSAL_VIDEO_CALLS.md).
 
 | # | Requirement | Eigen |
 |---|---|---|
@@ -334,7 +336,7 @@ Eigen has no video meetings and no code toward them: no WebRTC, no screen sharin
 | 185 | Edit and delete your own messages | Yes | | |
 | 186 | Pin messages | No | | None |
 | 187 | Search messages and chat history | Partly | Rooms are found through Drive search, over about the newest 100 KB. No search inside a chat | ROADMAP.md "Search: full chat history" |
-| 188 | Find the files of one chat or room | No | They sit inside the room, which Drive doesn't open, and the chat has no files panel | None |
+| 188 | Find the files of one chat or room | Yes | The Attachments button at the top of a chat lists the files posted in it | |
 | 189 | Notifications per chat or room | Partly | Watch adds file events; message and mention notifications can't be turned off per room | None |
 | 190 | Mute a chat without leaving | No | | None |
 | 191 | Set your availability and see colleagues' | No | Presence is only in an open document: who is in it, and their cursors | None |
@@ -342,7 +344,7 @@ Eigen has no video meetings and no code toward them: no WebRTC, no screen sharin
 | 193 | Share code with its formatting | No | Whitespace is kept; no code blocks | None |
 | 194 | See which messages and @mentions are unread | Partly | A dot per room in the sidebar. No count, no line in the room, no separate mention marker | None |
 | 195 | Emoji reactions | No | The built-in emotes such as `/wave` are messages, not reactions | None |
-| 196 | Start an audio or video call from a chat | No | | None |
+| 196 | Start an audio or video call from a chat | No | | [PROPOSAL_VIDEO_CALLS.md](proposals/PROPOSAL_VIDEO_CALLS.md) |
 | 197 | Custom emoji | No | | None |
 | 198 | Admins manage users and their access to rooms | Partly | Admins manage teams, which decide who is in team rooms; personal rooms are out of their reach | None |
 | 199 | Admins set retention for chat messages | No | | None |
