@@ -4,6 +4,7 @@ import { afterEach, expect, mock, test } from 'bun:test';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
+import { pressListKey } from '../../press-list-key';
 
 installHappyDom();
 
@@ -55,10 +56,6 @@ test('a search ignores accents, and says so when nothing matches', async () => {
 test('the arrow keys open the next team', async () => {
     const onRowClick = mock((_teamId: string) => {});
     const table = await renderTable('', onRowClick);
-    await act(async () => {
-        table
-            .querySelector('[tabindex="0"]')
-            ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-    });
+    await pressListKey(table, 'ArrowDown');
     expect(onRowClick.mock.calls).toEqual([[teams[1].id]]);
 });

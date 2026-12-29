@@ -244,9 +244,12 @@ test("Download your version saves the typed text in the file's own bytes, and on
     });
     // happy-dom would follow the link and leave the page.
     const follow = spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    await editor.click('Download your version');
-    follow.mockRestore();
-    createObjectURL.mockRestore();
+    try {
+        await editor.click('Download your version');
+    } finally {
+        follow.mockRestore();
+        createObjectURL.mockRestore();
+    }
     // As bytes, since Blob.text() drops the byte order mark.
     const bytes = await Promise.all(saved.map(async ({ blob }) => Buffer.from(await blob.arrayBuffer()).toString()));
     expect(bytes).toEqual(['\uFEFFmy one\r\ntwo\r\n']);
