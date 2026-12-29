@@ -228,10 +228,7 @@ function seriesEdits(
     // A picked end may not take away the date the user opened.
     const shows = (rrule: string | null) => !!day && ruleYields(rrule, after.startTime, after.timezone, [day])(day);
     if (picked && !shows(after.rrule) && shows(withoutEnd(picked)) && isExpandableRrule(picked, after.startTime)) {
-        throw new ApiError(
-            400,
-            'This schedule ends before the date you opened. Choose a later end, or This and following events.',
-        );
+        throw new ApiError(400, 'This schedule ends before the date you opened. Choose a later end.');
     }
 
     const attendees = typed.data?.attendees;

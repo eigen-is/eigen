@@ -1143,7 +1143,7 @@ describe('A rule picked on one date of a series', () => {
         const { etag } = await master(o);
         expect(await refusal(update(o, id, { scope: 'all', occurrence: '2027-01-18', rrule }))).toEqual({
             status: 400,
-            message: 'This schedule ends before the date you opened. Choose a later end, or This and following events.',
+            message: 'This schedule ends before the date you opened. Choose a later end.',
         });
         expect((await master(o)).etag).toBe(etag);
     });

@@ -52,7 +52,7 @@ To move a repeating event to another day, change the date of one occurrence and 
 
 To change how the event repeats, open an occurrence, pick another schedule and choose **This and following events** or **All events in series**. The new schedule counts from the occurrence you opened. Occurrences you changed or deleted stay as they are on days the new schedule still has, and the changes on other days are dropped. When an event repeats weekly on one day, you can also move it to a Tuesday and pick **Weekly on Tuesday**. That is a move, and they all move along.
 
-If the new schedule stops too early, Calendar doesn't save it and says "This schedule ends before the date you opened. Choose a later end, or This and following events."
+If the new schedule stops too early, Calendar doesn't save it and says "This schedule ends before the date you opened. Choose a later end."
 
 To stop a series from a given date, open an occurrence after the first one, set the dropdown to **Does not repeat** and choose **This and following events**. That occurrence becomes a single event, and the ones after it are deleted.
 
