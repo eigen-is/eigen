@@ -43,5 +43,6 @@ They are in [TESTING.md](../../../docs/TESTING.md). Read [the seven-point checkl
 - **Order bugs come from a test that leans on another**: on data the test before it made, or on a setting, grant, active organization or `process.env` key it left behind. Each test makes what it needs, and `afterEach` puts shared state back.
 - **"Nothing happened" needs a fence.** Right after the call nothing has happened yet, so the test always passes. Do a second action that leaves a trace, wait for that trace, then assert the first left none.
 - **A refusal is its exact status, plus proof that nothing changed.** An empty list can be a 403 that a helper hid.
+- **A test of a refusal can tell which guard refused**, by its message when two answer the same status, and a mock records who and which, such as the user and the id, not only what was done.
 - **A rewritten or deleted test leaves no hole.** Break the code once and see the new version, or the duplicate that stays, go red.
 - **A failing compare of happy-dom elements hangs.** `expect(elements).toEqual([])` that fails makes bun spin forever instead of failing, so the run ends at its timeout with no message. Compare `.length`, or map the elements to what the test reads first.
