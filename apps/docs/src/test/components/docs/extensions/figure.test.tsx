@@ -619,6 +619,19 @@ test('a north-west grip that grows a positioned figure moves its offsets by the 
     expect(editor.state.doc.nodeAt(4)?.attrs).toMatchObject({ width: 250, offsetX: -20, offsetY: 15 });
 });
 
+test('a grip dragged with Alt grows a positioned figure from its center, in the preview and in the commit', async () => {
+    const { editor, box } = await mountPositioned();
+    await act(async () => {
+        editor.commands.setNodeSelection(4);
+    });
+    const grip = box.nextElementSibling?.querySelectorAll('.eigen-selection-handle')[3];
+    await pointer('pointerdown', grip);
+    await pointer('pointermove', document, 50, 25, { altKey: true });
+    expect(placeOf(box)).toEqual({ left: '-20px', width: '300px' });
+    await pointer('pointerup', document, 50, 25, { altKey: true });
+    expect(editor.state.doc.nodeAt(4)?.attrs).toMatchObject({ width: 300, offsetX: -20, offsetY: 15 });
+});
+
 // Its paragraph starts at the paper's x 100: at -80 the image has 20 px of paper to its west, at 490 10 px to its east.
 // A grip grows it no further, so the opposite edge stays put in the preview and in the commit alike.
 test.each([

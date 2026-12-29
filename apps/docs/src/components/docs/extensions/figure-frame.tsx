@@ -144,8 +144,8 @@ export type FigureFrameOptions = {
     onOpenComment: (cardId: string) => void;
 };
 
-// How far a grip moved a box's left and top edges, in page px. A west or a north grip moves them, as the opposite edge
-// stays put, which a figure in front of or behind the text follows with its offsets.
+// How far a grip moved a box's left and top edges, in page px, which a figure in front of or behind the text follows
+// with its offsets.
 type FigureShift = { dx: number; dy: number };
 
 // The offsets of a positioned figure whose grip moved its edges by `shift`; none for a figure in the flow.
@@ -154,11 +154,13 @@ export function shiftedOffsets({ layout, offsetX, offsetY }: FigureFrameAttrs, {
     return { offsetX: Math.round((offsetX ?? 0) + dx), offsetY: Math.round((offsetY ?? 0) + dy) };
 }
 
-// The fitted size keeps the edges opposite the grip where they were.
-const shiftOf = (next: Box, start: Box, size: FigureSize): FigureShift => ({
-    dx: next.x === start.x ? 0 : start.width - size.width,
-    dy: next.y === start.y ? 0 : start.height - size.height,
-});
+// The fitted size grows on each side by the dragged box's share there: all of it opposite the edge a grip leaves alone,
+// and half with Alt, which resizes from the center.
+export function shiftOf(next: Box, start: Box, size: FigureSize): FigureShift {
+    const west = (start.x - next.x) / (next.width - start.width || 1);
+    const north = (start.y - next.y) / (next.height - start.height || 1);
+    return { dx: (start.width - size.width) * west, dy: (start.height - size.height) * north };
+}
 
 // The dragged box with its west, east and north edges no further out than `room` from where they were pressed.
 export function keptOnPaper(next: Box, start: Box, room: PaperRoom | null): Box {
@@ -178,7 +180,7 @@ export type FigureResize<T extends FigureSize = FigureSize> = {
 };
 
 // A resize previews locally and writes once, at the commit. `fit` turns a dragged box into the fitted size, and `stored`
-// picks what the node keeps of it. The commit writes the sides that changed, and the offsets a west or a north grip moved.
+// picks what the node keeps of it. The commit writes the sides that changed, and the offsets of an edge that moved.
 export function useFigureResize<T extends FigureSize>({
     editor,
     getPos,
@@ -292,7 +294,7 @@ function useFigureMove({ editor, getPos, selected }: Pick<NodeViewProps, 'editor
 type FigureFrameProps = Pick<NodeViewProps, 'node' | 'selected' | 'editor' | 'extension' | 'getPos' | 'decorations'> & {
     // The box the transform chrome resizes; none shows the plain ring on a selected figure.
     box: Box | null;
-    // The grips' gesture. A positioned box draws at its preview's shift, as a west or a north grip moves its edges.
+    // The grips' gesture. A positioned box draws at its preview's shift.
     resize: FigureResize;
     resizeMode: 'aspect' | 'free';
     label: string;
