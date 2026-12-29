@@ -959,7 +959,7 @@ export function useDrawingTools(params: DrawingToolsParams): DrawingTools {
             setSelectedPointIndex(index >= 2 ? index - 1 : null);
             return true;
         },
-        // Focus loss can swallow the pointerup (alt-tab mid-gesture) — commit like ObjectTransform does
+        // Focus loss can swallow the pointerup (alt-tab mid-gesture) — commit like a handle's drag does
         // so no gesture is left tracking a released pointer / a preview stuck on screen.
         blur: () => {
             if (strokeRef.current) finishFreedraw();

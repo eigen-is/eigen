@@ -24,7 +24,7 @@ async function press(threshold?: number, event = down()) {
             onPointerDown: (e: React.PointerEvent) =>
                 startDrag(e, {
                     threshold,
-                    move: (me) => heard.push(`move ${me.clientX}`),
+                    move: (at) => heard.push(`move ${at.clientX}${at.shiftKey ? ' Shift' : ''}`),
                     end: () => heard.push('end'),
                     cancel: () => heard.push('cancel'),
                 }),
@@ -69,6 +69,22 @@ test('a zero threshold is live from the first move', async () => {
     await moveTo(1);
     await release();
     expect(heard).toEqual(['move 1', 'end']);
+});
+
+// Ctrl and Cmd don't, since they are part of a shortcut.
+test('Shift moves again where the pointer rests, once the drag is live and until it ends', async () => {
+    const heard = await press();
+    const key = (type: string, name: string, shiftKey = false) =>
+        act(async () => document.dispatchEvent(new KeyboardEvent(type, { key: name, shiftKey })));
+    await key('keydown', 'Shift', true);
+    await key('keyup', 'Shift');
+    await moveTo(20);
+    await key('keydown', 'Shift', true);
+    await key('keyup', 'Shift');
+    await key('keydown', 'Control');
+    await release();
+    await key('keydown', 'Shift', true);
+    expect(heard).toEqual(['move 20', 'move 20 Shift', 'move 20', 'end']);
 });
 
 test('Escape cancels, and the release after it ends nothing', async () => {

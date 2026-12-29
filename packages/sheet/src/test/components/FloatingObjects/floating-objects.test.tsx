@@ -152,6 +152,12 @@ async function click(el: HTMLElement, pointerType = 'mouse') {
     await act(async () => el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 }
 
+// Radix listens for the press outside from a timer after the menu opens.
+async function openMenu(el: HTMLElement) {
+    await rightClick(el);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+}
+
 async function longPress(el: Element) {
     await fire(el, 'pointerdown', { pointerType: 'touch', clientX: 5, clientY: 5 });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
@@ -481,13 +487,23 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
             const { container, content } = await mount();
             const cellArea = container.querySelector<HTMLElement>('.sheet-cell-area');
             if (!cellArea) throw new Error('no cell area');
-            await rightClick(cellArea);
-            // Radix listens for the press outside from a timer after the menu opens.
-            await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+            await openMenu(cellArea);
             expect(menuRows()).toContain('Copy');
             await click(content(id), pointerType);
             expect(document.querySelector('[role="menu"]')).toBeNull();
         }
+    });
+
+    test('a press on a grip closes its open menu and resizes it', async () => {
+        const { container, content, record } = await mount();
+        await openMenu(content(id));
+        expect(menuRows()).toEqual(rows);
+        const southEast = container.querySelectorAll('.eigen-selection-handle')[3];
+        await fire(southEast, 'pointerdown', { clientX: 10, clientY: 10 });
+        expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
+        await fire(document, 'pointermove', { clientX: 60, clientY: 10, shiftKey: true });
+        await fire(document, 'pointerup', { clientX: 60, clientY: 10 });
+        expect(record(id)?.width).toBeGreaterThan(object.width);
     });
 
     test('a long press on it opens its own menu alone, not the cell’s', async () => {

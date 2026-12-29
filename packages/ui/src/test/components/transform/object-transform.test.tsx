@@ -84,16 +84,24 @@ test.each(['resize', 'rotate'] as const)('a %s that commits ends once, after its
     expect(heard).toEqual(['transform', 'transform', 'commit', 'end']);
 });
 
-test.each(['resize', 'rotate'] as const)(
-    'a %s cancelled with Escape ends once, after the preview resets',
-    async (grip) => {
-        const heard = await gesture(grip, () => {
-            move();
-            document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-        });
-        expect(heard).toEqual(['transform', 'transform', 'transform', 'end']);
-    },
-);
+const CANCELS = {
+    Escape: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
+    'a cancelled pointer': () => document.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 })),
+};
+
+test.each([
+    ['resize', 'Escape'],
+    ['resize', 'a cancelled pointer'],
+    ['rotate', 'Escape'],
+    ['rotate', 'a cancelled pointer'],
+] as const)('a %s that ends with %s ends once, with no commit', async (grip, cancel) => {
+    const heard = await gesture(grip, () => {
+        move();
+        CANCELS[cancel]();
+        release();
+    });
+    expect(heard).toEqual(['transform', 'transform', 'end']);
+});
 
 test.each(['resize', 'rotate'] as const)('a right-click on a %s grip is left to the host', async (grip) => {
     expect(await gesture(grip, move, 2)).toEqual([]);
