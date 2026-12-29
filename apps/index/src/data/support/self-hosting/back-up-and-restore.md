@@ -6,7 +6,7 @@ category: Maintenance
 tags: [self-hosting, backup, restore, s3, cron]
 related: [self-hosting/move-to-another-server, self-hosting/update, admin/server-settings, admin/back-up-home, admin/backup-contents]
 order: 90
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 Eigen backs up the whole server while it runs: every account's mail, files, contacts, and calendars, the settings, `.env.production`, and the key that signs your mail. Nobody is signed out and nothing stops. Set up a nightly backup, keep a copy off the server, and you can [put a backup back](#put-a-backup-back) with one command.
@@ -25,7 +25,7 @@ Each night Eigen makes a Full backup, checks it, and deletes the oldest nightly 
 
 When a user or team keeps files in an S3 bucket, **Include files in S3 buckets** appears too. See [Drives in an S3 bucket](#drives-in-an-s3-bucket).
 
-When a backup fails, has warnings, or does not reach the bucket, the owner gets a notification, and `./eigen status` shows it too. A warning names a user or team whose files are gone from their disk or bucket, or with a switched-off drive that can't be read. That backup still restores, without those files.
+When a backup fails, has warnings, or does not reach the bucket, the owner gets a notification, and `./eigen status` shows it too. A warning names a user or team whose files are gone from their disk or bucket, or with a switched-off drive that can't be read, except a drive in an S3 bucket in a Full + S3 backup. That backup still restores, without those files.
 
 ## Keep a copy off the server
 
