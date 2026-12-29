@@ -78,8 +78,12 @@ const PROBES: Record<string, Probe> = {
     'GET /drive/:ownerId/recent': { owner: '200 []', reader: NOT_YOURS, stranger: NOT_YOURS },
     'GET /drive/:ownerId/shared/by-me': { reader: NOT_YOURS, stranger: NOT_YOURS },
     'GET /drive/:ownerId/shared/with-me': { owner: '200 []', reader: NOT_YOURS, stranger: NOT_YOURS },
-    // The caller's own watches of that owner's paths.
-    'GET /drive/:ownerId/watches': { owner: '200 []', reader: '200 []', stranger: '200 []' },
+    // The caller's own watches of that owner's paths, before the reader's POST below makes one. Only the owner has one.
+    'GET /drive/:ownerId/watches': { reader: '200 []', stranger: '200 []' },
+    'GET /drive/:ownerId/:mountId/path/:pathId/watch': {
+        reader: '200 {"direct":false}',
+        stranger: '200 {"direct":false}',
+    },
     // Null, as the root is not shared.
     'GET /drive/:ownerId/:mountId/root': { reader: '200 ', stranger: '200 ' },
 
@@ -111,9 +115,8 @@ const PROBES: Record<string, Probe> = {
     'GET /drive/:ownerId/:mountId/file/:pathId/export/:format': { path: 'docId', ...readable },
     'GET /editor/:ownerId/:mountId/:pathId/content': readable,
 
-    // Someone without access asks for it, and stops or looks up a watch after a share is gone.
+    // Someone without access asks for it, and stops a watch after a share is gone.
     'POST /drive/:ownerId/:mountId/path/:pathId/request-access': { json: () => ({}), stranger: '200' },
-    'GET /drive/:ownerId/:mountId/path/:pathId/watch': { stranger: '200' },
     'DELETE /drive/:ownerId/:mountId/path/:pathId/watch': { stranger: '200' },
 
     'POST /drive/:ownerId/:mountId/folder/:pathId': {
@@ -218,13 +221,13 @@ const PROBES: Record<string, Probe> = {
     'POST /drive/:ownerId/:mountId/trash/empty': ownerOnly('empty trash'),
 };
 
-// A 200 can still say no: nothing, an empty list, no permission, or a bulk call whose path failed.
+// A 200 can still say no: nothing, an empty list, no permission, no watch, or a bulk call whose path failed.
 async function answerOf(res: Response): Promise<string> {
     const text = await res.text();
     if (!res.ok) return `${res.status} ${text}`;
     const failed = /"failed":\[\{"id":"[^"]+","message":"([^"]+)"/.exec(text)?.[1];
     if (failed) return eachFails(failed);
-    const saysNo = text === '' || text === '[]' || text.includes('"canWrite":false');
+    const saysNo = text === '' || text === '[]' || /"(?:canWrite|direct)":false/.test(text);
     return saysNo ? `200 ${text}` : '200';
 }
 
@@ -300,6 +303,7 @@ async function fillShelf(): Promise<Shelf> {
     await drivePut(token, ownerId, mountId, `path/${folder.id}/acl`, {
         add: [{ id: ctx.bob.user.email, read: true, write: false }],
     });
+    await drivePost(token, ownerId, mountId, `path/${shelf.textId}/watch`, {});
     expect((await driveTrash(token, ownerId, mountId, [shelf.restoreId, shelf.purgeId])).status).toBe(200);
     // The thumbnail is made in the background.
     const thumb = `/drive/${ownerId}/${mountId}/thumb/${shelf.imageId}.webp`;
@@ -307,7 +311,7 @@ async function fillShelf(): Promise<Shelf> {
     return shelf;
 }
 
-// What the owner has on the shelf, in the trash and in the history of its document.
+// What the owner has on the shelf, in the trash and in the history of its document, and the watch of its text file.
 async function contentsOf({ owner, mountId, folderId, docId, textId }: Shelf): Promise<unknown> {
     const get = (path: string) => driveGetList(owner.sessionToken, owner.id, mountId, path);
     return {
@@ -316,6 +320,7 @@ async function contentsOf({ owner, mountId, folderId, docId, textId }: Shelf): P
         versions: await get(`file/${docId}/versions`),
         history: await get(`path/${docId}/history`),
         members: await get(`path/${textId}/effective-members`),
+        watch: await driveGet(owner.sessionToken, owner.id, mountId, `path/${textId}/watch`),
     };
 }
 
