@@ -1,13 +1,9 @@
 // The small helpers any API test file may want without booting the app, as a unit test of a parser does: eventually,
-// the one poll for work that lands after a call answers, such as a cross-home fan-out or a storage upload; present and
-// findOrFail for a value the test's own setup guarantees; and event-loop probes such as countLoopTurns. It imports
-// nothing, so a file that needs only these loads in milliseconds.
+// the one poll for work that lands after a call answers, such as a cross-home fan-out or a storage upload; findOrFail
+// and lib's present for a value the test's own setup guarantees; and event-loop probes such as countLoopTurns. It
+// loads nothing else, so a file that needs only these loads in milliseconds.
 
-// A value the test's own setup guarantees, such as a row it just wrote; throws naming `what` when it is missing.
-export function present<T>(value: T | null | undefined, what: string): T {
-    if (value === null || value === undefined) throw new Error(`Expected ${what}`);
-    return value;
-}
+export { present } from '@workspace/lib/test/present';
 
 export function findOrFail<T>(arr: T[], pred: (t: T) => boolean, msg?: string): T {
     const result = arr.find(pred);

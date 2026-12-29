@@ -111,6 +111,7 @@
     "./test/count-writes": "./src/test/count-writes.ts",
     "./test/linked-docs": "./src/test/linked-docs.ts",
     "./test/mail-row": "./src/test/mail-row.ts",
+    "./test/present": "./src/test/present.ts",
     "./test/sheet-runs": "./src/test/sheet-runs.ts",
     "./test/wait-until": "./src/test/wait-until.ts"
   },

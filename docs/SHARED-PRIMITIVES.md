@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2984 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2985 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -1375,7 +1375,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1645)
+## Utilities & constants (1646)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2320,6 +2320,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `countWrites` | `@workspace/lib/test/count-writes` | packages/lib/src/test/count-writes.ts |
 | `linkedDocs` | `@workspace/lib/test/linked-docs` | packages/lib/src/test/linked-docs.ts |
 | `mailRow` | `@workspace/lib/test/mail-row` | packages/lib/src/test/mail-row.ts |
+| `present` | `@workspace/lib/test/present` | packages/lib/src/test/present.ts |
 | `addedSheets` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
 | `bookFrom` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
 | `cellsOf` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
