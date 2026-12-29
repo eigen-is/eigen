@@ -41,14 +41,14 @@ The first occurrence falls on the first day your schedule names. When you pick o
 1. Click the occurrence you want to change.
 2. Click **Edit event**, make your changes, and click **Save**.
 3. Calendar asks which occurrences to update:
-   - **This event**: this occurrence only. It is then separate from the rest of the series.
+   - **This event**: this occurrence only. The others stay as they are.
    - **This and following events**: this occurrence and all that come after it. They become a series of their own.
    - **All events in series**: every occurrence.
 4. Click **OK**. If the event has guests who will hear of the change, Calendar then asks **Send update emails to guests?**. Click **Send** to save and tell them, or **Cancel** to change nothing.
 
-You get all three choices on every occurrence, also on one you already changed on its own. When you change how the event repeats or change whether it is private, **This event** is left out, since the choice is for the series. Only the changes you make are copied to the other occurrences, so an occurrence keeps its own title or time unless you change that too.
+You get all three choices on every occurrence, also on one you already changed on its own. When you change how the event repeats or change whether it is private, **This event** is left out, since the choice is for the series. Only the changes you make are copied to the other occurrences, so an occurrence you gave its own title or time before keeps it.
 
-To move a repeating event to another day, change the date of one occurrence and choose **This and following events** or **All events in series**. The series then repeats on the new day, and occurrences you changed or deleted on their own move along with it. A month without the new day, such as April for the 31st, has no occurrence, and one you changed there is deleted. A schedule with several weekdays keeps its days, so for all events, moving an occurrence to another day of the week changes only its time, or its own day if you changed it before. To change the days, choose **Custom…** again. A new schedule such as every two weeks counts from the occurrence you opened.
+To move a repeating event to another day, change the date of one occurrence and choose **This and following events** or **All events in series**. The series then repeats on the new day, and occurrences you changed or deleted on their own move along with it. A month without the new day, such as April for the 31st, has no occurrence, and one you changed there is deleted. A schedule with several weekdays keeps its days when you move one occurrence to another day of the week. To change the days, choose **Custom…** again. A new schedule such as every two weeks counts from the occurrence you opened.
 
 To stop a series from a given date, open an occurrence after the first one, set the dropdown to **Does not repeat** and choose **This and following events**. That occurrence becomes a single event, and the ones after it are deleted.
 

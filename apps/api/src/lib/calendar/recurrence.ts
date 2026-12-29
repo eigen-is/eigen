@@ -69,14 +69,13 @@ export function isSeriesMove(before: Schedule, after: Schedule): boolean {
     );
 }
 
-// Where a move takes each edited or cancelled date, null for one that goes. `yielded` says which keys were dates of the
-// old rule. Under a rule the user picked a date stays on its day where it can, and else goes as far as the opened one,
-// which goes to `goal`, while a date's own time moves only the days the user `typed`.
+// Where a move takes each edited or cancelled date, null for one that goes. `yielded` says which keys the old rule gave,
+// `goal` where a rule the user picked puts the opened date, and `shown` the day that date was on.
 export function seriesMoves(
     before: Series,
     yielded: (key: string) => boolean,
     after: Schedule,
-    { move, along, picked }: { move: Move; along: Along; picked?: { goal: Date; typed: number } },
+    { move, along, picked }: { move: Move; along: Along; picked?: { goal: Date; shown: Date } },
 ): { moves: Map<string, string | null>; patches: Map<string, EventPatch> } {
     const from = before.master;
     const days = picked ? daysBetween(move.from, picked.goal) : along.days;
@@ -110,7 +109,7 @@ export function seriesMoves(
     // One day holds one edited date, and a cancelled one gives way. The opened date leaves another's day to it and keeps
     // its own key, under which it still shows where the user put it.
     const isFree = !(edited.has(goal) && stays(goal));
-    if (yields(goal) && (isFree || edited.has(opened))) claim(opened, isFree ? goal : opened);
+    if (yielded(opened) && yields(goal) && (isFree || edited.has(opened))) claim(opened, isFree ? goal : opened);
     for (const group of [held.filter(({ key }) => edited.has(key)), held]) {
         for (const { key } of group) if (stays(key)) claim(key, key);
         for (const { key, place } of group) if (yields(place) && !wasDate(place)) claim(key, place);
@@ -123,11 +122,12 @@ export function seriesMoves(
         if (to && !yielded(key)) continue;
         moves.set(key, to);
         if (!to || date.status === 'cancelled') continue;
-        const shift = daysBetween(new Date(key), new Date(to));
+        // The opened date may have been moved by hand before, so its own time goes from the day it was on.
+        const was = picked && key === opened && to !== key ? picked.shown : new Date(key);
         const atSlot = date.startTime.getTime() === computeOccurrenceTimes(from, key).startTime.getTime();
         const startTime = atSlot
             ? computeOccurrenceTimes(after, to).startTime
-            : laterInZone(date.startTime, date.timezone ?? 'UTC', picked && to !== key ? picked.typed : shift);
+            : laterInZone(date.startTime, date.timezone ?? 'UTC', daysBetween(was, new Date(to)));
         const length = lengthOf(date) === lengthOf(from) ? lengthOf(after) : lengthOf(date);
         const endTime = new Date(startTime.getTime() + length);
         validateEventInput({ startTime, endTime });
@@ -158,7 +158,7 @@ export function settleRule<T extends Schedule>(event: T, counted?: Date): T {
     if (!rrule) return event;
     const zone = allDay ? null : event.timezone;
     const day = seriesDay(event);
-    const days = daysBetween(day, firstFrom(rrule, day, counted));
+    const days = daysBetween(day, firstFrom(rrule, counted && counted < day ? counted : day, counted));
     const start = days ? laterInZone(startTime, zone ?? 'UTC', days) : startTime;
     const end = new Date(start.getTime() + endTime.getTime() - startTime.getTime());
 
@@ -183,8 +183,7 @@ export function firstFrom(rrule: string, day: Date, counted?: Date): Date {
     return first ? daysAfter(first, 0) : day;
 }
 
-// A kept rule after the user moved one date of its series, the day the series then starts, and how far its dates go
-// along (docs/CALENDAR.md).
+// A kept rule after the user moved one date of its series, the day it then starts, and how far its dates go along.
 export function movedRule(
     rrule: string,
     before: SeriesStart,

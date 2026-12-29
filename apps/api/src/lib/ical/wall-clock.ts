@@ -67,9 +67,8 @@ export function expandWallClock(
         }));
 }
 
-// A start near `from` that yields the same dates from there on, so an old series costs no more than a new one. It moves
-// by whole intervals and stays a full period before `from`, because BYSETPOS counts wrong in a period cut by its start.
-// For a `from` before the start it moves back, to where the interval steps onto the start.
+// A start whole intervals away that yields the same dates from `from` on, so an old series costs no more than a new one.
+// It stays a full period before `from`, because BYSETPOS counts wrong in a period cut by its start.
 export function startNear({ freq, interval, count }: Partial<Options>, start: Date, from: Date): Date {
     if (count && count > 0) return start;
     const step = interval || 1;

@@ -186,8 +186,7 @@ function seriesEdits(
     const rrule = picked || (isMoved && kept ? kept.rrule : master.rrule);
     const placed = { startTime, endTime, allDay, timezone, rrule };
     validateEventInput(placed);
-    // A picked rule may not name the day the user put the date on.
-    const goal = picked ? firstFrom(picked, move.to) : undefined;
+    const goal = picked ? goalOf(picked, move.to, new Date(dayOf(now))) : undefined;
     // An imported start its rule leaves out stays where it is until the user moves the series or picks a rule.
     const isSameDay = seriesDay(placed).getTime() === seriesDay(master).getTime();
     const after = goal || !isSameDay ? settleRule(placed, goal) : placed;
@@ -196,7 +195,7 @@ function seriesEdits(
             ? seriesMoves(series, yields, after, {
                   move,
                   along: kept.along,
-                  picked: goal && { goal, typed: typedDays / DAY_MS },
+                  picked: goal && { goal, shown: new Date(dayOf(was)) },
               })
             : { moves: new Map<string, string | null>(), patches: new Map<string, EventPatch>() };
     const attendees = typed.data?.attendees;
@@ -219,6 +218,12 @@ function seriesEdits(
         edits.set(key, { kind: 'patch', patch: { ...own, ...times, rrule: undefined }, ctx });
     }
     return edits;
+}
+
+// The day a picked rule gives the opened date: the one its series gives it when the rule names that, else the first the
+// rule names from the day the date shows on, since the user may have moved it by hand before.
+function goalOf(picked: string, slot: Date, shown: Date): Date {
+    return firstFrom(picked, slot).getTime() === slot.getTime() ? slot : firstFrom(picked, shown);
 }
 
 // The form and an organizer's message restate every field, so a bound is written only where it moved against the row. An

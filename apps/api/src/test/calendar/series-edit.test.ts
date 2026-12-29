@@ -532,7 +532,7 @@ describe('A rule kept on a series that moves to another day', () => {
         expect(await days(o)).toEqual(expected);
     });
 
-    // Each date moves to a day its rule leaves out, so only a whole week moves the series.
+    // Only a whole week moves the series.
     test.each<[string, string, [string, string], RecurrenceScope, string[]]>([
         [
             'with its last day',
@@ -1002,11 +1002,78 @@ describe('A rule picked on one date of a series', () => {
         expect(renamed.recurrenceDate).toBe('2027-01-14');
     });
 
+    // Mondays from 4 January, with 11 January or the first moved by hand. The save sends the times the date shows.
+    test.each<[string, string, string, string, RecurrenceScope, string[]]>([
+        ['an earlier day', '01-11', '01-08', 'BYDAY=FR;COUNT=3', 'all', ['01-08', '01-15', '01-22']],
+        [
+            'an earlier day, for the later dates',
+            '01-11',
+            '01-08',
+            'BYDAY=FR;COUNT=3',
+            'this-and-following',
+            ['01-04', '01-08', '01-15', '01-22'],
+        ],
+        ['a day before the start', '01-04', '01-01', 'BYDAY=FR;COUNT=3', 'all', ['01-01', '01-08', '01-15']],
+        ['a day a week later', '01-11', '01-20', 'BYDAY=WE;COUNT=3', 'all', ['01-06', '01-13', '01-20']],
+        ['every second week', '01-11', '01-08', 'INTERVAL=2;BYDAY=FR;COUNT=2', 'all', ['01-08', '01-22']],
+    ])('a rule picked on a date moved by hand counts from the day it shows on: %s', async (...row) => {
+        const [, key, day, parts, scope, expected] = row;
+        const o = await organizer();
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO' });
+        const typed = { startTime: new Date(`2027-${day}T09:00:00Z`), endTime: new Date(`2027-${day}T10:00:00Z`) };
+        await update(o, id, { scope: 'this', occurrence: `2027-${key}`, ...typed });
+        await update(o, id, { scope, occurrence: `2027-${key}`, ...typed, rrule: `FREQ=WEEKLY;${parts}` });
+        expect(await days(o)).toEqual(expected.map((date) => `2027-${date}`));
+    });
+
+    test('a date with its own time goes to the first day of the rule picked on it', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO' });
+        const afternoon = { startTime: new Date('2027-01-11T14:00:00Z'), endTime: new Date('2027-01-11T15:00:00Z') };
+        await update(o, id, { scope: 'this', occurrence: '2027-01-11', ...afternoon });
+        await update(o, id, { scope: 'all', occurrence: '2027-01-11', rrule: 'FREQ=WEEKLY;BYDAY=FR;COUNT=2' });
+        expect(await shown(o)).toEqual(['01-08T09:00 Weekly', '01-15T14:00 Weekly']);
+    });
+
+    test('a rule picked on a date moved by hand takes another with its own time by as many days as its slot', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO' });
+        const friday = { startTime: new Date('2027-01-08T09:00:00Z'), endTime: new Date('2027-01-08T10:00:00Z') };
+        const afternoon = { startTime: new Date('2027-01-18T14:00:00Z'), endTime: new Date('2027-01-18T15:00:00Z') };
+        await update(o, id, { scope: 'this', occurrence: '2027-01-11', ...friday });
+        await update(o, id, { scope: 'this', occurrence: '2027-01-18', ...afternoon });
+        const rrule = 'FREQ=WEEKLY;BYDAY=FR;COUNT=2';
+        await update(o, id, { scope: 'all', occurrence: '2027-01-11', ...friday, rrule });
+        expect(await shown(o)).toEqual(['01-08T09:00 Weekly', '01-15T14:00 Weekly']);
+    });
+
+    // The first save leaves 11 January beside the edited 13 January, under a key its rule no longer gives.
+    test('two rules picked on one edited date leave each edit a key of its own', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO,WE' });
+        for (const day of ['06', '11', '13'])
+            await update(o, id, { scope: 'this', occurrence: `2027-01-${day}`, title: day });
+        for (const [day, names] of [
+            ['13', 'WE'],
+            ['16', 'MO,SA'],
+        ]) {
+            const typed = {
+                startTime: new Date(`2027-01-${day}T09:00:00Z`),
+                endTime: new Date(`2027-01-${day}T10:00:00Z`),
+            };
+            const rrule = `FREQ=WEEKLY;BYDAY=${names}`;
+            await update(o, id, { scope: 'all', occurrence: '2027-01-11', ...typed, rrule });
+        }
+        const keys = storedEvents(o.calendar, o.calendarId).flatMap((row) => row.recurrenceDate ?? []);
+        expect(keys).toEqual([...new Set(keys)]);
+        expect(await shown(o)).toContain('01-16T09:00 11');
+    });
+
     // Monday to Friday, with Thursday 14 and Friday 15 January changed. Friday goes to Thursday, with a rule for it.
     test.each([
-        ['edited stays beside it', { title: 'Other' }, ['01-07 Weekly', '01-14 Other', '01-14 Renamed']],
-        ['deleted gives way', { status: 'cancelled' as const }, ['01-07 Weekly', '01-14 Renamed']],
-    ])('picked with a new date, a date there that was %s', async (_, thursday, expected) => {
+        ['edited stays beside it', { title: 'Other' }, ['01-07 Weekly', '01-14 Other', '01-14 Renamed'], '2027-01-15'],
+        ['deleted gives way', { status: 'cancelled' as const }, ['01-07 Weekly', '01-14 Renamed'], '2027-01-14'],
+    ])('picked with a new date, a date there that was %s', async (_, thursday, expected, key) => {
         const o = await organizer();
         const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR' });
         await update(o, id, { scope: 'this', occurrence: '2027-01-14', ...thursday });
@@ -1019,6 +1086,18 @@ describe('A rule picked on one date of a series', () => {
             rrule: 'FREQ=WEEKLY;BYDAY=TH;COUNT=2',
         });
         expect((await shown(o)).map((line) => line.replace('T09:00', ''))).toEqual(expected);
+        const renamed = findOrFail(storedEvents(o.calendar, o.calendarId), (row) => row.title === 'Renamed');
+        expect(renamed.recurrenceDate).toBe(key);
+    });
+
+    test('an unedited date moved onto a deleted one, with a new rule, shows there', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR' });
+        await remove(o, id, 'this', '2027-01-14');
+        const typed = { startTime: new Date('2027-01-14T09:00:00Z'), endTime: new Date('2027-01-14T10:00:00Z') };
+        const rrule = 'FREQ=WEEKLY;BYDAY=TH;COUNT=2';
+        await update(o, id, { scope: 'all', occurrence: '2027-01-15', ...typed, rrule });
+        expect(await days(o)).toEqual(['2027-01-07', '2027-01-14']);
     });
 
     test('a deleted first date does not take the day the user picks', async () => {
