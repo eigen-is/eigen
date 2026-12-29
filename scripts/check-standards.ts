@@ -54,7 +54,7 @@ if (CANONICAL_MIMES.size === 0) {
 }
 
 // Every source file, tests and scripts included, since any of them may use a primitive. The metrics count in the
-// sources of apps and packages, the clock ratchets in their tests and the rest outside them.
+// sources of apps and packages, those marked `tests` in their tests and the rest outside them.
 const sources: SourceFile[] = [];
 for (const path of (await Bun.$`git ls-files --deduplicate apps packages scripts docker`.text()).split('\n')) {
     if (!/\.(?:ts|tsx|js|jsx|mjs)$/.test(path) || GENERATED.some((tail) => path.endsWith(tail))) continue;
@@ -287,6 +287,8 @@ const OPERAND = String.raw`[\w$]+(?:\??\.[\w$]+|\[[^\]\n]*\])*`;
 const IS_MISSING = String.raw`(?:!(?!${OPERAND}\.ok\b)${OPERAND}|${OPERAND} ===? (?:undefined|null))`;
 const MISSING_THROW = new RegExp(String.raw`\bif \(${IS_MISSING}(?: \|\| ${IS_MISSING})*\)\s*\{?\s*throw\b`, 'g');
 const PRESENT = 'packages/lib/src/test/present.ts';
+const PRESENT_FIX =
+    "Take the value with present(value, 'what it is') from @workspace/lib/test/present, which fails naming what is missing.";
 const LEAF_PACKAGE = /^packages\/(?:math|formula)\//;
 
 type Metric = {
@@ -534,7 +536,7 @@ const METRICS: readonly Metric[] = [
         perFile: true,
         tests: true,
         count: nonNullAssertions,
-        fix: "Take the value with present(value, 'what it is') from @workspace/lib/test/present, which fails naming what is missing.",
+        fix: PRESENT_FIX,
     },
     {
         id: 'test-missing-throw',
@@ -544,7 +546,7 @@ const METRICS: readonly Metric[] = [
         tests: true,
         count: ({ path, code }) =>
             path === PRESENT || LEAF_PACKAGE.test(path) ? 0 : countMatches(code, MISSING_THROW),
-        fix: "Take the value with present(value, 'what it is') from @workspace/lib/test/present, which fails naming what is missing.",
+        fix: PRESENT_FIX,
     },
     {
         id: 'test-cpu-clocks',
