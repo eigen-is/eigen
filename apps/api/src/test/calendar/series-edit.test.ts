@@ -1085,6 +1085,15 @@ describe('A rule picked on one date of a series', () => {
         expect(await days(o)).toEqual(['2027-01-20', '2027-02-20']);
     });
 
+    test('a rule picked on the series itself shows on its new first day, though the old one was deleted', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY;BYDAY=MO' });
+        await remove(o, id, 'this', '2027-01-04');
+        const typed = { startTime: new Date('2027-01-20T09:00:00Z'), endTime: new Date('2027-01-20T10:00:00Z') };
+        await update(o, id, { scope: 'all', ...typed, rrule: 'FREQ=MONTHLY;BYMONTHDAY=20;COUNT=2' });
+        expect(await days(o)).toEqual(['2027-01-20', '2027-02-20']);
+    });
+
     test.each([
         ['every second week', 'FREQ=WEEKLY', '01-12', 'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU', ['01-12', '01-26']],
         [
