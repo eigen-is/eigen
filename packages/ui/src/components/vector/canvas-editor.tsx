@@ -3,6 +3,7 @@
 // editing, paste and drop, and the keyboard. A gesture previews in local state and writes one Yjs transaction when it
 // ends, so one gesture is one undo step.
 
+import { DRAG_THRESHOLD_PX } from '@workspace/lib/constants/drag';
 import { resolveMediaUrlByPath, useCopyToMediaFolder, useMediaResolver } from '@workspace/lib/drive';
 import { useIsCoarsePointer } from '@workspace/lib/media';
 import type { ChartPresetName } from '@workspace/lib/types/chart';
@@ -129,8 +130,8 @@ import { useDrawingTools } from './tools/use-drawing-tools';
 // A drag-create smaller than this in both directions, in scene units, is a click.
 const CREATE_MIN_SIZE = 1;
 const MIN_ELEMENT_SIZE = 1;
-// A bound arrow dragged alone lets go of its shape only past this distance in screen px, so a click that selects it
-// never detaches it.
+// A bound arrow dragged alone lets go of its shape only past this distance in screen px, so a small move never detaches
+// it.
 const ARROW_UNBIND_SCREEN = 10;
 
 // `pointerId` ties a gesture to the pointer that started it. On touch, a second finger's events would otherwise drive
@@ -1193,12 +1194,13 @@ export function CanvasEditor({
         if (g.kind === 'move') {
             let dx = p.x - g.startX;
             let dy = p.y - g.startY;
+            if (!g.moved && Math.hypot(dx, dy) * viewportRef.current.zoom < DRAG_THRESHOLD_PX) return;
+            g.moved = true;
             if (e.shiftKey) {
                 // Shift locks the move to the longer axis.
                 if (Math.abs(dx) < Math.abs(dy)) dx = 0;
                 else dy = 0;
             }
-            if (dx !== 0 || dy !== 0) g.moved = true;
 
             const selById = g.selById;
             const selEls = [...selById.values()];

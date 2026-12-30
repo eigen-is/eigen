@@ -1,6 +1,6 @@
 // Images and charts on a mounted Workbook go through one frame: each case runs for both kinds. A click selects and
-// focuses, a drag moves in one write, a finger pans until a tap selects, Escape lets go, Delete or Backspace removes, the grips
-// resize and rotate, the right-click menu and ⌘[ ⌘] reorder, a viewer only downloads, a press on one closes an open
+// focuses, a drag moves in one write and an arrow key by a pixel, a finger pans until a tap selects, Escape lets go, Delete
+// or Backspace removes, the grips resize and rotate, the right-click menu and ⌘[ ⌘] reorder, a viewer only downloads, a press on one closes an open
 // grid menu, and Cut and Copy reach the clipboard from the keys, the object's menu and Edit. Both kinds draw in one
 // paint order. Each edit is one batch in the document's log and one undo step.
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
@@ -131,7 +131,23 @@ async function mount({
         const grid = workbook.current;
         return grid?.insertImages(images, grid.imagePlace());
     };
-    return { container, frame, content, order, record, batches, written, undo, peer, reported, workbook, insert };
+    // The corner of the selected cell, where an image would go in.
+    const selectedCell = () => workbook.current?.imagePlace();
+    return {
+        container,
+        frame,
+        content,
+        order,
+        record,
+        batches,
+        written,
+        undo,
+        peer,
+        reported,
+        workbook,
+        insert,
+        selectedCell,
+    };
 }
 
 const fire = (target: EventTarget, type: string, init: PointerEventInit = {}) =>
@@ -145,6 +161,10 @@ const key = (target: EventTarget, init: KeyboardEventInit) =>
     act(async () => {
         target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }));
     });
+
+// At what has the focus, as the browser sends a key.
+const press = (name: string, init: KeyboardEventInit = {}) =>
+    key(document.activeElement ?? document.body, { key: name, cancelable: true, ...init });
 
 async function click(el: HTMLElement, pointerType = 'mouse') {
     await fire(el, 'pointerdown', { pointerType });
@@ -260,6 +280,71 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         expect(written()).toEqual(['x', 'y']);
         await undo();
         expect(record(id)).toEqual(object);
+    });
+
+    test('a press that shakes 3 px selects it and writes nothing, and a grip dragged 1 px resizes', async () => {
+        const { container, frame, content, record, batches } = await mount();
+        await fire(content(id), 'pointerdown', { clientX: 10, clientY: 10 });
+        await fire(document, 'pointermove', { clientX: 13, clientY: 10 });
+        expect(frame(id)?.style.left).toBe(`${object.x}px`);
+        await fire(document, 'pointerup', { clientX: 13, clientY: 10 });
+        expect(frame(id)?.getAttribute('data-active')).toBe('true');
+        expect(batches()).toEqual([]);
+        await fire(container.querySelectorAll('.eigen-selection-handle')[7], 'pointerdown');
+        await fire(document, 'pointermove', { clientX: 1 });
+        await fire(document, 'pointerup', { clientX: 1 });
+        expect(record(id)).toEqual({ ...object, width: object.width + 1 });
+    });
+
+    test('a drag past 5 px that comes back lands 1 px from where it was', async () => {
+        const { content, record } = await mount();
+        await fire(content(id), 'pointerdown', { clientX: 10, clientY: 10 });
+        await fire(document, 'pointermove', { clientX: 16, clientY: 10 });
+        await fire(document, 'pointermove', { clientX: 11, clientY: 10 });
+        await fire(document, 'pointerup', { clientX: 11, clientY: 10 });
+        expect(record(id)).toEqual({ ...object, x: object.x + 1 });
+    });
+
+    test('arrow keys move it 1 px, 5 with Shift, in one undo step, and the selected cell stays', async () => {
+        const { content, record, undo, written, selectedCell } = await mount();
+        const cell = selectedCell();
+        await click(content(id));
+        await press('ArrowRight');
+        await press('ArrowRight');
+        expect(written()).toEqual(['x', 'x']);
+        await press('ArrowDown', { shiftKey: true });
+        await press('ArrowLeft');
+        expect(record(id)).toEqual({ ...object, x: object.x + 1, y: object.y + 5 });
+        expect(selectedCell()).toEqual(cell);
+        await press('z', { metaKey: true });
+        await undo();
+        expect(record(id)).toEqual(object);
+    });
+
+    test('an arrow key stops at the top of the sheet', async () => {
+        const { content, record, written } = await mount();
+        await click(content(id));
+        const steps = object.y / 5;
+        for (let i = 0; i < steps + 1; i++) await press('ArrowUp', { shiftKey: true });
+        expect(record(id)).toEqual({ ...object, y: 0 });
+        expect(written()).toHaveLength(steps);
+    });
+
+    test('an arrow key with ⌘, Ctrl or Alt is the grid’s, and so is a viewer’s', async () => {
+        for (const [allowEdit, init] of [
+            [true, { metaKey: true }],
+            [true, { ctrlKey: true }],
+            [true, { altKey: true }],
+            [false, {}],
+        ] as const) {
+            const { content, batches, selectedCell } = await mount({ allowEdit });
+            const cell = selectedCell();
+            await click(content(id));
+            await press('ArrowRight', init);
+            expect(batches()).toEqual([]);
+            expect(selectedCell()).not.toEqual(cell);
+            await cleanups.pop()?.();
+        }
     });
 
     test("a move and a turn write only what they changed, so a peer's edit meanwhile stays", async () => {
@@ -465,12 +550,16 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         }
     });
 
-    test('Escape lets go of it', async () => {
-        const { frame, content, reported } = await mount();
+    test('Escape lets go of it, and the next keys go to the grid', async () => {
+        const { frame, content, record, reported } = await mount();
         await click(content(id));
         await key(document.activeElement ?? document.body, { key: 'Escape' });
         expect(frame(id)?.getAttribute('data-active')).toBeNull();
         expect(reported.at(-1)).toBeNull();
+        for (const next of ['ArrowRight', 'Delete']) {
+            await key(document.activeElement ?? document.body, { key: next });
+            expect(record(id)).toEqual(object);
+        }
     });
 
     test('a viewer selects it with no grips, and its menu has only the download row', async () => {

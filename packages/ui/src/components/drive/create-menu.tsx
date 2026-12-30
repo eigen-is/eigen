@@ -6,6 +6,7 @@ import type { EigenDocType } from '@workspace/lib/types/drive';
 import { EIGEN_DOC_TYPES, newDocumentLabel } from '@workspace/lib/types/drive';
 import type { LucideIcon } from 'lucide-react';
 import { FolderPlus, UploadIcon } from 'lucide-react';
+import { DropdownMenuItem } from '../dropdown-menu';
 
 export type CreateCallbacks = {
     onCreateFolder?: () => void;
@@ -25,7 +26,9 @@ const CREATE_MENU_DEFS: CreateMenuDef[] = [
     { kind: 'upload', icon: UploadIcon, label: 'Upload file', buttonLabel: 'Upload' },
 ];
 
-export function getCreateMenuItems(cb: CreateCallbacks) {
+type CreateMenuItem = CreateMenuDef & { onSelect: () => void };
+
+export function getCreateMenuItems(cb: CreateCallbacks): CreateMenuItem[] {
     return CREATE_MENU_DEFS.flatMap((def) => {
         const onSelect =
             def.kind === 'folder'
@@ -35,4 +38,13 @@ export function getCreateMenuItems(cb: CreateCallbacks) {
                   : cb.onCreateEigenDoc?.[def.kind];
         return onSelect ? [{ ...def, onSelect }] : [];
     });
+}
+
+export function CreateMenuRows({ items, disabled }: { items: CreateMenuItem[]; disabled?: boolean }) {
+    return items.map(({ kind, icon: Icon, label, onSelect }) => (
+        <DropdownMenuItem key={kind} disabled={disabled} onClick={onSelect}>
+            <Icon className="h-4 w-4" />
+            {label}
+        </DropdownMenuItem>
+    ));
 }

@@ -581,6 +581,27 @@ test('a press on a front figure that is not selected selects it, and the same ge
     expect(editor.state.doc.nodeAt(4)?.attrs['offsetX']).toBe(40);
 });
 
+test('a press on a positioned figure that shakes 3 px writes nothing, and one past 5 px comes back to 1 px', async () => {
+    const { editor, box } = await mountPositioned();
+    let writes = 0;
+    editor.on('update', () => {
+        writes += 1;
+    });
+    await pointer('pointerdown', box, 200, 200);
+    await pointer('pointermove', document, 203, 200);
+    expect(placeOf(box).left).toBe('30px');
+    await pointer('pointerup', document, 203, 200);
+    expect(editor.state.selection.toJSON()).toEqual({ type: 'node', anchor: 4 });
+    expect(writes).toBe(0);
+
+    await pointer('pointerdown', box, 200, 200);
+    await pointer('pointermove', document, 206, 200);
+    await pointer('pointermove', document, 201, 200);
+    await pointer('pointerup', document, 201, 200);
+    expect(editor.state.doc.nodeAt(4)?.attrs).toMatchObject({ offsetX: 31, offsetY: 40 });
+    expect(writes).toBe(1);
+});
+
 test('Escape drops a drag in progress', async () => {
     const { editor, box } = await mountPositioned();
     await pointer('pointerdown', box, 200, 200);

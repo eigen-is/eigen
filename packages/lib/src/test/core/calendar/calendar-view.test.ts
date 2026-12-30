@@ -175,6 +175,7 @@ describe('viewTitle', () => {
 
     test('a day names the weekday and the date, day first', () => {
         expect(viewTitle('day', new Date(2026, 10, 24))).toBe('Tuesday, 24 Nov 2026');
+        expect(viewTitle('day', new Date(2026, 10, 24), true)).toBe('Tue, 24 Nov 2026');
     });
 
     test('a week within one month names it once', () => {

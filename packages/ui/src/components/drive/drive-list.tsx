@@ -1,7 +1,7 @@
 // The list column of a Drive view: DriveList draws the rows as a table or a grid with selection, drop
 // and context menus, and hands the selection to the command palette. DriveListToolbar draws the crumb
-// row or title above it with the view controls. A layout such as DriveLayout mounts both, in Drive's
-// folder view and in the document apps' lists for example.
+// row or title above it with the view controls, and on a phone the button that creates. A layout such as
+// DriveLayout mounts both, in Drive's folder view and in the document apps' lists for example.
 
 import { useAuth } from '@workspace/lib/auth';
 import { useBreadcrumb, useDriveViewPreferences } from '@workspace/lib/drive';
@@ -15,14 +15,14 @@ import {
     ChoiceMenuItems,
     DropdownMenu,
     DropdownMenuContent,
-    DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
 import { KebabTrigger, ToolbarTitle } from '@workspace/ui/components/layout/toolbar';
+import { PrimaryActionButton } from '@workspace/ui/components/primary-action-button';
 import { ToggleGroup, ToggleGroupItem } from '@workspace/ui/components/toggle-group';
-import { ArrowDown, ArrowUp, ChevronDown, LayoutGrid, List, Plus, UploadIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, LayoutGrid, List, UploadIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useFileDropTarget } from '../../hooks/use-file-drop-target';
 import { useListSelection } from '../../hooks/use-list-selection';
@@ -32,7 +32,7 @@ import { EmptyState } from '../layout/app/empty-state';
 import { LoadErrorState } from '../layout/app/error-state';
 import { useLayout } from '../layout/app/layout-context';
 import type { CreateCallbacks } from './create-menu';
-import { getCreateMenuItems } from './create-menu';
+import { CreateMenuRows, getCreateMenuItems } from './create-menu';
 import type { DriveActionRunner } from './drive-action-runner';
 import { DriveBreadcrumb } from './drive-breadcrumb';
 import { DriveGrid } from './drive-grid';
@@ -183,27 +183,16 @@ export function DriveListToolbar({
 
     const createItems = getCreateMenuItems({ onCreateFolder, onUploadFile, onCreateEigenDoc });
 
-    // Icon only: the button shows on a phone only, where the row has to fit a 390px screen beside the
-    // back arrow.
     const newItemButton =
         createItems.length === 0 ? null : createItems.length === 1 ? (
-            <Button size="icon" aria-label={createItems[0].buttonLabel} onClick={createItems[0].onSelect}>
-                <Plus />
-            </Button>
+            <PrimaryActionButton label={createItems[0].buttonLabel} condensed onClick={createItems[0].onSelect} />
         ) : (
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <Button size="icon" aria-label="New">
-                        <Plus />
-                    </Button>
+                    <PrimaryActionButton label="New" condensed />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                    {createItems.map(({ kind, icon: Icon, label, onSelect }) => (
-                        <DropdownMenuItem key={kind} onClick={onSelect}>
-                            <Icon className="h-4 w-4" />
-                            {label}
-                        </DropdownMenuItem>
-                    ))}
+                    <CreateMenuRows items={createItems} />
                 </DropdownMenuContent>
             </DropdownMenu>
         );
@@ -376,18 +365,7 @@ export function DriveList({
         <>
             {contentDiv}
             <ContextMenuAnchor contextMenu={createMenu} className="min-w-48">
-                {createItems.map(({ kind, icon: Icon, label, onSelect }) => (
-                    <DropdownMenuItem
-                        key={kind}
-                        onClick={() => {
-                            onSelect();
-                            createMenu.close();
-                        }}
-                    >
-                        <Icon className="h-4 w-4" />
-                        {label}
-                    </DropdownMenuItem>
-                ))}
+                <CreateMenuRows items={createItems} />
             </ContextMenuAnchor>
         </>
     );

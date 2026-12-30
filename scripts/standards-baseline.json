@@ -542,7 +542,6 @@
     "packages/ui/src/test/components/layout/app/request-access-view.test.tsx": 2,
     "packages/ui/src/test/components/layout/pages/login-page.test.tsx": 1,
     "packages/ui/src/test/components/layout/sidebar/app-sidebar.test.tsx": 1,
-    "packages/ui/src/test/components/layout/sidebar/sidebar-primary-button.test.tsx": 1,
     "packages/ui/src/test/components/layout/toolbar/app-bar-menu.test.tsx": 1,
     "packages/ui/src/test/components/layout/toolbar/back-button.test.tsx": 1,
     "packages/ui/src/test/components/layout/toolbar/edit-menu.test.tsx": 1,

@@ -8,11 +8,13 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 - **OpenDocument files** — Docs, Sheets and Slides open and save `.odt`, `.ods` and `.odp`, the formats of LibreOffice. Import or convert one as you do an Office file, and save one under **File → Download**
 - **Any page size in Slides and Docs** — in Slides, **File → Page setup…** makes a deck a poster such as A2, an A4 handout or any size you type, in portrait too, and a PowerPoint file you convert keeps its own size. In Docs, you can type a paper size
+- **A + on your phone** — in Mail, Calendar and Contacts, tap the colored **+** at the top to write a message or add an event or contact, without opening the sidebar first
 
 ### Fixed
 
 - **Pictures while others edit** — in Docs and Sheets, resizing a picture or chart no longer undoes what someone else changed on it meanwhile, and in Sheets neither does moving one
 - **Tables in Docs** — a table no longer fills up with empty columns when several people add rows, columns and text at the same moment
+- **Moving pictures and shapes** — in Docs, Sheets, Slides and Vector, a click with a shaky hand no longer moves what you click. In Sheets, the arrow keys move a selected picture or chart 1 pixel, or 5 with Shift
 - **Names with accents** — in address fields, chat mentions, comments and Admin, typing zoe also finds Zoë
 
 ## [0.6.0] - 2026-12-29

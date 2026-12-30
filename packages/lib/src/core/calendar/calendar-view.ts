@@ -62,9 +62,10 @@ export function stepFocus(mode: CalendarViewMode, focus: Date, dir: 1 | -1): Dat
     return new Date(focus.getFullYear(), focus.getMonth() + dir, Math.min(focus.getDate(), lastOfTarget));
 }
 
-export function viewTitle(mode: CalendarViewMode, focus: Date): string {
+// `compact` shortens a day's weekday, for a phone's bar.
+export function viewTitle(mode: CalendarViewMode, focus: Date, compact = false): string {
     if (mode === 'month') return `${formatMonth(focus, 'long')} ${focus.getFullYear()}`;
-    if (mode === 'day') return formatDayMonth(focus, { weekday: 'long', year: true });
+    if (mode === 'day') return formatDayMonth(focus, { weekday: compact ? 'short' : 'long', year: true });
     const days = viewDays(mode, focus);
     const first = days[0];
     const last = days[days.length - 1];

@@ -1,5 +1,8 @@
+// The New button at the top of a document app's sidebar, such as Docs' New doc. It opens the dialog that names the
+// document and picks its folder, which starts at the root folder of the drive on screen. EigenDocRoot draws it.
+
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { SidebarPrimaryButton } from '@workspace/ui/components/layout/sidebar/sidebar-primary-button';
+import { PrimaryActionButton } from '@workspace/ui/components/primary-action-button';
 import { useState } from 'react';
 import { DriveCreateEigenDoc } from './drive-create-eigendoc';
 import type { EigenDocAppConfig } from './eigendoc-config';
@@ -14,7 +17,7 @@ export function EigenDocNewButton({ config, rootPath, condensed = false }: Eigen
     const [createOpen, setCreateOpen] = useState(false);
     return (
         <>
-            <SidebarPrimaryButton label={config.newLabel} condensed={condensed} onClick={() => setCreateOpen(true)} />
+            <PrimaryActionButton label={config.newLabel} condensed={condensed} onClick={() => setCreateOpen(true)} />
             <DriveCreateEigenDoc
                 open={createOpen}
                 onOpenChange={setCreateOpen}

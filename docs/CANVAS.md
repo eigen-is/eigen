@@ -238,6 +238,10 @@ Outside a text editor the canvas cancels every `dragstart`. With text selected o
 
 A text box's height only grows (`textBoxFitHeight`): the stored height is the user's minimum, and the room below the text is what vertical alignment uses. The layer measures its own text, so every change re-fits in one place. A font slice that loads late re-wraps the text without a change to the element, so the fit also watches the text's blocks: the body itself is pinned to the box, and its size never changes on a reflow. Every client measures the same box and only a shortfall of 1 px or more is written, so concurrent writers converge instead of echoing. The typing user's fit is tracked, so ⌘Z takes back the text and the growth together.
 
+## A shape moves after 5 screen px, a grip at once
+
+A press on a shape becomes a move once the pointer has traveled `DRAG_THRESHOLD_PX` on screen, whatever the zoom, so a shaky click selects and writes nothing, and with Alt duplicates nothing. The move counts from the press, so a pointer that goes out and comes back lands the shape a pixel away. The grips, the line's points and the arrow's ends work from the first pixel, and the arrow keys do the fine work. Only a line's midpoint dot and an elbow's pin wait 2 px, so a click on one never adds a bend. The same rule holds for the pictures of Docs and Sheets ([LAYOUT.md](LAYOUT.md#reordering-uses-dnd-kit-moving-between-lists-uses-native-drag-placing-uses-a-pointer-drag)).
+
 ## Escape is layered per host, on purpose
 
 On the canvas Escape goes to the innermost active mode: rich-text editing, then a mid-gesture cancel, then crop mode, then back to the select tool, then deselect. The text editor stops propagation. A handle's drag (`usePointerDrag`) claims it in the capture phase. The canvas' bubble-phase listener handles the rest, and calls `preventDefault` on an Escape it used, so the comments column beside it, which hears Escape last, closes only on one with nothing left to cancel. Slides adds present mode as the outer layer. Don't extract a shared Escape router: the per-host phase ordering is what makes the innermost mode win.
