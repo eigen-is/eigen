@@ -1,10 +1,11 @@
 // The filter menu a filtered column's header button opens: its footer says Apply, which hides the rows whose values or
 // colors were unticked, where they stand at Apply, and closes the menu, and Cancel closes it with the filter as it was.
 // Its sort rows sort the rows under the header by the column, and Clear filter takes the filter away and closes it.
-// As the menu closes the grid takes the keys again, unless something else took the focus.
+// Its search box narrows the values and the tree of dates. As the menu closes the grid takes the keys again, unless
+// something else took the focus.
 
-import { expect, test } from 'bun:test';
-import { field } from '@workspace/ui/test/form-contract';
+import { expect, jest, test } from 'bun:test';
+import { field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { nextTask } from '@workspace/ui/test/pointer-press';
 
@@ -31,6 +32,13 @@ const DAYS: SheetSpec = {
     cells: { A1: 'Day', A2: 'pear', A3: 45_000 },
     looks: [['A3', { fa: 'yyyy-mm-dd' }]],
     records: { filter: { f: { rect: [0, 0, 2, 0] } } },
+};
+
+// 15 March (twice), 16 March and 24 April 2023 and 27 July 2024 beside a text and a number, under a filter on A1:A8.
+const SEARCHED: SheetSpec = {
+    cells: { A1: 'Day', A2: 45_000, A3: 45_001, A4: 45_040, A5: 45_000, A6: 45_500, A7: 'Plan 2023-04', A8: 16 },
+    looks: [['A2:A6', { fa: 'yyyy-mm-dd' }]],
+    records: { filter: { f: { rect: [0, 0, 7, 0] } } },
 };
 
 const openFilterMenu = async (spec: SheetSpec = FRUIT) => {
@@ -175,6 +183,35 @@ test.each([
         box instanceof HTMLInputElement ? [box.getAttribute('aria-label'), box.value] : [],
     );
     expect(Object.fromEntries(shown)).toEqual(boxes);
+});
+
+const ALL = ['2023', 'March', '15', '16', 'April', '24', '2024', 'July', '27', 'Plan 2023-04', '16'];
+
+test.each([
+    ['2023-04', ['2023', 'April', '24', 'Plan 2023-04']],
+    ['03-16', ['2023', 'March', '16']],
+    ['PLAN', ['Plan 2023-04']],
+    ['1999', []],
+])('a search for %s lists every value and day it matches, and an empty one lists all', async (typed, found) => {
+    await openFilterMenu(SEARCHED);
+    const shown = () =>
+        [...document.querySelectorAll('[data-slot="popover-content"] [role="checkbox"] + .truncate')].map(
+            (name) => name.textContent,
+        );
+    const search = async (text: string) => {
+        jest.useFakeTimers();
+        try {
+            await type('Filter by values', text);
+            await act(async () => void jest.advanceTimersByTime(300));
+        } finally {
+            jest.useRealTimers();
+        }
+    };
+    expect(shown()).toEqual(ALL);
+    await search(typed);
+    expect(shown()).toEqual(found);
+    await search('');
+    expect(shown()).toEqual(ALL);
 });
 
 test('a year folds from its row and from its toggle button, which says whether it is open', async () => {

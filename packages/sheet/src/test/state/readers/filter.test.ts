@@ -43,12 +43,11 @@ describe('the filter menu reads the book', () => {
                 records: { filter: { f: { rect: [0, 0, 3, 0] } } },
             }),
         );
-        const { values, flattenValues } = getFilterColumnValues(ctx, 0, 0, 3);
+        const { values } = getFilterColumnValues(ctx, 0, 0, 3);
         expect(values.map(({ text, rows }) => [text, rows])).toEqual([
             ['0.5', [1, 3]],
             ['50%', [2]],
         ]);
-        expect(flattenValues).toEqual(['0.5', '50%']);
     });
 
     test('unchecking a shown value hides every row that shows it, the number and the text alike', () => {
@@ -67,8 +66,7 @@ describe('the filter menu reads the book', () => {
     });
 
     test("a column's values list what shows, dates by year, month and day, and the rows its own filter hides", () => {
-        const { values, valuesUncheck, dates, visibleRows } = getFilterColumnValues(filtered(), 0, 0, 5);
-        expect(visibleRows).toEqual([1, 2, 4, 5]);
+        const { values, valuesUncheck, dates } = getFilterColumnValues(filtered(), 0, 0, 5);
         expect(values.map(({ value, text }) => [value, text])).toEqual([
             [5, '5'],
             [0.5, '50%'],
@@ -101,8 +99,8 @@ describe('the filter menu reads the book', () => {
                 },
             }),
         );
-        const { visibleRows, valuesUncheck } = getFilterColumnValues(ctx, 0, 0, 7);
-        expect(visibleRows).toEqual([1, 4, 5, 6]);
+        const { values, valuesUncheck } = getFilterColumnValues(ctx, 0, 0, 7);
+        expect(values.flatMap(({ rows }) => rows)).toEqual([1, 4, 5, 6]);
         expect(valuesUncheck).toEqual(['[1,"1"]', '[5,"5"]']);
     });
 

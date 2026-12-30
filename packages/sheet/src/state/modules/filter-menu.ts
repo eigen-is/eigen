@@ -1,6 +1,6 @@
 // What the filter menu of one column shows: the conditions it offers, the column's values and its date tree with
-// the ones a filter has unchecked, and the cell and text colors to filter by. The menu calls these each time it
-// opens, on the rows the other columns' filters leave in view, and on Apply reads the rows a condition hides.
+// the ones a filter has unchecked, and the cell and text colors to filter by. The menu reads them as it opens and
+// again on Apply, since a peer may have moved the rows meanwhile.
 
 import { formatKind, numberDisplay } from '@workspace/formula/format';
 import type { FilterColumnRecord, Span } from '@workspace/lib/sheets/ops';
@@ -150,7 +150,6 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
 
 export type FilterDate = {
     key: string;
-    type: string;
     value: string;
     text: string;
     rows: number[];
@@ -172,8 +171,6 @@ export function getFilterColumnValues(
     startRow: number,
     endRow: number,
 ) {
-    const visibleRows: number[] = [];
-    const flattenValues: string[] = [];
     const dates: FilterDate[] = [];
     const datesUncheck = new Set<string>();
     const dateRowMap: Record<string, number[]> = {};
@@ -191,8 +188,6 @@ export function getFilterColumnValues(
             values: [],
             valuesUncheck: [],
             valueRowMap,
-            visibleRows,
-            flattenValues,
         };
     }
 
@@ -202,7 +197,6 @@ export function getFilterColumnValues(
         Array.from({ length: last - first + 1 }, (_, offset) => first + offset),
     );
     for (const r of rows) {
-        visibleRows.push(r);
         const hidden = hiddenByOwn(r);
 
         const date = sheet.date(r, col);
@@ -214,7 +208,6 @@ export function getFilterColumnValues(
             if (yearValue == null) {
                 yearValue = {
                     key: year,
-                    type: 'year',
                     value: year,
                     text: year,
                     children: [],
@@ -222,14 +215,12 @@ export function getFilterColumnValues(
                     dateValues: [],
                 };
                 dates.push(yearValue);
-                flattenValues.push(dateStr);
             }
 
             let monthValue = yearValue.children.find((node) => node.value === month);
             if (monthValue == null) {
                 monthValue = {
                     key: `${year}-${month}`,
-                    type: 'month',
                     value: month,
                     // Excel's tree reads 2024 > August > 5.
                     text: numberDisplay(date, 'MMMM'),
@@ -244,22 +235,20 @@ export function getFilterColumnValues(
             if (dayValue == null) {
                 dayValue = {
                     key: dateStr,
-                    type: 'day',
                     value: day,
                     text: String(Number(day)),
                     children: [],
                     rows: [],
-                    dateValues: [],
+                    dateValues: [dateStr],
                 };
                 monthValue.children.push(dayValue);
+                monthValue.dateValues.push(dateStr);
+                yearValue.dateValues.push(dateStr);
             }
 
             yearValue.rows.push(r);
-            yearValue.dateValues.push(dateStr);
             monthValue.rows.push(r);
-            monthValue.dateValues.push(dateStr);
             dayValue.rows.push(r);
-            dayValue.dateValues.push(dateStr);
             (dateRowMap[dateStr] ??= []).push(r);
 
             if (hidden) datesUncheck.add(dateStr);
@@ -276,7 +265,6 @@ export function getFilterColumnValues(
             if (!shown) {
                 if (sameValue) sameValue.push(entry);
                 else valuesMap.set(`${value}`, [entry]);
-                flattenValues.push(text);
             }
             entry.rows.push(r);
 
@@ -291,8 +279,6 @@ export function getFilterColumnValues(
         values: [...valuesMap.values()].flat(),
         valuesUncheck: [...valuesUncheck],
         valueRowMap,
-        visibleRows,
-        flattenValues,
     };
 }
 
