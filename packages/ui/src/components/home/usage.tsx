@@ -51,7 +51,11 @@ export function StorageUsage({ className, condensed = false, onlyWhenNearlyFull 
                         </span>
                     </div>
                 )}
-                <Progress value={ratio * 100} indicatorClassName={getStorageUsageColor(ratio)} className="h-1.5" />
+                <Progress
+                    value={storageData ? ratio * 100 : null}
+                    indicatorClassName={getStorageUsageColor(ratio)}
+                    className="h-1.5"
+                />
             </div>
 
             <div

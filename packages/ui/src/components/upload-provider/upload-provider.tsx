@@ -9,7 +9,8 @@ import { UploadContainer } from './upload-container';
 export type UploadItem = {
     id: string;
     filename: string;
-    progress: number;
+    // A percentage, or null until the upload reports one, which a picture's never does.
+    progress: number | null;
     status: 'uploading' | 'completed' | 'error';
     cancelFn?: () => void;
 };
@@ -37,7 +38,7 @@ export function UploadProvider({ children }: { children: React.ReactNode }) {
     const contextValue: UploadContextValue = {
         createUpload: (filename, cancelFn) => {
             const id = crypto.randomUUID();
-            setUploads((prev) => [...prev, { id, filename, progress: 0, status: 'uploading', cancelFn }]);
+            setUploads((prev) => [...prev, { id, filename, progress: null, status: 'uploading', cancelFn }]);
             return {
                 updateProgress: (progress) => update(id, { progress }),
                 complete: () => {
