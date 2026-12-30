@@ -13,7 +13,7 @@ test.each([
     [40, '40', '40%'],
     [100, '100', '100%'],
 ])('a bar at %d says so', async (value, now, text) => {
-    const { container, unmount } = await renderInDocument(createElement(Progress, { value }));
+    const { container, unmount } = await renderInDocument(createElement(Progress, { 'aria-label': 'Storage', value }));
     const bar = container.querySelector('[role="progressbar"]');
     expect(bar?.getAttribute('aria-valuenow')).toBe(now);
     expect(bar?.getAttribute('aria-valuetext')).toBe(text);

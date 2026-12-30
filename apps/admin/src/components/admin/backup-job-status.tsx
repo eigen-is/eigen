@@ -41,7 +41,7 @@ export function BackupJobStatus({ job, onDismiss }: { job: BackupJob; onDismiss:
                         {counting && ` (${done}/${total})`}
                     </span>
                 </p>
-                {counting && <Progress value={(done / total) * 100} />}
+                {counting && <Progress aria-label={JOB_LABEL[job.kind]} value={(done / total) * 100} />}
             </div>
         );
     }

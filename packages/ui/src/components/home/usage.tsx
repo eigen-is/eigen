@@ -52,6 +52,7 @@ export function StorageUsage({ className, condensed = false, onlyWhenNearlyFull 
                     </div>
                 )}
                 <Progress
+                    aria-label="Storage"
                     value={storageData ? ratio * 100 : null}
                     indicatorClassName={getStorageUsageColor(ratio)}
                     className="h-1.5"
@@ -94,7 +95,12 @@ export function StorageUsageBars({ data, className }: { data: HomeSizeResponse; 
                         {formatFileSize(data.total.used)} / {formatFileSize(data.total.max)}
                     </span>
                 </div>
-                <Progress value={ratio * 100} indicatorClassName={getStorageUsageColor(ratio)} className="h-1.5" />
+                <Progress
+                    aria-label="Storage"
+                    value={ratio * 100}
+                    indicatorClassName={getStorageUsageColor(ratio)}
+                    className="h-1.5"
+                />
             </div>
             <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">Drive</span>
