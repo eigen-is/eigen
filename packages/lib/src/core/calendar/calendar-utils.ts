@@ -273,9 +273,10 @@ export function rruleToText(rrule: string | null | undefined, timezone: string |
             .toText(undefined, undefined, (year, month, day) => `${day} ${month} ${year}`)
             .replace('Monday', (day) => counted?.group ?? day)
             .replace(ORDINAL_IN_TEXT, (_, digits: string) => `${digits}${ordinalSuffix(Number(digits))}`)
-            // rrule leaves out a word: "every 2 years December on the 24th" and "every 2 weeks days".
+            // rrule leaves out a word: "every 2 years December on the 24th", "every 2 weeks days", "every month on the last".
             .replace(/(\d years) (?=[A-Z])/, '$1 in ')
-            .replace(/(\d weeks) days/, '$1 on every day');
+            .replace(/(\d weeks) days/, '$1 on every day')
+            .replace(/last(?= until| for|$)/, 'last day');
         return text[0].toUpperCase() + text.slice(1);
     } catch {
         return rrule;

@@ -280,11 +280,17 @@ describe('rruleToText', () => {
         expect(rruleToText('FREQ=WEEKLY;INTERVAL=2;COUNT=13', null)).toBe('Every 2 weeks for 13 times');
     });
 
-    // rrule leaves the word out: "Every 2 years December on the 24th".
+    // rrule leaves the word out: "Every 2 years December on the 24th", "Every month on the last".
     test.each([
         ['FREQ=YEARLY;INTERVAL=2;BYMONTH=12;BYMONTHDAY=24', 'Every 2 years in December on the 24th'],
         ['FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TU,WE,TH,FR,SA,SU', 'Every 2 weeks on every day'],
-    ])('an interval of %s reads as English', (rrule, text) => {
+        ['FREQ=MONTHLY;BYMONTHDAY=-1', 'Every month on the last day'],
+        ['FREQ=MONTHLY;BYMONTHDAY=15,-1;COUNT=12', 'Every month on the 15th and last day for 12 times'],
+        [
+            'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-2;UNTIL=20301231',
+            'Every February on the 2nd last day until 31 December 2030',
+        ],
+    ])('%s reads as English', (rrule, text) => {
         expect(rruleToText(rrule, null)).toBe(text);
     });
 
