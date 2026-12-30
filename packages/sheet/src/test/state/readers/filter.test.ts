@@ -50,6 +50,30 @@ describe('the filter menu reads the book', () => {
         ]);
     });
 
+    test('cells that show alike list once with all their rows, whatever values are under them', () => {
+        const ctx = bookContext(
+            workbookOf({
+                cells: { A1: 'n', A2: 1.001, A3: 0.395_833, A4: 1.002, A5: 0.395_84, A6: { v: '1.00' }, A7: 2 },
+                looks: [
+                    ['A2:A7', { fa: '0.00' }],
+                    ['A3', { fa: 'hh:mm' }],
+                    ['A5', { fa: 'hh:mm' }],
+                ],
+                records: {
+                    filter: { f: { rect: [0, 0, 6, 0] } },
+                    filterColumn: { a: { filter: 'f', column: 0, rows: [[3, 3]] } },
+                },
+            }),
+        );
+        const { values, valuesUncheck } = getFilterColumnValues(ctx, 0, 0, 6);
+        expect(values.map(({ text, rows }) => [text, rows])).toEqual([
+            ['1.00', [1, 3, 5]],
+            ['09:30', [2, 4]],
+            ['2.00', [6]],
+        ]);
+        expect(valuesUncheck).toEqual([values[0].key]);
+    });
+
     test('unchecking a shown value hides every row that shows it, the number and the text alike', () => {
         const ctx = bookContext(
             workbookOf({
@@ -67,12 +91,8 @@ describe('the filter menu reads the book', () => {
 
     test("a column's values list what shows, dates by year, month and day, and the rows its own filter hides", () => {
         const { values, valuesUncheck, dates } = getFilterColumnValues(filtered(), 0, 0, 5);
-        expect(values.map(({ value, text }) => [value, text])).toEqual([
-            [5, '5'],
-            [0.5, '50%'],
-            ['#DIV/0!', '#DIV/0!'],
-        ]);
-        expect(valuesUncheck).toEqual(['[5,"5"]']);
+        expect(values.map(({ text }) => text)).toEqual(['5', '50%', '#DIV/0!']);
+        expect(valuesUncheck).toEqual([values[0].key]);
         expect(dates.map(({ text, children }) => [text, children[0].text, children[0].children[0].text])).toEqual([
             ['2023', 'March', '15'],
         ]);
@@ -101,7 +121,7 @@ describe('the filter menu reads the book', () => {
         );
         const { values, valuesUncheck } = getFilterColumnValues(ctx, 0, 0, 7);
         expect(values.flatMap(({ rows }) => rows)).toEqual([1, 4, 5, 6]);
-        expect(valuesUncheck).toEqual(['[1,"1"]', '[5,"5"]']);
+        expect(valuesUncheck).toEqual([values[0].key, values[2].key]);
     });
 
     test('the colors list each fill and text color, unchecked only where the filter of its own column hides a row', () => {

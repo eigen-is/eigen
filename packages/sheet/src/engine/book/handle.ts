@@ -107,7 +107,7 @@ export class Sheet {
         return isError(value) ? value.text : value;
     }
 
-    // The serial of a cell that shows a date: a number in a date format.
+    // The serial of a cell that shows a date or a time: a number in the format of one.
     public date(row: number, column: number): number | null {
         const value = this.value(row, column);
         return typeof value === 'number' && isDateFormat(this.look(row, column).fa ?? 'General') ? value : null;

@@ -8,7 +8,6 @@ import { runsOutside } from '../../engine/book/block-ops';
 import type { Literal, Sheet } from '../../engine/book/handle';
 import { withRuleLook } from '../../engine/conditional-format';
 import { parseCellInput, textColor } from '../../engine/format';
-import type { Cell } from '../../engine/types';
 import { isRealNull } from '../../engine/validation';
 import type { Context, RuleView } from '../context';
 import type { FilterConditionName } from '../types';
@@ -159,8 +158,6 @@ export type FilterDate = {
 
 export type FilterValue = {
     key: string;
-    value: Cell['v'] | null;
-    mask: Cell['v'] | null;
     text: string;
     rows: number[];
 };
@@ -175,7 +172,7 @@ export function getFilterColumnValues(
     const datesUncheck = new Set<string>();
     const dateRowMap: Record<string, number[]> = {};
 
-    const valuesMap = new Map<string, FilterValue[]>();
+    const values = new Map<string, FilterValue>();
     const valuesUncheck = new Set<string>();
     const valueRowMap: Record<string, number[]> = {};
 
@@ -199,9 +196,9 @@ export function getFilterColumnValues(
     for (const r of rows) {
         const hidden = hiddenByOwn(r);
 
-        const date = sheet.date(r, col);
-        if (date != null) {
-            const dateStr = numberDisplay(date, 'YYYY-MM-DD');
+        const value = sheet.value(r, col);
+        if (typeof value === 'number' && formatKind(sheet.look(r, col).fa ?? 'General') === 'date') {
+            const dateStr = numberDisplay(value, 'YYYY-MM-DD');
             const [year, month, day] = dateStr.split('-');
 
             let yearValue = dates.find((node) => node.value === year);
@@ -223,7 +220,7 @@ export function getFilterColumnValues(
                     key: `${year}-${month}`,
                     value: month,
                     // Excel's tree reads 2024 > August > 5.
-                    text: numberDisplay(date, 'MMMM'),
+                    text: numberDisplay(value, 'MMMM'),
                     children: [],
                     rows: [],
                     dateValues: [],
@@ -253,30 +250,22 @@ export function getFilterColumnValues(
 
             if (hidden) datesUncheck.add(dateStr);
         } else {
-            const blank = isRealNull(scalarText(sheet, r, col));
-            const value = blank ? null : sheet.scalar(r, col);
-            const mask = blank ? null : sheet.display(r, col);
-
-            const text = mask ?? '(Null)';
-            const sameValue = valuesMap.get(`${value}`);
-            const shown = sameValue?.find((entry) => entry.mask === mask);
-            // A row files under the entry it joins, so the number 1 and the text "1" uncheck together.
-            const entry = shown ?? { key: JSON.stringify([value, mask]), value, text, mask, rows: [] };
-            if (!shown) {
-                if (sameValue) sameValue.push(entry);
-                else valuesMap.set(`${value}`, [entry]);
-            }
+            // The user ticks what is on screen, so all that shows alike is one entry.
+            const shown = isRealNull(value) ? null : sheet.display(r, col);
+            const key = JSON.stringify(shown);
+            const entry = values.get(key) ?? { key, text: shown ?? '(Null)', rows: [] };
+            values.set(key, entry);
             entry.rows.push(r);
 
-            if (hidden) valuesUncheck.add(entry.key);
-            (valueRowMap[entry.key] ??= []).push(r);
+            if (hidden) valuesUncheck.add(key);
+            (valueRowMap[key] ??= []).push(r);
         }
     }
     return {
         dates,
         datesUncheck: [...datesUncheck],
         dateRowMap,
-        values: [...valuesMap.values()].flat(),
+        values: [...values.values()],
         valuesUncheck: [...valuesUncheck],
         valueRowMap,
     };
@@ -286,14 +275,6 @@ export function getFilterColumnValues(
 function othersHide(sheet: Sheet, col: number): Span[] {
     return [...sheet.records('filterColumn').values()].flatMap(({ column, rows }) => (column === col ? [] : rows));
 }
-
-export type FilterColor = {
-    color: string;
-    checked: boolean;
-    rows: number[];
-};
-
-export const SLOW_RULE_FILTER = 'The colors of this column are still being worked out.';
 
 // Whether the column's own filter hides a row, asked for rows in ascending order: its spans, ascending too, are walked
 // beside them, so a forged span of a million rows costs no more than one of a row.
@@ -305,6 +286,14 @@ function ownFilterHides(sheet: Sheet, col: number): (row: number) => boolean {
         return at < own.length && own[at][0] <= row;
     };
 }
+
+export type FilterColor = {
+    color: string;
+    checked: boolean;
+    rows: number[];
+};
+
+export const SLOW_RULE_FILTER = 'The colors of this column are still being worked out.';
 
 // The cell and text colors a column's rows show, those of conditional formats and number formats included. A formula rule
 // still waiting for answers makes the column `late`: a row with no answer would filter wrongly.
