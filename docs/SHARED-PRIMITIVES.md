@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2988 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2986 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -244,7 +244,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EditableSidebarItem` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/editable-sidebar-item.tsx |
 | `SidebarBody` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/sidebar-body.tsx |
 | `SidebarItem` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/sidebar-item.tsx |
-| `SidebarPrimaryButton` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/sidebar-primary-button.tsx |
 | `SidebarSection` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/sidebar-section.tsx |
 | `AppBarMenu` | `@workspace/ui/components/layout/toolbar` | packages/ui/src/components/layout/toolbar/app-bar-menu.tsx |
 | `BackButton` | `@workspace/ui/components/layout/toolbar` | packages/ui/src/components/layout/toolbar/back-button.tsx |
@@ -292,6 +291,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PopoverContent` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
 | `PopoverTrigger` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
 | `PreviewLightbox` | `@workspace/ui/components/preview-lightbox` | packages/ui/src/components/preview-lightbox.tsx |
+| `PrimaryActionButton` | `@workspace/ui/components/primary-action-button` | packages/ui/src/components/primary-action-button.tsx |
 | `Progress` | `@workspace/ui/components/progress` | packages/ui/src/components/progress.tsx |
 | `AlignmentPicker` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/alignment-picker.tsx |
 | `AlignSection` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/align-section.tsx |
@@ -795,7 +795,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (575)
+## Types (574)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1335,7 +1335,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EigenDocAppConfig` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/eigendoc-config.ts |
 | `EigenDocEditorSearch` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/eigendoc-config.ts |
 | `EigenDocListRoute` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/eigendoc-list-view.tsx |
-| `CreateCallbacks` | `@workspace/ui/components/drive/create-menu` | packages/ui/src/components/drive/create-menu.ts |
 | `DriveSearchNavigate` | `@workspace/ui/components/drive/use-drive-list-route` | packages/ui/src/components/drive/use-drive-list-route.ts |
 | `FileActionRunner` | `@workspace/ui/components/file-actions` | packages/ui/src/components/file-actions/use-file-action-runner.tsx |
 | `DialogProps` | `@workspace/ui/components/form-dialog` | packages/ui/src/components/form-dialog.tsx |
@@ -1375,7 +1374,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1649)
+## Utilities & constants (1648)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -2910,7 +2909,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SLIDES_CONFIG` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/eigendoc-config.ts |
 | `STICKIES_CONFIG` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/eigendoc-config.ts |
 | `VECTOR_CONFIG` | `@workspace/ui/components/drive` | packages/ui/src/components/drive/eigendoc-config.ts |
-| `getCreateMenuItems` | `@workspace/ui/components/drive/create-menu` | packages/ui/src/components/drive/create-menu.ts |
 | `browseCapabilities` | `@workspace/ui/components/drive/drive-capabilities` | packages/ui/src/components/drive/drive-capabilities.ts |
 | `DRIVE_CAPABILITIES` | `@workspace/ui/components/drive/drive-capabilities` | packages/ui/src/components/drive/drive-capabilities.ts |
 | `selectInSearch` | `@workspace/ui/components/drive/use-drive-list-route` | packages/ui/src/components/drive/use-drive-list-route.ts |

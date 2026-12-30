@@ -8,6 +8,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 - **OpenDocument files** — Docs, Sheets and Slides open and save `.odt`, `.ods` and `.odp`, the formats of LibreOffice. Import or convert one as you do an Office file, and save one under **File → Download**
 - **Any page size in Slides and Docs** — in Slides, **File → Page setup…** makes a deck a poster such as A2, an A4 handout or any size you type, in portrait too, and a PowerPoint file you convert keeps its own size. In Docs, you can type a paper size
+- **A + on your phone** — in Mail, Calendar and Contacts, tap the colored **+** at the top to write a message or add an event or contact, without opening the sidebar first
 
 ### Fixed
 

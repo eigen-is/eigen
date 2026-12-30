@@ -1,7 +1,10 @@
+// The two rows a column's toolbar can be: Toolbar with a block at each end, and CenteredToolbar with one in the middle.
+
 import type { ReactNode } from 'react';
 
+// It may get narrower than its content, so on a phone a long title is cut and not the buttons after it.
 export function Toolbar({ children }: { children: ReactNode }) {
-    return <div className="flex items-center justify-between w-full gap-1 no-print">{children}</div>;
+    return <div className="flex items-center justify-between w-full min-w-0 gap-1 no-print">{children}</div>;
 }
 
 // Three-slot toolbar whose center sits at the bar's TRUE center, not in the gap

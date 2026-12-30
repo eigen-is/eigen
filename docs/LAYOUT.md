@@ -131,6 +131,8 @@ On a phone ([MOBILE.md](MOBILE.md)) a `ColumnLayout` with a `mobileColumn` rende
 
 `AppShell`'s `sidebar` prop is a node or a function of `SidebarProps`, whose `condensed` is true on a tablet's rail. On a phone the sidebar replaces `<main>` as the one visible column, and `<main>` is hidden with CSS rather than unmounted, so an editor keeps its collab state and a list its scroll.
 
+**The colored button at the top of an app's sidebar is also the last one in the bar above its list on a phone**, where the sidebar is a page away: Compose in Mail, Create event in Calendar, Create contact in Contacts, New in Drive and the file apps. Both are `PrimaryActionButton`, in the bar and on the rail `condensed` to its +. The bar leaves it out in a view it can't create in, such as Shared with me or a team's members. Chat has none, because its bar on a phone belongs to the open chat.
+
 The **Recent files** row belongs in the sidebars of Drive and the file apps (Docs, Sheets, Slides, Stickies, Vector) only, because it lists files; Mail, Chat, Calendar and Contacts have none.
 
 **A sidebar row that navigates has the pointed end (`eigen-ket-end`), as it points at what it opens to the right of it.** A label has it too, since it changes the list at the right. A row that only switches something, such as a calendar's checkbox, has none.

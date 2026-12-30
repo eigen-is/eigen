@@ -1,9 +1,10 @@
 // The toolbar puts the previous and next arrows after the title, beside the view choice, on a computer and a phone
-// alike, so on a phone they sit away from the column's back arrow. Its keys work again after the mouse picked a view.
-import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+// alike, so on a phone they sit away from the column's back arrow. A phone's bar ends with a + that makes an event, as
+// its sidebar is a page away. Its keys work again after the mouse picked a view.
+import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { LAYOUT } from '@workspace/ui/test/layout-value';
-import { pickOption, pressKeyAtFocus, selectTrigger } from '@workspace/ui/test/pointer-press';
+import { click, pickOption, pressKeyAtFocus, selectTrigger } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
@@ -26,6 +27,7 @@ const onCreateEvent = mock(() => {});
 let pathname = () => '';
 let unmount = async () => {};
 afterEach(() => unmount());
+beforeEach(() => onCreateEvent.mockClear());
 
 // The toolbar's buttons and title in document order, each by its accessible name or text.
 async function renderToolbar(isMobile: boolean): Promise<string[]> {
@@ -55,10 +57,12 @@ test('on a computer the arrows follow Today and the title, before the view choic
     expect(order.length).toBe(5);
 });
 
-test('on a phone the arrows follow the title, beside the view menu', async () => {
+test('on a phone the arrows follow the title, before the view menu and the + that makes an event', async () => {
     const order = await renderToolbar(true);
     expect(order[0]).toContain('Nov 2026');
-    expect(order.slice(1)).toEqual(['Previous week', 'Next week', 'View options']);
+    expect(order.slice(1)).toEqual(['Previous week', 'Next week', 'View options', 'Create event']);
+    await click(document.querySelector('button[aria-label="Create event"]'));
+    expect(onCreateEvent).toHaveBeenCalledTimes(1);
 });
 
 test('after the mouse picks a view, t goes to today and c makes an event', async () => {

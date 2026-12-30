@@ -6,10 +6,12 @@ import type { PublicConfig } from '@workspace/lib/types/public';
 import type { EmailSettings } from '@workspace/lib/types/settings';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { click } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // A desktop window, where the list and the detail sit side by side.
-installHappyDom().happyDOM.setViewport({ width: 1440, height: 900 });
+const { happyDOM } = installHappyDom();
+happyDOM.setViewport({ width: 1440, height: 900 });
 
 // happy-dom lays nothing out, and the virtualizer draws no row in a scroller 0 px tall. The prototype is held here, as
 // the window's globals are gone by the time afterAll runs.
@@ -1028,5 +1030,20 @@ test("the open message's menu goes by the list's row", async () => {
         expect(offeredItems()).not.toContain('Mark as unread');
     } finally {
         delete LISTS.inbox;
+    }
+});
+
+test("on a phone the list's bar has a + that opens the composer, and on a computer the sidebar has Compose", async () => {
+    const compose = () => document.querySelector('button[aria-label="Compose"]');
+    await open(`/${ME}/inbox`);
+    expect(compose()).toBeNull();
+    await unmount();
+    happyDOM.setViewport({ width: 390, height: 844 });
+    try {
+        const page = await open(`/${ME}/inbox`);
+        await click(compose());
+        expect(page.search()).toEqual({ mode: 'compose' });
+    } finally {
+        happyDOM.setViewport({ width: 1440, height: 900 });
     }
 });

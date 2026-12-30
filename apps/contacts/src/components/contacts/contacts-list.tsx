@@ -1,7 +1,7 @@
 // The contacts page's list of the address book, or of one label's contacts, and the toolbar above it: search,
-// sort by first or last name, and the import and export menu. A row opens its detail and has the shared contact
-// menu on right-click. The user's own card can't be deleted. A team's member list reuses the toolbar without
-// the sort and the menu.
+// sort by first or last name, the import and export menu, and on a phone Create contact. A row opens its detail and
+// has the shared contact menu on right-click. The user's own card can't be deleted. A team's member list reuses the
+// toolbar with the search alone.
 
 import { useAuth } from '@workspace/lib/auth';
 import { useExportContacts } from '@workspace/lib/contacts';
@@ -20,13 +20,14 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
-import { EmptyState } from '@workspace/ui/components/layout/app';
+import { EmptyState, useLayout } from '@workspace/ui/components/layout/app';
 import { KebabTrigger, Toolbar, TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
 import { PersonList, UserItem } from '@workspace/ui/components/user';
 import { ArrowUpDown, Download, Upload } from 'lucide-react';
 import { useMemo } from 'react';
 import { useContactMenu, withoutOwnCard } from './contact-menu';
+import { CreateContactButton } from './create-contact-button';
 
 // Defined once, so the list sorts the book again only when the book, the search or the sort order changes, and not on
 // every click that redraws the page.
@@ -47,7 +48,7 @@ type ContactsListToolbarProps = {
     sortBy: ContactSort;
     // Without it there is no sort button: a team member has one display name.
     onSortChange?: (sort: ContactSort) => void;
-    // Without it there is no import or export menu: team members are not cards this book owns.
+    // Without it there is no import or export menu and no Create contact: team members are not cards this book owns.
     onImportClick?: () => void;
 };
 
@@ -58,6 +59,7 @@ export function ContactsListToolbar({
     onSortChange,
     onImportClick,
 }: ContactsListToolbarProps) {
+    const { isMobile } = useLayout();
     const { exportContacts, isExporting } = useExportContacts();
 
     return (
@@ -91,6 +93,7 @@ export function ContactsListToolbar({
                     </DropdownMenuContent>
                 </DropdownMenu>
             )}
+            {isMobile && onImportClick && <CreateContactButton condensed />}
             <ProgressDialog open={isExporting} title={EXPORTING_CONTACTS_TITLE} />
         </Toolbar>
     );
