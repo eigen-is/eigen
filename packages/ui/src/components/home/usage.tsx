@@ -1,7 +1,7 @@
 // How full a Home's two storage budgets are: its home data (mail, contacts and calendar together) and its Drive. A
-// sidebar shows the signed-in user's own as one bar for the budget its app fills, such as Drive's always and Mail's only
-// as a warning when that budget is nearly full, and a click lists both. A tablet's narrow sidebar has room for the bar
-// alone. Other surfaces, such as an admin's user detail, draw a bar for each from data they already hold.
+// sidebar shows the signed-in user's own as one bar for the budget its app asks for, such as Drive's always and
+// Mail's only as a warning when that budget is nearly full, and a click lists both. A tablet's narrow sidebar has room
+// for the bar alone. Other surfaces, such as an admin's user detail, draw a bar for each from data they already hold.
 
 import { formatFileSize } from '@workspace/lib/format';
 import { useHomeSize } from '@workspace/lib/home';

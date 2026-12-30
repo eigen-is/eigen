@@ -2,12 +2,20 @@
 // `?mid=`) to the URL, and the row names the page, not the selection. Only that one row looks selected. Recent files
 // sits right below Drive, and outside Drive it opens Drive's page.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { present } from '@workspace/lib/test/present';
+import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { installHappyDom } from '../../../happy-dom';
 import { renderInDocument } from '../../../render-in-document';
 
 installHappyDom();
 
 const session = { user: { id: 'u1', email: 'me@test.eigen.is', name: 'Me' } };
+const MB = 1024 * 1024;
+const size: HomeSizeResponse = {
+    homeData: { used: 95 * MB, max: 100 * MB },
+    drive: { default: { used: 30 * MB, max: 500 * MB } },
+    total: { used: 125 * MB },
+};
 const TEAM_ID = 't1'.padEnd(32, '0');
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
@@ -24,7 +32,7 @@ mock.module('@workspace/lib/home', () => ({
     useMyTeams: () => ({
         data: [{ id: TEAM_ID, name: 'Team', mounts: [{ id: 'm1', name: 'Team drive', rootPathId: 'r1' }] }],
     }),
-    useHomeSize: () => ({ data: undefined, isLoading: false }),
+    useHomeSize: () => ({ data: size, isLoading: false }),
 }));
 mock.module('@workspace/lib/public', () => ({ ...realPublic, useHomeDataLabel: () => 'Contacts & Calendar' }));
 afterAll(() => {
@@ -139,4 +147,10 @@ test('in another app Recent files sits right below Drive and opens Drive’s pag
     ]);
     await unmount();
     expect(await activeRows('docs', '/recent')).toEqual([]);
+});
+
+test('the storage bar shows how full Drive is, not the mailbox', async () => {
+    await renderSidebar('', '/');
+    const bar = present(document.querySelector('[role="progressbar"]'), 'the storage bar');
+    expect(bar.closest('button')?.textContent).toBe('Storage30.00 MB / 500.00 MB');
 });

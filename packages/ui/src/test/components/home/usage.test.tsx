@@ -35,7 +35,7 @@ const barsOf = (container: HTMLElement) =>
     [...container.querySelectorAll('[role="progressbar"]')].map((bar) => ({
         name: bar.getAttribute('aria-label'),
         valueText: bar.getAttribute('aria-valuetext'),
-        red: bar.querySelector('.bg-destructive') !== null,
+        color: bar.querySelector('.bg-destructive') ? 'red' : bar.querySelector('.bg-warning') ? 'amber' : null,
     }));
 
 // The bar's value text is null for a size nobody knows.
@@ -46,33 +46,35 @@ test.each([
     size = stored;
     const { container } = await renderInDocument(<StorageUsage budget="drive" condensed />);
     expect(container.querySelectorAll('button')).toHaveLength(0);
-    expect(barsOf(container)).toEqual([{ name: 'Storage', valueText, red: false }]);
+    expect(barsOf(container)).toEqual([{ name: 'Storage', valueText, color: null }]);
     expect(container.textContent).toBe('');
 });
 
 test("storage that didn't load has no percentage", async () => {
     size = undefined;
     const { container } = await renderInDocument(<StorageUsage budget="drive" />);
-    expect(barsOf(container)).toEqual([{ name: 'Storage', valueText: null, red: false }]);
+    expect(barsOf(container)).toEqual([{ name: 'Storage', valueText: null, color: null }]);
 });
 
 describe.each([
-    ['a full Drive', FULL_DRIVE, 'drive', '100%', '500.00 MB / 500.00 MB', true],
-    ['a full Drive', FULL_DRIVE, 'homeData', '5%', '5.00 MB / 100.00 MB', false],
-    ['a full mailbox', FULL_HOME_DATA, 'homeData', '94%', '94.00 MB / 100.00 MB', true],
-    ['a full mailbox', FULL_HOME_DATA, 'drive', '2%', '10.00 MB / 500.00 MB', false],
-] as const)('%s', (_what, stored, budget, percentage, numbers, nearlyFull) => {
+    ['a full Drive', FULL_DRIVE, 'drive', '100%', '500.00 MB / 500.00 MB', 'red'],
+    ['a full Drive', FULL_DRIVE, 'homeData', '5%', '5.00 MB / 100.00 MB', null],
+    ['a full mailbox', FULL_HOME_DATA, 'homeData', '94%', '94.00 MB / 100.00 MB', 'red'],
+    ['a full mailbox', FULL_HOME_DATA, 'drive', '2%', '10.00 MB / 500.00 MB', null],
+    ['a Drive over a lowered limit', sizeOf(5, 600), 'drive', '100%', '600.00 MB / 500.00 MB', 'red'],
+    ['a mailbox at 70%', sizeOf(70, 10), 'homeData', '70%', '70.00 MB / 100.00 MB', 'amber'],
+] as const)('%s', (_what, stored, budget, percentage, numbers, color) => {
     test(`the ${budget} bar reads ${percentage}`, async () => {
         size = stored;
         const { container } = await renderInDocument(<StorageUsage budget={budget} />);
-        expect(barsOf(container)).toEqual([{ name: 'Storage', valueText: percentage, red: nearlyFull }]);
+        expect(barsOf(container)).toEqual([{ name: 'Storage', valueText: percentage, color }]);
         expect(container.querySelector('button')?.textContent).toBe(`Storage${numbers}`);
     });
 
-    test(`the ${budget} warning ${nearlyFull ? 'shows' : 'stays away'}`, async () => {
+    test(`the ${budget} warning ${color === 'red' ? 'shows' : 'stays away'}`, async () => {
         size = stored;
         const { container } = await renderInDocument(<StorageUsage budget={budget} onlyWhenNearlyFull />);
-        expect(barsOf(container)).toHaveLength(nearlyFull ? 1 : 0);
+        expect(barsOf(container)).toHaveLength(color === 'red' ? 1 : 0);
     });
 });
 
@@ -96,8 +98,8 @@ test.each([
 test('Admin shows a bar per limit, each with its own numbers and color, and no total', async () => {
     const { container } = await renderInDocument(<StorageUsageBars data={FULL_DRIVE} />);
     expect(barsOf(container)).toEqual([
-        { name: 'Mail', valueText: '5%', red: false },
-        { name: 'Drive', valueText: '100%', red: true },
+        { name: 'Mail', valueText: '5%', color: null },
+        { name: 'Drive', valueText: '100%', color: 'red' },
     ]);
     expect(container.textContent).toBe('Mail5.00 MB / 100.00 MBDrive500.00 MB / 500.00 MB');
 });

@@ -47,4 +47,4 @@ If you see **Failed to send email**, the server couldn't take the message at all
 
 ## Your mail storage is full
 
-**Adding an attachment fails** with **Not enough storage left**. Your mail, contacts, and calendar share one storage limit. When it is nearly full, a **Storage** bar at the bottom of the sidebar in Mail shows how much you have used. Empty your **Trash** and **Spam** folders, or delete old messages with large attachments, then try again.
+**Adding an attachment fails** with **Not enough storage left**. Your mail, contacts, and calendar share one storage limit. Empty your **Trash** and **Spam** folders, or delete old messages with large attachments, then try again.

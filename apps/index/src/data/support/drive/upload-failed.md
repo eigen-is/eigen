@@ -18,7 +18,7 @@ When an upload fails, a card at the bottom right of the screen shows **Upload fa
 
 **Not enough storage left** means the drive has reached its storage quota, even if the file is small. A file larger than the space that is left fails part way through with **Upload too large**.
 
-The **Storage** bar at the bottom of the sidebar in Drive shows how much of your own drive you have used, and its maximum. It is about your own drive, also while a team drive is open.
+The **Storage** bar at the bottom of the sidebar in Drive shows how full your own drive is, also while you are in a team drive.
 
 Free up space by permanently deleting files you no longer need. See [Delete files and use the Trash](/support/drive/use-the-trash). If you need more, ask your administrator.
 
