@@ -343,7 +343,7 @@ In New event and Edit event a new start date moves the end by as many days, so a
 
 A date input reads as empty while any part of its date is missing, so `DateField` keeps an emptied box to itself and hands the form only whole dates: an empty date would give the repeat picker an invalid start to read a weekday from.
 
-The Repeat select offers presets, some named after the start date, and as its last row **Custom…**, which opens a Custom recurrence dialog like Google Calendar's over the event form (`custom-recurrence-dialog.tsx`). `recurrence-rule.ts` turns a rule into that dialog's fields and back, and a custom pick that equals a preset shows as the preset.
+The Repeat select offers presets, some named after the start date, and as its last row **Custom…**, which opens a Custom recurrence dialog like Google Calendar's over the event form (`custom-recurrence-dialog.tsx`). `recurrence-rule.ts` turns a rule into that dialog's fields and back, and a pick of one of the start's own choices that is also a preset shows as the preset. The select compares the text, so a rule another app spelled differently, such as `BYDAY=4TH` for `BYDAY=+4TH` or `BYMONTHDAY=24;BYMONTH=12`, stays a "Custom: …" row.
 
 The days of a rule are carried as its own text, the rule without its `INTERVAL`, `COUNT` and `UNTIL`, so a new interval or end keeps them, whatever another app wrote. A list of what the dialog can keep would miss a shape, and a missed one moves the whole series. For a day, a month and a year each choice under **Repeat on** is such a text. The choices are those of the start date, and the rule's own when it says something else, named by `rruleToText` ("Monthly on the 1st and 15th") and already picked. When it says the same in other words, as `BYDAY=TH;BYSETPOS=4` does on a fourth Thursday, it takes that choice's place and stays as it was written. A day and a year show the field only when there is something to choose. A week shows its days as toggles, and other days than the rule had write a new `BYDAY` and drop a `BYSETPOS`, which counted among the old ones. A rule of another frequency, such as hourly, opens as a new weekly one, and Done with nothing changed keeps it.
 
@@ -353,7 +353,7 @@ The event card, an invitation mail, the select's row for any other rule and the 
 
 Accepted: a user who moves a date and changes the interval or the end in one save gets the days the dialog names, so the opened date can fall outside them; a preset in the select takes the new day. Taking the start date's day instead would move the whole series when the opened date is one that was moved. Reopen if users report an event on its old day.
 
-Accepted: a rule that names no day, such as a bare `FREQ=MONTHLY`, repeats on its series' first day, and the dialog knows only the opened date. On a date moved by hand in an earlier save it names the moved day, while the series stays on its own. Reopen if users report a wrong day there.
+Accepted: a rule that names no day, such as a bare `FREQ=MONTHLY`, repeats on its series' first day, and the dialog knows only the opened date. On a date moved by hand in an earlier save it names the moved day, while the series stays on its own. A weekday added there to a bare `FREQ=WEEKLY` writes the weekday shown beside it, so the series leaves its own day. Reopen if users report a wrong day there.
 
 Accepted: Enter in an emptied date box saves the event with the date from before the box was emptied. Reopen if it surprises people.
 

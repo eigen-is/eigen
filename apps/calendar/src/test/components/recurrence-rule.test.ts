@@ -38,6 +38,11 @@ describe('a rule and its fields', () => {
             'FREQ=WEEKLY;BYDAY=FR,MO',
             { ...weekly, weekdays: [0, 4], rules: { ...RULES, week: 'FREQ=WEEKLY;BYDAY=FR,MO' } },
         ],
+        [
+            'a weekday of a month, which the toggles of a week leave out',
+            'FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2',
+            { ...daily, unit: 'month', rules: { ...RULES, month: 'FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2' } },
+        ],
         // 25 March 23:59:59 in New York.
         ['an instant', 'FREQ=DAILY;UNTIL=20270326T035959Z', { ...daily, ends: 'on', until: '2027-03-25' }],
     ])('%s', (_name, rule, fields) => {

@@ -90,10 +90,13 @@ test('the fields make the rule', async () => {
     expect(onDone.mock.calls).toEqual([['FREQ=WEEKLY;BYDAY=MO,TH;INTERVAL=2;COUNT=6']]);
 });
 
-test('a month offers its days, and shows no weekdays', async () => {
+test('a month offers its days, the one it opened with too, and shows no weekdays', async () => {
     await open('FREQ=MONTHLY;BYMONTHDAY=20');
     expect(field('Repeat on').textContent).toBe('Monthly on day 20');
     expect(pressedDays()).toEqual([]);
+    await pickOption(field('Repeat on'), 'Monthly on the fourth Thursday');
+    await pickOption(field('Repeat on'), 'Monthly on day 20');
+    expect(field('Repeat on').textContent).toBe('Monthly on day 20');
     await pickOption(field('Repeat on'), 'Monthly on the fourth Thursday');
     await done();
     expect(onDone.mock.calls).toEqual([['FREQ=MONTHLY;BYDAY=+4TH']]);
@@ -126,6 +129,8 @@ test('a year offers its days only when the rule has one of its own', async () =>
 test('a weekday turned off and on again changes nothing, and another one keeps the rest of the rule', async () => {
     const rule = 'FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,TH;WKST=SU';
     await open(rule);
+    // The toggles alone, no list of choices beside them.
+    expect(document.querySelector('[role="dialog"]')?.textContent?.match(/Repeat on/g)).toHaveLength(1);
     await click('Sunday');
     await click('Sunday');
     await done();

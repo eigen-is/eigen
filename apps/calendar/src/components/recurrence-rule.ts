@@ -1,7 +1,8 @@
 // A repeat rule as the Custom recurrence dialog's fields, read from the rule the event form holds and written back as
 // one. The days of a rule are carried as its own text, so a new interval or end keeps them, whatever another app wrote.
-// It words a choice as the Repeat select words its presets, and a custom pick that says what a preset says is that
-// preset. A last day is written as a date, and the server makes it what the series needs.
+// It words a choice as the Repeat select words its presets, and writes a choice of the start as the preset is written,
+// so the select shows it as that preset. The same rule in another app's spelling stays a row of its own there. A last
+// day is written as a date, and the server makes it what the series needs.
 
 import {
     addDays,
@@ -77,7 +78,7 @@ export function readRecurrence(rrule: string | null, startDate: Date, timezone: 
         interval: options.interval ?? 1,
         unit,
         weekdays: (unit === 'week' && weekdays.length > 0 ? weekdays : [startDay]).map(({ weekday }) => weekday).sort(),
-        rules: own ? { ...rules, [own]: withoutParts(rule, /^(INTERVAL|COUNT|UNTIL)=/i) } : rules,
+        rules: own ? { ...rules, [own]: withoutParts(rule, /^(INTERVAL|COUNT|UNTIL)=/) } : rules,
         ends: options.count ? 'after' : options.until ? 'on' : 'never',
         ...(options.count && { count: options.count }),
         ...(options.until && { until: occurrenceDateToString(options.until) }),
@@ -98,7 +99,7 @@ export function writeRecurrence({ interval, unit, rules, ends, until, count }: R
 // The weekly rule on other weekdays than it opened with. A BYSETPOS counted among the old ones, so it goes with them.
 export function weeklyRule({ weekdays, rules }: CustomRecurrence, picked: readonly number[]): string {
     if (String(picked) === String(weekdays)) return rules.week;
-    const kept = withoutParts(rules.week, /^(BYDAY|BYSETPOS)=/i);
+    const kept = withoutParts(rules.week, /^(BYDAY|BYSETPOS)=/);
     // The dialog asks for a first day while none is picked.
     return picked.length > 0 ? `${kept};BYDAY=${picked.map((day) => new Weekday(day))}` : kept;
 }
@@ -110,7 +111,7 @@ export function repeatChoices(unit: RepeatUnit, opened: CustomRecurrence, startD
     const own = opened.rules[unit];
     const choices = startRules(startDate)[unit].map(repeatChoice);
     // A rule that names no day repeats on the day of its start.
-    const { label } = /BY/i.test(own) ? repeatChoice(own) : choices[0];
+    const { label } = own.includes('BY') ? repeatChoice(own) : choices[0];
     const same = choices.findIndex((choice) => choice.label === label);
     return same === -1 ? [...choices, { value: own, label }] : choices.with(same, { value: own, label });
 }
