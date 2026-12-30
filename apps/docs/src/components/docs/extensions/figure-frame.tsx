@@ -245,9 +245,6 @@ export function useFigureResize<T extends FigureSize>({
     return { preview, onTransform, onCommit, onGestureEnd };
 }
 
-// Screen px a press on a box's text travels before it drags the box, so a hand's jitter of 3 px is still a click.
-const TEXT_DRAG_THRESHOLD_PX = 4;
-
 // A drag of a figure in front of or behind the text previews its travel in page px and writes once, at the release.
 // With `onClick`, a press that stays under the threshold moves nothing and is a click.
 function useFigureMove({ editor, getPos, selected }: Pick<NodeViewProps, 'editor' | 'getPos' | 'selected'>): {
@@ -270,7 +267,6 @@ function useFigureMove({ editor, getPos, selected }: Pick<NodeViewProps, 'editor
         let moved: FigureShift | null = null;
         // It prevents the press, so ProseMirror sees no mousedown and neither selects text nor starts the browser's drag.
         startDrag(e, {
-            threshold: onClick ? TEXT_DRAG_THRESHOLD_PX : 0,
             move: (at) => {
                 moved = { dx: (at.clientX - e.clientX) / scale, dy: (at.clientY - e.clientY) / scale };
                 setTravel(moved);

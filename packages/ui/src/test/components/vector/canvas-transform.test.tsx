@@ -1,12 +1,12 @@
-// A turn or a resize of a shape by its grips, on the real canvas over a real document. It stores only what the gesture
-// changed, so a colleague's change of the same shape meanwhile stays, and it is one undo step that takes back only
-// yours.
+// A move, a turn or a resize of a shape, on the real canvas over a real document. A grip works from its first pixel, and
+// a move starts after 5 px on screen, so a shaky click writes nothing. A turn or a resize stores only what it changed, so
+// a colleague's change of the same shape meanwhile stays, and it is one undo step that takes back only yours.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { NewVectorElement, VectorElementPatch } from '@workspace/lib/vector';
 import { offlinePresence } from '../../awareness-peers';
 import { CANVAS_PROPS } from '../../canvas-props';
 import { colleague, loadedCollabDoc } from '../../collab-doc';
-import { pointer } from '../../crop-gestures';
+import { drag, pointer } from '../../crop-gestures';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
@@ -109,4 +109,50 @@ test('a resize of a line stretches its points with its box', async () => {
     await pointer('pointerup', document, 100, 0);
     expect(stored()).toEqual({ ...BOX, width: 200 });
     expect(readVectorFromDoc(doc).elements[0]).toMatchObject({ points: '[[0,0],[100,60],[200,0]]' });
+});
+
+test('a grip dragged 1 px resizes by 1 px', async () => {
+    await drag(grips()[7], 1, 0);
+    expect(stored()).toEqual({ ...BOX, width: 101 });
+});
+
+const canvas = () => document.querySelector('.origin-top-left')?.parentElement;
+// Presses the box at 60, 50 and lets go after the pointer was at each `x`.
+async function moveBox(xs: number[], init: PointerEventInit = {}) {
+    await pointer('pointerdown', canvas(), 60, 50, init);
+    for (const x of xs) await pointer('pointermove', canvas(), x, 50, init);
+    await pointer('pointerup', canvas(), xs.at(-1), 50, init);
+}
+const boxes = () => readVectorFromDoc(doc).elements.length;
+
+test.each([
+    ['a press', {}],
+    ['a press with Alt, which duplicates,', { altKey: true }],
+])('%s that shakes 3 px writes nothing and leaves no undo step', async (_, init) => {
+    await moveBox([62, 63], init);
+    expect([boxes(), stored(), undoManager.undoStack.length]).toEqual([1, BOX, 0]);
+    await moveBox([80], init);
+    expect(undoManager.undoStack.length).toBe(1);
+});
+
+test('a move past 5 px that comes back lands 1 px from where it was', async () => {
+    await moveBox([66, 61]);
+    expect(stored()).toEqual({ ...BOX, x: 11 });
+});
+
+test('the 5 px are the screen’s, on a canvas zoomed in or out', async () => {
+    // happy-dom's WheelEvent drops the modifier and the pointer's place, which a zoom reads.
+    const zoom = (deltaY: number) => {
+        const event = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true });
+        Object.defineProperties(event, { ctrlKey: { value: true }, clientX: { value: 0 }, clientY: { value: 0 } });
+        return act(async () => void canvas()?.dispatchEvent(event));
+    };
+    // Each step is a tenth of the drawing's own size.
+    for (let i = 0; i < 4; i++) await zoom(-10);
+    await moveBox([66]);
+    expect(stored()?.x).toBeCloseTo(BOX.x + 6 / 1.4, 6);
+    await undo();
+    for (let i = 0; i < 8; i++) await zoom(10);
+    await moveBox([64]);
+    expect(stored()).toEqual(BOX);
 });

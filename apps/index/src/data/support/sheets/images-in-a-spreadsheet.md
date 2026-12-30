@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, images, pictures, media]
 related: [sheets/get-started, sheets/export-spreadsheet]
 order: 145
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 Put a picture on top of a spreadsheet. It floats over the grid, and you move and size it with the mouse or with the panel on the right.
@@ -24,7 +24,7 @@ Sheets keeps its own copy of the image, so changing or deleting the original in 
 
 Click an image to select it. A frame with handles appears around it.
 
-- Drag the image to move it.
+- Drag the image to move it. For small steps, press an arrow key to move it 1 pixel, or **Shift** with an arrow key to move it 5 pixels.
 - Drag a corner or edge handle to resize it. A corner keeps the width and height in proportion.
 - Drag the round handle above the image to rotate it.
 

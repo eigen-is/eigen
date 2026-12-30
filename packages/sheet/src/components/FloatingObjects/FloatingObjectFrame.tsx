@@ -1,6 +1,6 @@
-// One image or chart on the grid: select, move, resize, rotate, Escape, Delete and the menu, the same for both kinds.
-// The kind draws only its content. While an image is being cropped, the crop's handles and keys take the place of the
-// ring's. Each gesture previews locally and writes once, at its end.
+// One image or chart on the grid: select, move, also with the arrow keys, resize, rotate, Escape, Delete and the menu, the
+// same for both kinds. The kind draws only its content. While an image is being cropped, the crop's handles and keys take
+// the place of the ring's. Each gesture previews locally and writes once, at its end.
 
 import type { FloatingRecordItem } from '@workspace/lib/sheets';
 import { sheetFloatingBox } from '@workspace/lib/sheets';
@@ -36,7 +36,7 @@ type FloatingObjectFrameProps = {
     cropSrc: string | undefined;
     // Starts or ends crop mode, where the object can be cropped.
     onCrop: (() => void) | undefined;
-    // Before each arrow key's move of the picture, so a run of them is one undo step.
+    // Before each arrow key's move of the object, or of the picture in its crop, so a run of them is one undo step.
     beginNudge: () => void;
     longPress: ReturnType<ReturnType<typeof useLongPress<FloatingRecordItem>>['bind']>;
     onContextMenu: (e: React.MouseEvent) => void;
@@ -85,7 +85,6 @@ export function FloatingObjectFrame({
         if (!getContext().allowEdit) return;
         let latest: Box = stored;
         startDrag(e, {
-            threshold: 0,
             move: (at) => {
                 latest = {
                     ...stored,
@@ -105,21 +104,29 @@ export function FloatingObjectFrame({
         setContext((ctx, apply) => cropFloatingImage(ctx, apply, id, change, start));
 
     const onKeyDown = (e: React.KeyboardEvent) => {
-        const arrow = cropping && ARROW_KEYS.find(([key]) => key === e.key);
+        const arrow = ARROW_KEYS.find(([key]) => key === e.key);
+        const modified = e.metaKey || e.ctrlKey || e.altKey;
         if (e.key === 'Delete' || e.key === 'Backspace') {
             setContext((ctx, apply) => deleteFloatingObject(ctx, apply, ref));
         } else if (e.key === 'Enter' && onCrop) {
             onCrop();
         } else if (e.key === 'Escape') {
-            if (cropping) onCrop?.();
-            else setContext(deselectFloatingObject);
-        } else if (arrow) {
-            // With another modifier it is no nudge, and it must not move the cell under the picture either.
-            if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+            if (cropping) {
+                onCrop?.();
+            } else {
+                setContext(deselectFloatingObject);
+                // Left here, the focus would send the next arrow or Delete to an object no longer selected.
+                getContext().getRefs().cellInput.current?.focus({ preventScroll: true });
+            }
+        } else if (arrow && (cropping || (allowEdit && !modified))) {
+            // With another modifier it is no nudge, and in a crop it must not move the cell under the picture either.
+            if (!modified) {
                 const [, x, y] = arrow;
                 const step = e.shiftKey ? NUDGE_STEP_LARGE : NUDGE_STEP;
+                const [dx, dy] = [x * step, y * step];
                 beginNudge();
-                crop({ kind: 'photo', dx: x * step, dy: y * step });
+                if (cropping) crop({ kind: 'photo', dx, dy });
+                else commitBox({ ...stored, x: stored.x + dx, y: stored.y + dy }, stored);
             }
         } else {
             // A letter would open the cell under the picture.
