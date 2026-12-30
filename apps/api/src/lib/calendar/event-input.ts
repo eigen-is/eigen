@@ -18,11 +18,12 @@ import type { AttendeeInput, CreateEventArgs, EventDataInput } from './types';
 // A file states a year in four digits, and a day of room keeps every zone's clock and an all-day end within them.
 const LAST_END = Date.UTC(9999, 11, 31);
 
-// What a create refuses before it writes anything, so a refused event leaves the collection untouched.
+// What an event write refuses before it writes anything, so a refused one leaves the collection untouched.
 export function validateEventInput(input: { rrule?: string | null; startTime: Date; endTime: Date }): void {
     const { rrule, startTime, endTime } = input;
     if (rrule) {
-        // The file is written through ical.js, which refuses values rrule reads, such as a 40th day of the month.
+        // `new RRule` refuses what parseString lets through, such as BYSETPOS=0, and ical.js, which writes the file, values
+        // rrule reads, such as a 40th day of the month.
         try {
             new RRule(RRule.parseString(rrule));
             ICAL.Recur.fromString(rrule);

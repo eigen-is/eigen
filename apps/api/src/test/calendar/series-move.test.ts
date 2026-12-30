@@ -110,6 +110,44 @@ async function editedSeries(o: Organizer): Promise<CalendarEvent> {
     return findOrFail(await o.calendar.getEventsByUid(master.uid), (e) => e.id === master.id);
 }
 
+// Three Mondays from 4 January as a file states them, with an edited RDATE on Thursday the 7th and the 11th renamed.
+async function rdateSeries(o: Organizer): Promise<CalendarEvent> {
+    const body = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//x//x//EN',
+        'BEGIN:VEVENT',
+        'UID:rdate@eigen',
+        'DTSTAMP:20261201T000000Z',
+        `DTSTART;TZID=${TZ}:20270104T100000`,
+        `DTEND;TZID=${TZ}:20270104T110000`,
+        'RRULE:FREQ=WEEKLY;COUNT=3',
+        `RDATE;TZID=${TZ}:20270107T100000`,
+        'SUMMARY:Weekly',
+        'END:VEVENT',
+        'BEGIN:VEVENT',
+        'UID:rdate@eigen',
+        'DTSTAMP:20261201T000000Z',
+        `RECURRENCE-ID;TZID=${TZ}:20270107T100000`,
+        `DTSTART;TZID=${TZ}:20270107T120000`,
+        `DTEND;TZID=${TZ}:20270107T130000`,
+        'SUMMARY:Extra',
+        'END:VEVENT',
+        'BEGIN:VEVENT',
+        'UID:rdate@eigen',
+        'DTSTAMP:20261201T000000Z',
+        `RECURRENCE-ID;TZID=${TZ}:20270111T100000`,
+        `DTSTART;TZID=${TZ}:20270111T100000`,
+        `DTEND;TZID=${TZ}:20270111T110000`,
+        'SUMMARY:Renamed',
+        'END:VEVENT',
+        'END:VCALENDAR',
+        '',
+    ].join('\r\n');
+    expect((await putResource(o.calendar, o.calendarId, 'rdate.ics', body)).ok).toBe(true);
+    return findOrFail(await o.calendar.getEventsByUid('rdate@eigen'), (e) => !e.parentEventId);
+}
+
 // "All events" as Edit event saves it: the new times and zone, and a rule only when the user picked one.
 async function moveSeries(o: Organizer, opened: CalendarEvent, to: Partial<CalendarEvent>): Promise<CalendarEvent> {
     const master = findOrFail(await o.calendar.getEventsByUid(opened.uid), (e) => e.id === opened.id);
@@ -272,40 +310,7 @@ describe('A series that moves takes its edited and cancelled dates along', () =>
 
     test('an edited RDATE is no date of the rule and stays as it was', async () => {
         const o = await organizer();
-        const body = [
-            'BEGIN:VCALENDAR',
-            'VERSION:2.0',
-            'PRODID:-//x//x//EN',
-            'BEGIN:VEVENT',
-            'UID:rdate@eigen',
-            'DTSTAMP:20261201T000000Z',
-            `DTSTART;TZID=${TZ}:20270104T100000`,
-            `DTEND;TZID=${TZ}:20270104T110000`,
-            'RRULE:FREQ=WEEKLY;COUNT=3',
-            `RDATE;TZID=${TZ}:20270107T100000`,
-            'SUMMARY:Weekly',
-            'END:VEVENT',
-            'BEGIN:VEVENT',
-            'UID:rdate@eigen',
-            'DTSTAMP:20261201T000000Z',
-            `RECURRENCE-ID;TZID=${TZ}:20270107T100000`,
-            `DTSTART;TZID=${TZ}:20270107T120000`,
-            `DTEND;TZID=${TZ}:20270107T130000`,
-            'SUMMARY:Extra',
-            'END:VEVENT',
-            'BEGIN:VEVENT',
-            'UID:rdate@eigen',
-            'DTSTAMP:20261201T000000Z',
-            `RECURRENCE-ID;TZID=${TZ}:20270111T100000`,
-            `DTSTART;TZID=${TZ}:20270111T100000`,
-            `DTEND;TZID=${TZ}:20270111T110000`,
-            'SUMMARY:Renamed',
-            'END:VEVENT',
-            'END:VCALENDAR',
-            '',
-        ].join('\r\n');
-        expect((await putResource(o.calendar, o.calendarId, 'rdate.ics', body)).ok).toBe(true);
-        const master = findOrFail(await o.calendar.getEventsByUid('rdate@eigen'), (e) => !e.parentEventId);
+        const master = await rdateSeries(o);
         await moveSeries(o, master, later(master, HOUR));
         expect(await fileLines(o.calendar, o.calendarId, 'RECURRENCE-ID', 'DTSTART;')).toEqual([
             `DTSTART;TZID=${TZ}:20270104T110000`,
@@ -313,6 +318,21 @@ describe('A series that moves takes its edited and cancelled dates along', () =>
             `DTSTART;TZID=${TZ}:20270107T120000`,
             `RECURRENCE-ID;TZID=${TZ}:20270111T110000`,
             `DTSTART;TZID=${TZ}:20270111T110000`,
+        ]);
+    });
+
+    test('a later end picked on an edited RDATE is saved, and the RDATE stays', async () => {
+        const o = await organizer();
+        const { id } = await rdateSeries(o);
+        const picked = { scope: 'all' as const, occurrence: '2027-01-07', rrule: 'FREQ=WEEKLY;COUNT=5' };
+        await o.calendar.updateEvent(o.calendarId, id, picked, o.user);
+        expect(await shown(o.calendar, o.calendarId)).toEqual([
+            '2027-01-04T09:00:00.000Z Weekly',
+            '2027-01-07T11:00:00.000Z Extra',
+            '2027-01-11T09:00:00.000Z Renamed',
+            '2027-01-18T09:00:00.000Z Weekly',
+            '2027-01-25T09:00:00.000Z Weekly',
+            '2027-02-01T09:00:00.000Z Weekly',
         ]);
     });
 
