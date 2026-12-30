@@ -111,8 +111,13 @@ export function FloatingObjectFrame({
         } else if (e.key === 'Enter' && onCrop) {
             onCrop();
         } else if (e.key === 'Escape') {
-            if (cropping) onCrop?.();
-            else setContext(deselectFloatingObject);
+            if (cropping) {
+                onCrop?.();
+            } else {
+                setContext(deselectFloatingObject);
+                // Left here, the focus would send the next arrow or Delete to an object no longer selected.
+                getContext().getRefs().cellInput.current?.focus({ preventScroll: true });
+            }
         } else if (arrow && (cropping || (allowEdit && !modified))) {
             // With another modifier it is no nudge, and in a crop it must not move the cell under the picture either.
             if (!modified) {

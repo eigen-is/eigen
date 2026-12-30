@@ -550,12 +550,16 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         }
     });
 
-    test('Escape lets go of it', async () => {
-        const { frame, content, reported } = await mount();
+    test('Escape lets go of it, and the next keys go to the grid', async () => {
+        const { frame, content, record, reported } = await mount();
         await click(content(id));
         await key(document.activeElement ?? document.body, { key: 'Escape' });
         expect(frame(id)?.getAttribute('data-active')).toBeNull();
         expect(reported.at(-1)).toBeNull();
+        for (const next of ['ArrowRight', 'Delete']) {
+            await key(document.activeElement ?? document.body, { key: next });
+            expect(record(id)).toEqual(object);
+        }
     });
 
     test('a viewer selects it with no grips, and its menu has only the download row', async () => {
