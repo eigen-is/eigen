@@ -140,7 +140,6 @@ export function replaceCells(
         const sheet = ctx.book.sheet(sheetId);
         if (!sheet || sheet.hasFormula(r, c)) continue;
         const text = matchText(sheet, r, c);
-        regex.lastIndex = 0;
         // A function replacement takes the text as it is, so a $1 stays a $1.
         const replaced = text.replace(regex, (match) =>
             preserveCase ? applyPreserveCase(match, replacement) : replacement,
