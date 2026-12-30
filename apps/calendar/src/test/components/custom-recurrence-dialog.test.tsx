@@ -72,8 +72,8 @@ test('with no rule it opens weekly on the weekday of the start, and Done picks t
     expect(onDone.mock.calls).toEqual([['FREQ=WEEKLY;BYDAY=TH']]);
 });
 
-test('Done with nothing changed keeps a rule the dialog cannot show whole', async () => {
-    const rule = 'WKST=SU;FREQ=MONTHLY;BYDAY=TH;BYSETPOS=2';
+test('Done with nothing changed keeps a rule of a frequency the dialog does not have', async () => {
+    const rule = 'FREQ=HOURLY;INTERVAL=4';
     await open(rule);
     await done();
     expect(onDone.mock.calls).toEqual([[rule]]);
@@ -87,7 +87,7 @@ test('the fields make the rule', async () => {
     await click('After');
     await type('Occurrences', '6');
     await done();
-    expect(onDone.mock.calls).toEqual([['FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;COUNT=6']]);
+    expect(onDone.mock.calls).toEqual([['FREQ=WEEKLY;BYDAY=MO,TH;INTERVAL=2;COUNT=6']]);
 });
 
 test('a month offers its days, and shows no weekdays', async () => {
@@ -97,6 +97,43 @@ test('a month offers its days, and shows no weekdays', async () => {
     await pickOption(field('Repeat on'), 'Monthly on the fourth Thursday');
     await done();
     expect(onDone.mock.calls).toEqual([['FREQ=MONTHLY;BYDAY=+4TH']]);
+});
+
+test.each([
+    ['FREQ=MONTHLY;BYMONTHDAY=1,15', 'Monthly on the 1st and 15th'],
+    ['FREQ=MONTHLY', 'Monthly on day 24'],
+])('%s shows its days picked, and a new end keeps them', async (rule, label) => {
+    await open(rule);
+    expect(field('Repeat on').textContent).toBe(label);
+    await pickOption(field('Unit'), 'day');
+    await pickOption(field('Unit'), 'month');
+    await click('After');
+    await done();
+    expect(onDone.mock.calls).toEqual([[`${rule};COUNT=12`]]);
+});
+
+test('a year offers its days only when the rule has one of its own', async () => {
+    await open('FREQ=YEARLY;BYMONTH=11;BYDAY=4TH');
+    expect(field('Repeat on').textContent).toBe('Every November on the fourth Thursday');
+    await pickOption(field('Repeat on'), 'Annually on 24 December');
+    await done();
+    expect(onDone.mock.calls).toEqual([['FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=24']]);
+    await unmount();
+    await open('FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=24');
+    expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('Repeat on');
+});
+
+test('a weekday turned off and on again changes nothing, and another one keeps the rest of the rule', async () => {
+    const rule = 'FREQ=WEEKLY;INTERVAL=2;BYDAY=SU,TH;WKST=SU';
+    await open(rule);
+    await click('Sunday');
+    await click('Sunday');
+    await done();
+    await unmount();
+    await open(rule);
+    await click('Monday');
+    await done();
+    expect(onDone.mock.calls).toEqual([[rule], ['FREQ=WEEKLY;WKST=SU;BYDAY=MO,TH,SU;INTERVAL=2']]);
 });
 
 test('no weekday picked says so after Done, and the first day has the focus', async () => {

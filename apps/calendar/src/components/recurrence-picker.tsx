@@ -3,11 +3,10 @@
 // last date reads in.
 
 import { nthWeekdayOfMonth, rruleToText } from '@workspace/lib/calendar';
-import { formatMonth } from '@workspace/lib/date';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { useState } from 'react';
 import { CustomRecurrenceDialog } from './custom-recurrence-dialog';
-import { DAY_NAMES, monthlyOption, weekdayOf, yearlyOn } from './recurrence-rule';
+import { DAY_NAMES, repeatChoice, weekdayOf, yearlyRule } from './recurrence-rule';
 
 type RecurrencePickerProps = {
     value: string | null;
@@ -25,8 +24,6 @@ export function RecurrencePicker({ value, onChange, startDate, timezone, disable
     // The custom rule a later pick replaced, so it can be picked back.
     const [replaced, setReplaced] = useState<string>();
     const weekday = weekdayOf(startDate);
-    const dayOfMonth = startDate.getDate();
-    const monthly = monthlyOption(weekday.nth(nthWeekdayOfMonth(dayOfMonth)));
 
     // As the server's iCal reader prints a saved rule, so one finds its preset by plain comparison.
     const presets = [
@@ -42,14 +39,8 @@ export function RecurrencePicker({ value, onChange, startDate, timezone, disable
             label: `Weekly on ${DAY_NAMES[weekday.weekday]}`,
             value: `FREQ=WEEKLY;BYDAY=${weekday}`,
         },
-        {
-            label: monthly.label,
-            value: `FREQ=MONTHLY;${monthly.value}`,
-        },
-        {
-            label: `Annually on ${dayOfMonth} ${formatMonth(startDate, 'long')}`,
-            value: `FREQ=YEARLY;${yearlyOn(startDate)}`,
-        },
+        repeatChoice(`FREQ=MONTHLY;BYDAY=${weekday.nth(nthWeekdayOfMonth(startDate.getDate()))}`),
+        repeatChoice(yearlyRule(startDate)),
         {
             label: 'Every weekday (Monday to Friday)',
             value: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR',

@@ -235,7 +235,7 @@ export function wallClockRule(rrule: string, tz: string | null): Partial<Options
 }
 
 // A day's place in its month in words, counted from the end when negative.
-export const POSITIONS: ReadonlyMap<number, string> = new Map([
+const POSITIONS = new Map([
     [1, 'first'],
     [2, 'second'],
     [3, 'third'],
