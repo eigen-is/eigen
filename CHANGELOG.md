@@ -19,6 +19,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Names with accents** — in address fields, chat mentions, comments and Admin, typing zoe also finds Zoë
 - **Restoring an account from a backup** — a deleted member who is restored can't sign in until an admin clicks **Reactivate**, and **Shared with me** in Drive also lists what your teams were given since the backup. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Dates in a Sheets filter** — type `2023-04` or `2023-03-16` in the **Filter by values** box, and every matching day shows. Before, only the first date of each year did. Thanks to [Jay](https://github.com/jay23606)
+- **Split text in Sheets** — a cell without the separator stays as it is, so a long number keeps all its digits and a formula stays a formula. Thanks to [Jeba Kishore J](https://github.com/jebakishore509-sys)
 
 ## [0.6.0] - 2026-12-29
 

@@ -100,7 +100,7 @@ export function moveCells(ctx: Context, apply: Apply, id: string, from: Rect, to
 }
 
 // Split text: each text of the first selected column cut at the pattern, its pieces written across `width` columns, a
-// short row's rest emptied. A row whose cell is empty is left as it is, as Excel leaves it.
+// short row's rest emptied. A cell of one piece is not written: it can show a rounded number or a formula's result.
 export function splitText(ctx: Context, apply: Apply, pattern: string, width: number): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const selection = ctx.selections?.[0];
@@ -113,7 +113,8 @@ export function splitText(ctx: Context, apply: Apply, pattern: string, width: nu
     for (const [first, last] of runsOutside(top, bottom, filteredRows(sheet))) {
         for (const { r } of sheet.values([first, column, last, column])) {
             const pieces = split(r);
-            for (let at = 0; at < width; at += 1) typed.push([r, column + at, pieces[at] ?? '']);
+            if (pieces.length > 1) typed.push([r, column, pieces[0]]);
+            for (let at = 1; at < width; at += 1) typed.push([r, column + at, pieces[at] ?? '']);
         }
     }
     const ops = typedCells(ctx.book, sheet, typed);
@@ -139,7 +140,6 @@ export function replaceCells(
         const sheet = ctx.book.sheet(sheetId);
         if (!sheet || sheet.hasFormula(r, c)) continue;
         const text = matchText(sheet, r, c);
-        regex.lastIndex = 0;
         // A function replacement takes the text as it is, so a $1 stays a $1.
         const replaced = text.replace(regex, (match) =>
             preserveCase ? applyPreserveCase(match, replacement) : replacement,
