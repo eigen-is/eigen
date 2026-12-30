@@ -14,11 +14,11 @@ import { useWorkbook, WorkbookContext } from '../../context';
 import { freezeAtFocus, showSheet } from '../../state/writers/layout';
 
 export function ViewMenu() {
-    const { setContext } = useContext(WorkbookContext);
+    const { saveThen } = useContext(WorkbookContext);
     const book = useWorkbook((c) => c.book);
 
     const freeze = (rows: boolean, columns: boolean) => () =>
-        setContext((ctx, apply) => freezeAtFocus(ctx, apply, rows, columns));
+        saveThen((ctx, apply) => freezeAtFocus(ctx, apply, rows, columns));
 
     const hidden = book.sheets().filter(({ fields }) => fields.hide === 1);
 
@@ -48,9 +48,7 @@ export function ViewMenu() {
                             {hidden.map((sheet) => (
                                 <DropdownMenuItem
                                     key={sheet.id}
-                                    onClick={() =>
-                                        setContext((draftCtx, apply) => showSheet(draftCtx, apply, sheet.id))
-                                    }
+                                    onClick={() => saveThen((draftCtx, apply) => showSheet(draftCtx, apply, sheet.id))}
                                 >
                                     {sheet.fields.name}
                                 </DropdownMenuItem>

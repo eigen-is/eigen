@@ -48,7 +48,6 @@ import { useEditorSelectionStyle } from '../../hooks/useEditorSelectionStyle';
 import { anchorLook, HORIZONTAL_ALIGNS, NUMBER_MENU_PRESETS, SHEET_HOTKEYS, VERTICAL_ALIGNS } from '../../state';
 import type { MergeType } from '../../state/writers/looks';
 import { clearFormat, drawBorders, formatCells, mergeCells, toggleLook } from '../../state/writers/looks';
-import { saveEditThen } from '../../state/writers/typing';
 import { CustomCurrencies } from '../FormatDialogs/CustomCurrencies';
 import { CustomDateTimeFormats } from '../FormatDialogs/CustomDateTimeFormats';
 import { CustomNumberFormats } from '../FormatDialogs/CustomNumberFormats';
@@ -393,7 +392,7 @@ function BordersSubmenu() {
 }
 
 function MergeCellsSubmenu() {
-    const { setContext } = useContext(WorkbookContext);
+    const { saveThen } = useContext(WorkbookContext);
 
     return (
         <DropdownMenuSub>
@@ -404,7 +403,7 @@ function MergeCellsSubmenu() {
                 {MERGES.map(({ text, value }) => (
                     <DropdownMenuItem
                         key={value}
-                        onClick={() => saveEditThen(setContext, (ctx, apply) => mergeCells(ctx, apply, value))}
+                        onClick={() => saveThen((ctx, apply) => mergeCells(ctx, apply, value))}
                     >
                         {text}
                     </DropdownMenuItem>
@@ -415,7 +414,7 @@ function MergeCellsSubmenu() {
 }
 
 export function FormatMenu() {
-    const { setContext, refs } = useContext(WorkbookContext);
+    const { setContext, saveThen, refs } = useContext(WorkbookContext);
     const { hooks } = refs;
 
     return (
@@ -436,7 +435,7 @@ export function FormatMenu() {
             <DropdownMenuSeparator />
 
             {hooks.current.onOpenRules && (
-                <DropdownMenuItem onClick={() => hooks.current.onOpenRules?.('conditionalFormat')}>
+                <DropdownMenuItem onClick={() => saveThen(() => hooks.current.onOpenRules?.('conditionalFormat'))}>
                     <Palette className="h-4 w-4" /> Conditional formatting
                 </DropdownMenuItem>
             )}

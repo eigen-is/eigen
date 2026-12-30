@@ -2,9 +2,11 @@ import { afterEach, expect, jest, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, menuRows, openSubmenu, rowLabel } from '@workspace/ui/test/menu-rows';
+import type { Hooks } from '../../../state';
 import type { SheetSpec } from '../../book';
 import { stubMeasuringCanvas } from '../../state/factories/measuring-canvas';
 import { listRule } from '../../state/factories/validations';
+import { workers } from '../../workers';
 
 stubMeasuringCanvas(installHappyDom());
 
@@ -23,9 +25,16 @@ afterEach(async () => {
 const CELLS = '.sheet-cell-table';
 
 // A1 open with the text typed in it, beside B1 with "keep".
-async function mount(text: string, { editor = CELL_EDITOR, ...spec }: Partial<SheetSpec> & { editor?: string } = {}) {
+async function mount(
+    text: string,
+    { editor = CELL_EDITOR, hooks, ...spec }: Partial<SheetSpec> & { editor?: string; hooks?: Hooks } = {},
+) {
     const cells = { B1: 'keep' };
-    const grid = await mountWorkbook([{ id: 's1', name: 'One', cells, ...spec }], () => null);
+    const sheets = [
+        { id: 's1', name: 'One', cells, ...spec },
+        { id: 's2', name: 'Two' },
+    ];
+    const grid = await mountWorkbook(sheets, () => null, hooks);
     unmount = grid.unmount;
     await grid.pressCell(0, 0);
     await grid.type(editor, text);
@@ -225,4 +234,116 @@ test.each<[string, string, (grid: Grid) => Promise<void>, string | boolean | nul
     expect(grid.open()).toEqual([]);
     await grid.enter();
     expect(grid.value(0, 0)).toBe(left);
+});
+
+const fromMenu = (menu: string, row: string, submenu?: string) => async (grid: Grid) => {
+    await grid.openMenu(menu);
+    if (submenu) await openSubmenu(submenu);
+    await clickLabel(row);
+};
+type Row = [string, (grid: Grid) => Promise<void>];
+const fromCell = (row: string) => async (grid: Grid) => {
+    await grid.rightPress(CELL_EDITOR, grid.at(0, 0));
+    await clickLabel(row);
+};
+const fromTab = (row: string) => async (grid: Grid) => {
+    await grid.send('[aria-current="true"][role="button"]', 'contextmenu', { button: 2 });
+    await clickLabel(row);
+};
+
+// A press on the funnel opens the filter's menu and leaves the text open.
+const fromFilter = (button: string) => async (grid: Grid) => {
+    await grid.step((ctx) => {
+        ctx.filterContextMenu = { x: 0, y: 0, col: 1 };
+    });
+    await act(async () =>
+        [...document.querySelectorAll('button')].find(({ textContent }) => textContent === button)?.click(),
+    );
+};
+
+const HOST_ROWS: Row[] = [
+    ['Insert › Image', fromMenu('Insert', 'Image')],
+    ['Insert › Comment', fromMenu('Insert', 'Comment')],
+    ["Insert image in the open cell's own menu", fromCell('Insert image')],
+    ['Data › Data validation', fromMenu('Data', 'Data validation')],
+    ['Format › Conditional formatting', fromMenu('Format', 'Conditional formatting')],
+];
+const ROWS: Row[] = [
+    ...HOST_ROWS,
+    ['View › Freeze', fromMenu('View', 'Freeze to current row', 'Freeze')],
+    ['Insert › Chart', fromMenu('Insert', 'Chart')],
+    ['Edit › Paint format', fromMenu('Edit', 'Paint format')],
+    ['Data › Clear filter', fromMenu('Data', 'Clear filter')],
+];
+const FILTER_ROWS: Row[] = [
+    ["Apply in a filter's menu", fromFilter('Apply')],
+    ["Clear filter in a filter's menu", fromFilter('Clear filter')],
+];
+// The right press that opens a tab's menu saves the text, so only a refused one is still open there.
+const TAB_ROWS: Row[] = [
+    ["Duplicate in a tab's menu", fromTab('Duplicate')],
+    ["Hide in a tab's menu", fromTab('Hide')],
+    ["Move right in a tab's menu", fromTab('Move right')],
+    ["Delete in a tab's menu", fromTab('Delete')],
+];
+// A filter on column B, and a rule on A1 that takes only yes or no when `refused`.
+async function mountRows(refused: boolean) {
+    const asked = mock(() => {});
+    const rule = { ...listRule(['yes', 'no']), reject: 1 as const };
+    const grid = await mount('mine', {
+        hooks: { onInsertImage: asked, onAddComment: asked, onOpenRules: asked },
+        records: {
+            filter: { f: { rect: [0, 1, 1, 1] } },
+            ...(refused && { validation: { v: { ranges: [[0, 0, 0, 0]], order: 'a0', rule } } }),
+        },
+    });
+    // A real worker answers in a later task, never within the click.
+    const choose = async (row: Row[1]) => {
+        workers.keep(true);
+        await row(grid);
+        await act(async () => workers.deliver());
+        workers.keep(false);
+        await grid.shown();
+    };
+    return { ...grid, asked, choose };
+}
+
+test.each([...ROWS, ...FILTER_ROWS])('%s stores the text being typed first', async (_, row) => {
+    const grid = await mountRows(false);
+    await grid.choose(row);
+    expect([grid.open(), grid.value(0, 0)]).toEqual([[], 'mine']);
+});
+
+test.each(HOST_ROWS)('%s asks the host once the text is stored', async (_, row) => {
+    const grid = await mountRows(false);
+    let stored: unknown;
+    grid.asked.mockImplementation(() => {
+        stored = grid.value(0, 0);
+    });
+    await grid.choose(row);
+    expect([grid.asked.mock.calls.length, stored]).toEqual([1, 'mine']);
+});
+
+test.each([...ROWS, ...FILTER_ROWS, ...TAB_ROWS])(
+    '%s does nothing while a rule refuses the text, which stays open to fix',
+    async (_, row) => {
+        const grid = await mountRows(true);
+        await grid.choose(row);
+        expect([grid.text(), grid.open(), grid.batches]).toEqual(['mine', [0, 0], []]);
+        // An open filter menu would take the grid's keys.
+        const { painterSource, filterContextMenu } = grid.context();
+        expect([painterSource, filterContextMenu, grid.asked.mock.calls.length]).toEqual([undefined, undefined, 0]);
+        expect(document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length).toBe(0);
+    },
+);
+
+// Stored before its cell is text, 007 would be the number 7.
+test('Plain text picked while a code is typed keeps its zeros', async () => {
+    const grid = await mount('007');
+    await grid.openMenu('Format');
+    await openSubmenu('Number');
+    await clickRow('Plain text');
+    expect(grid.open()).toEqual([0, 0]);
+    await grid.enter();
+    expect(grid.value(0, 0)).toBe('007');
 });

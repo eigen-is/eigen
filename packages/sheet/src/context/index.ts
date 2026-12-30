@@ -29,6 +29,9 @@ const WorkbookContext = React.createContext<{
     subscribe: (listener: Listener) => () => void;
     getContext: () => Context;
     setContext: (recipe: Recipe) => void;
+    // What a menu row, a dialog's opener or a tab does: it saves the text being typed first, and a text its cell refuses
+    // stays open with nothing else done. A row that styles the text goes through setContext and leaves it open.
+    saveThen: (recipe: Recipe) => void;
     refs: RefValues;
     handleUndo: () => void;
     handleRedo: () => void;
@@ -39,6 +42,7 @@ const WorkbookContext = React.createContext<{
     subscribe: () => () => {},
     getContext: () => defaultWorkbook,
     setContext: () => {},
+    saveThen: () => {},
     handleUndo: () => {},
     handleRedo: () => {},
     beginGesture: () => () => {},
