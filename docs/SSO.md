@@ -134,7 +134,7 @@ Accepted: the start can't see that a login stopped working, for instance because
 
 Accepted: a password sign-in that is already past its password check when the removal runs keeps its session. The window is a fraction of a second, and Admin's **Sign out everywhere** ends it. Reopen if it shows up outside a forced test.
 
-Accepted: restoring one deleted member from an old backup brings their password back, because the restore leaves the SSO login out. Their next SSO sign-in, once an admin allows it, removes it. Reopen if a restore keeps the SSO login.
+Accepted: restoring one deleted member from an old backup brings their password back, because the restore leaves the SSO login out. It works only once an admin reactivates them, and their next SSO sign-in, once an admin allows it, removes it. Reopen if a restore keeps the SSO login.
 
 ## Without a password, an app password needs a recent sign-in
 

@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BackupManifest } from '@workspace/lib/types/backup';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import { eq } from 'drizzle-orm';
 import {
     account as accountScheme,
@@ -9,19 +10,35 @@ import {
     formerMember as formerMemberScheme,
     mailAddress as mailAddressScheme,
     member as memberScheme,
+    session as sessionScheme,
     twoFactor as twoFactorScheme,
     user as userScheme,
 } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
+import { verifyProtocolAuth } from '../../lib/auth/protocol-auth';
 import { packFolder } from '../../lib/backup/archive';
 import { buildHomeFolderName, freeArtifactName, getBackupsDir } from '../../lib/backup/paths';
 import { restoreHome } from '../../lib/backup/restore';
 import { snapshotHome } from '../../lib/backup/snapshot-home';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
+import { getMemberships, getUserById } from '../../lib/user';
 import { refusal } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { authedRequest, createTeam, createTestUser, getTestContext } from '../setup';
+import {
+    addMember,
+    authedRequest,
+    createTeam,
+    createTestUser,
+    driveGet,
+    drivePost,
+    drivePut,
+    firstMountId,
+    getTestContext,
+    sendJson,
+    signsIn,
+} from '../setup';
+import { setDeactivatedAt } from '../sso-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 import { present } from '../wait-test-helpers';
 
@@ -66,8 +83,6 @@ async function backupWithAuthRows(
 describe('Backup restore of the identity an archive carries', () => {
     let admin: string;
     let owner: TestUser;
-    let apiKeyId: string;
-    let twoFactorId: string;
     let orgId: string;
 
     async function deleteOwner(): Promise<void> {
@@ -82,17 +97,10 @@ describe('Backup restore of the identity an archive carries', () => {
         orgId = getPublicConfig().orgId;
         owner = await createTestUser(emailOf('owner'), PASSWORD, 'Backup Auth Rows');
         await authedRequest(owner.sessionToken, `/drive/${owner.id}/mounts`);
-        apiKeyId = (
-            await auth.api.createApiKey({
-                body: { name: 'auth-rows-app-password' },
-                headers: { cookie: `better-auth.session_token=${owner.sessionToken}` },
-            })
-        ).id;
-        twoFactorId = `auth-rows-2fa-${crypto.randomUUID()}`;
-        getAuthDrizzleDb()
-            .insert(twoFactorScheme)
-            .values({ id: twoFactorId, secret: 'seeded', backupCodes: 'seeded', userId: owner.id })
-            .run();
+        await auth.api.createApiKey({
+            body: { name: 'auth-rows-app-password' },
+            headers: { cookie: `better-auth.session_token=${owner.sessionToken}` },
+        });
     });
 
     test('a planted user, account and owner membership are dropped, the owner comes back', async () => {
@@ -154,16 +162,85 @@ describe('Backup restore of the identity an archive carries', () => {
         expect(formerRows()).toEqual([]);
     });
 
-    test('the owner keeps their sign-in, app password and second factor', async () => {
-        const db = getAuthDrizzleDb();
-        expect(db.select().from(apikeyScheme).where(eq(apikeyScheme.id, apiKeyId)).all().length).toBe(1);
-        expect(db.select().from(twoFactorScheme).where(eq(twoFactorScheme.id, twoFactorId)).all().length).toBe(1);
-
-        const signIn = await auth.api.signInEmail({
-            returnHeaders: true,
-            body: { email: owner.email, password: PASSWORD },
+    test('a deleted member comes back deactivated, and Reactivate lets them in as the archive had them', async () => {
+        const ctx = await getTestContext();
+        const leaver = await createTestUser(emailOf('leaver'), PASSWORD, 'Auth Rows Leaver');
+        await authedRequest(leaver.sessionToken, `/drive/${leaver.id}/mounts`);
+        await addMember(ctx, await createTeam(ctx, orgId, 'Auth Rows Leavers'), leaver.id);
+        const { teamIds } = await getMemberships(leaver.id);
+        const { key } = await auth.api.createApiKey({
+            body: { name: 'auth-rows-phone' },
+            headers: { cookie: `better-auth.session_token=${leaver.sessionToken}` },
         });
-        expect(signIn.headers.get('set-cookie')).toContain('better-auth.session_token=');
+        const db = getAuthDrizzleDb();
+        const twoFactorId = `auth-rows-2fa-${crypto.randomUUID()}`;
+        db.insert(twoFactorScheme)
+            .values({ id: twoFactorId, secret: 'seeded', backupCodes: 'seeded', userId: leaver.id })
+            .run();
+        // The archive holds a deactivation of its own, and its date must not come back.
+        const archivedAt = new Date('2026-03-01T09:00:00Z');
+        setDeactivatedAt(leaver.id, archivedAt);
+        const artifact = await backupWithAuthRows(leaver.id, new Date());
+
+        expect((await authedRequest(admin, `/settings/user/${leaver.id}`, { method: 'DELETE' })).status).toBe(200);
+        await restoreHome(artifact, leaver.id, `auth-rows-leaver-${crypto.randomUUID()}`);
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+
+        const restored = present(await getUserById(leaver.id), 'the restored leaver');
+        expect(restored.deactivatedAt?.getTime()).toBeGreaterThan(archivedAt.getTime());
+        expect(await signsIn(leaver.email, PASSWORD)).toBe(false);
+        expect((await refusal(verifyProtocolAuth(leaver.email, key, 'mail'))).status).toBe(401);
+
+        const reactivated = await sendJson(admin, 'PUT', `/settings/user/${leaver.id}/active`, { active: true });
+        expect(reactivated.status).toBe(200);
+        expect(await signsIn(leaver.email, PASSWORD)).toBe(true);
+        expect((await verifyProtocolAuth(leaver.email, key, 'mail')).id).toBe(leaver.id);
+        expect((await getMemberships(leaver.id)).teamIds).toEqual(teamIds);
+        expect(db.select().from(twoFactorScheme).where(eq(twoFactorScheme.id, twoFactorId)).all().length).toBe(1);
+    });
+
+    test('a session left behind by a sign-in during the delete does not open the restored account', async () => {
+        const member = await createTestUser(emailOf('session'), PASSWORD, 'Auth Rows Session');
+        const readMounts = () => authedRequest(member.sessionToken, `/drive/${member.id}/mounts`);
+        expect((await readMounts()).status).toBe(200);
+        const artifact = await backupWithAuthRows(member.id, new Date());
+        const db = getAuthDrizzleDb();
+        const sessions = db.select().from(sessionScheme).where(eq(sessionScheme.userId, member.id)).all();
+        expect((await authedRequest(admin, `/settings/user/${member.id}`, { method: 'DELETE' })).status).toBe(200);
+        db.insert(sessionScheme).values(sessions).run();
+
+        await restoreHome(artifact, member.id, `auth-rows-session-${crypto.randomUUID()}`);
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+
+        expect((await readMounts()).status).toBe(401);
+    });
+
+    test('what a team was given since the backup reaches a restored member, deleted or not', async () => {
+        const ctx = await getTestContext();
+        const { id: aliceId } = ctx.alice.user;
+        const member = await createTestUser(emailOf('teammate'), PASSWORD, 'Auth Rows Teammate');
+        await authedRequest(member.sessionToken, `/drive/${member.id}/mounts`);
+        const teamId = await createTeam(ctx, orgId, 'Auth Rows Teammates');
+        await addMember(ctx, teamId, member.id);
+        const artifact = await backupWithAuthRows(member.id, new Date());
+        expect((await authedRequest(admin, `/settings/user/${member.id}`, { method: 'DELETE' })).status).toBe(200);
+
+        const mountId = await firstMountId(admin, aliceId);
+        const root = await driveGet(admin, aliceId, mountId, 'root');
+        const folder = await drivePost(admin, aliceId, mountId, `folder/${root.id}`, {
+            folderName: 'Since the backup',
+        });
+        await drivePut(admin, aliceId, mountId, `path/${folder.id}/acl`, {
+            add: [{ id: teamOwnerId(teamId), read: true, write: false }],
+        });
+
+        // The first restore brings the account back, and the second replaces the home of a member who is here.
+        for (const round of ['deleted', 'present']) {
+            await restoreHome(artifact, member.id, `auth-rows-teammate-${round}-${crypto.randomUUID()}`);
+            const shared = await (await getHome(member.id)).drive.getSharedPathsWithMe();
+            expect({ round, ids: shared.map((path) => path.id) }).toEqual({ round, ids: [folder.id] });
+        }
+        rmSync(join(getBackupsDir(), artifact), { force: true });
     });
 
     test("another user's API key in the archive is dropped, so no key is planted for them", async () => {
@@ -184,7 +261,7 @@ describe('Backup restore of the identity an archive carries', () => {
     });
 
     // An older build's admin plugin wrote these columns, which this schema no longer has.
-    test("an older archive's ban fields are dropped, and the person comes back and signs in", async () => {
+    test("an older archive's ban fields are dropped, and the person comes back", async () => {
         const person = await createTestUser(emailOf('banned'), PASSWORD, 'Auth Rows Banned');
         await authedRequest(person.sessionToken, `/drive/${person.id}/mounts`);
         const artifact = await backupWithAuthRows(person.id, new Date(), (rows) => {
@@ -200,9 +277,6 @@ describe('Backup restore of the identity an archive carries', () => {
 
         const restored = getAuthDrizzleDb().select().from(userScheme).where(eq(userScheme.id, person.id)).get();
         expect(restored?.role).toBe('user');
-        expect((await auth.api.signInEmail({ body: { email: person.email, password: PASSWORD } })).user.id).toBe(
-            person.id,
-        );
     });
 
     test('an archive whose user row is not this owner is refused and inserts nothing', async () => {

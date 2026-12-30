@@ -72,6 +72,7 @@ import { getEigenDb } from '../../lib/share/db';
 import * as registryModule from '../../lib/share/registry';
 import { shareRegistry } from '../../lib/share/schema';
 import { saveThumbnail } from '../../lib/shared/thumbnails';
+import { getUserById } from '../../lib/user';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { createHomeFaultMount, registerFaultMount, unregisterFaultMount } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
@@ -93,6 +94,7 @@ import {
     getTestContext,
     listenOnPort,
     openMetadataFile,
+    sendJson,
     stopListening,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -1195,7 +1197,7 @@ describe('Backup restore after the user is deleted', () => {
         expect(rows.map((row) => row.targetIdentifier)).not.toContain('Mixed.Case@External.Test');
     });
 
-    test('re-inserts the auth and share rows, and the user can sign in again', async () => {
+    test('re-inserts the auth and share rows, and the user can sign in again once reactivated', async () => {
         const del = await authedRequest(ctx.alice.user.sessionToken, `/settings/user/${deleted.id}`, {
             method: 'DELETE',
         });
@@ -1214,6 +1216,11 @@ describe('Backup restore after the user is deleted', () => {
             .all();
         expect(shares.map((row) => row.targetIdentifier)).toEqual([SHARE_TARGET]);
 
+        expect((await getUserById(deleted.id))?.deactivatedAt).toBeInstanceOf(Date);
+        const reactivated = await sendJson(ctx.alice.user.sessionToken, 'PUT', `/settings/user/${deleted.id}/active`, {
+            active: true,
+        });
+        expect(reactivated.status).toBe(200);
         const signIn = await auth.api.signInEmail({
             returnHeaders: true,
             body: { email: deleted.email, password: PASSWORD },

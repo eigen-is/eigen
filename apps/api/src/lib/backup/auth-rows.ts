@@ -1,7 +1,7 @@
 // Which users3.db rows belong to one user's home archive, and how a restore puts them back. One list of tables
 // serves both directions, so a table added to it is archived and restored alike. The home snapshot reads the rows
-// with readAuthRows. A per-home restore judges them with authRowsToRestore and inserts them with restoreAuthRows, with
-// the roles, the SSO marks and the provider logins fixed here and never the archive's.
+// with readAuthRows. A per-home restore judges them with authRowsToRestore and inserts them with restoreAuthRows. The
+// user comes back deactivated, and the roles, SSO marks and provider logins are fixed here, never the archive's.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -16,6 +16,7 @@ import {
     formerMember,
     member,
     organization,
+    session,
     team,
     teamMember,
     twoFactor,
@@ -85,6 +86,8 @@ export function restoreAuthRows(ownerId: string, archive: BackupAuthRows): void 
     // One transaction for the whole identity. A clash on a later row would otherwise leave a user who exists
     // but cannot sign in, and the next attempt would find that user and return early.
     db.transaction((tx) => {
+        // A sign-in that ran during the delete can leave a session, and it would pass the deactivation.
+        tx.delete(session).where(eq(session.userId, ownerId)).run();
         for (const spec of AUTH_TABLES) {
             const ownerKey = ownerKeyOf(spec);
             let membership = false;
@@ -97,6 +100,8 @@ export function restoreAuthRows(ownerId: string, archive: BackupAuthRows): void 
                 if (spec.key === 'user') {
                     row['role'] = USER_ROLE;
                     row['emailVerified'] = false;
+                    // The archive can be older than a password reset, so an admin lets the user in with Reactivate.
+                    row['deactivatedAt'] = new Date();
                 }
                 // The provider may have been removed and added again since, and its sub given to someone else.
                 if (spec.key === 'account' && row['providerId'] !== CREDENTIAL_PROVIDER_ID) {

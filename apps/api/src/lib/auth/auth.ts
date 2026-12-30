@@ -340,8 +340,8 @@ export const auth = betterAuth({
     },
     user: {
         validateUserInfo: validateSsoLogin,
-        // Eigen's own columns, which only Eigen writes: the guest marker in `role`, and when an admin deactivated the
-        // account.
+        // Eigen's own columns, which only Eigen writes: the guest marker in `role`, and when the account was
+        // deactivated.
         additionalFields: {
             role: { type: 'string', required: false, defaultValue: USER_ROLE, input: false },
             deactivatedAt: { type: 'date', required: false, input: false },
