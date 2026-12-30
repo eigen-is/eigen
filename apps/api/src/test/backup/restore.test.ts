@@ -72,6 +72,7 @@ import { getEigenDb } from '../../lib/share/db';
 import * as registryModule from '../../lib/share/registry';
 import { shareRegistry } from '../../lib/share/schema';
 import { saveThumbnail } from '../../lib/shared/thumbnails';
+import { getUserById } from '../../lib/user';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { createHomeFaultMount, registerFaultMount, unregisterFaultMount } from '../fault-storage-helpers';
 import { seedFile } from '../mount-test-helpers';
@@ -1215,6 +1216,7 @@ describe('Backup restore after the user is deleted', () => {
             .all();
         expect(shares.map((row) => row.targetIdentifier)).toEqual([SHARE_TARGET]);
 
+        expect((await getUserById(deleted.id))?.deactivatedAt).toBeInstanceOf(Date);
         const reactivated = await sendJson(ctx.alice.user.sessionToken, 'PUT', `/settings/user/${deleted.id}/active`, {
             active: true,
         });
