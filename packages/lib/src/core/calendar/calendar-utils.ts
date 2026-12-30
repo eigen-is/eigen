@@ -252,8 +252,7 @@ const DAY_GROUPS = new Map([
     ['0,1,2,3,4,5,6', 'day'],
 ]);
 
-// The day a BYSETPOS counts in a month. rrule leaves that part out of its text but says a counted weekday, so a group of
-// days counts as Mondays here.
+// The day a BYSETPOS counts in a month, as the counted weekday rrule has words for. A group of days counts as Mondays.
 function countedDay(options: Partial<Options>): { day: Weekday; group?: string } | undefined {
     const { freq, bymonth, byweekday, bymonthday, byyearday, byweekno, bysetpos } = options;
     const inOneMonth = freq === RRule.MONTHLY || (freq === RRule.YEARLY && typeof bymonth === 'number');
@@ -272,11 +271,11 @@ export function rruleToText(rrule: string | null | undefined, timezone: string |
         const counted = countedDay(options);
         const text = new RRule(counted ? { ...options, byweekday: counted.day } : options)
             .toText(undefined, undefined, (year, month, day) => `${day} ${month} ${year}`)
+            .replace('Monday', (day) => counted?.group ?? day)
             .replace(ORDINAL_IN_TEXT, (_, digits: string) => `${digits}${ordinalSuffix(Number(digits))}`)
             // rrule leaves out a word: "every 2 years December on the 24th" and "every 2 weeks days".
             .replace(/(\d years) (?=[A-Z])/, '$1 in ')
-            .replace(/(\d weeks) days/, '$1 on every day')
-            .replace('Monday', counted?.group ?? 'Monday');
+            .replace(/(\d weeks) days/, '$1 on every day');
         return text[0].toUpperCase() + text.slice(1);
     } catch {
         return rrule;
