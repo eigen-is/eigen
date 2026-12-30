@@ -1,14 +1,20 @@
-// Mail's message list and the search toolbar above it. The list draws the messages of the open mailbox or search in a
-// virtualized scroller and composes the shared list hooks: keyboard navigation, selection, drag and one context menu
-// for every row. The mail route owns the order and the keyboard cursor and passes both in, so the shortcuts layer
-// reads the same cursor.
+// Mail's message list and the search toolbar above it, which on a phone also holds Compose. The list draws the messages
+// of the open mailbox or search in a virtualized scroller and composes the shared list hooks: keyboard navigation,
+// selection, drag and one context menu for every row. The mail route owns the order and the keyboard cursor and passes
+// both in, so the shortcuts layer reads the same cursor.
 
 import { MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
 import { formatDateTime } from '@workspace/lib/date';
 import type { EmailSummary, MaildirMailbox } from '@workspace/lib/types/mail';
 import { ContextMenuAnchor } from '@workspace/ui/components/context-menu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@workspace/ui/components/dropdown-menu';
-import { EmptyState, LIST_SCROLL_ID, LoadErrorState, LoadingState } from '@workspace/ui/components/layout/app';
+import {
+    EmptyState,
+    LIST_SCROLL_ID,
+    LoadErrorState,
+    LoadingState,
+    useLayout,
+} from '@workspace/ui/components/layout/app';
 import { KebabTrigger, Toolbar } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
 import { UnreadDot } from '@workspace/ui/components/unread-dot';
@@ -22,6 +28,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import { Keyboard, Paperclip, Reply, Star } from 'lucide-react';
 import type { ReactNode, RefObject } from 'react';
 import { useEffect, useRef } from 'react';
+import { EmailComposeButton } from './email-compose-button';
 import { EmailContextMenu } from './email-context-menu';
 
 // A first guess only: every row is measured, since a long sender line can wrap to a second line.
@@ -38,6 +45,8 @@ type EmailListToolbarProps = {
 };
 
 export function EmailListToolbar({ searchQuery, onSearchChange, inputRef, onShowShortcuts }: EmailListToolbarProps) {
+    const { isMobile } = useLayout();
+
     return (
         <Toolbar>
             <SearchBar
@@ -55,6 +64,7 @@ export function EmailListToolbar({ searchQuery, onSearchChange, inputRef, onShow
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
+            {isMobile && <EmailComposeButton condensed />}
         </Toolbar>
     );
 }

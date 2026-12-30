@@ -32,7 +32,6 @@ Each row says why the patches keep coming, so the next bug there is a reason to 
 ## Small things to see
 
 - [ ] **New films for the About pages** (S each): cropping a picture, following someone, a chart with columns and a line, and the list of rules in Sheets.
-- [ ] **On a phone, only Drive, the file apps and Admin have a + in the bar** (M, the owner's choice): Mail, Calendar, Contacts and Chat don't.
 
 ## Clean-ups
 

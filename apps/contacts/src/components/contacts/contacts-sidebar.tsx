@@ -1,16 +1,15 @@
 // Contacts' sidebar: all the user's contacts and each team's members, and the user's labels,
 // with the button that creates a contact.
 
-import { Link } from '@tanstack/react-router';
 import { useLabels } from '@workspace/lib/contacts';
 import { useMyTeams } from '@workspace/lib/home';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { StorageUsage } from '@workspace/ui/components/home';
 import { LabelManager } from '@workspace/ui/components/labels';
 import { SidebarBody, SidebarItem, SidebarSection } from '@workspace/ui/components/layout/sidebar';
-import { PrimaryActionButton } from '@workspace/ui/components/primary-action-button';
 import { UserAvatar } from '@workspace/ui/components/user';
 import { UsersRound } from 'lucide-react';
+import { CreateContactButton } from './create-contact-button';
 
 type ContactsSidebarProps = {
     condensed?: boolean;
@@ -23,11 +22,7 @@ export function ContactsSidebar({ condensed = false, onAssignLabel }: ContactsSi
 
     return (
         <SidebarBody>
-            <PrimaryActionButton
-                label="Create contact"
-                condensed={condensed}
-                renderTrigger={(content) => <Link to="/new">{content}</Link>}
-            />
+            <CreateContactButton condensed={condensed} />
 
             <div className="app-gutter-bleed overflow-auto flex-1">
                 <SidebarSection condensed={condensed}>

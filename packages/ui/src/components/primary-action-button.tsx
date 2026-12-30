@@ -1,6 +1,7 @@
 // The brand-colored button that starts an app's main action, such as Compose or Create event, with the same plus in
-// every app. It stands at the top of an app's sidebar with its label. Condensed, it shows the plus alone. renderTrigger
-// draws the plus and label inside the caller's own element, such as a link.
+// every app. It stands at the top of an app's sidebar with its label. Condensed, it shows the plus alone, as on a
+// tablet's rail and in a phone's bar above the list. renderTrigger draws the plus and label inside the caller's own
+// element, such as a link.
 
 import { cn } from '@workspace/ui/lib/utils';
 import { Plus } from 'lucide-react';

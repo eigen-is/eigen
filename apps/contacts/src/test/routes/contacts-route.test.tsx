@@ -15,7 +15,7 @@ import type { Contact } from '@workspace/lib/types/contact';
 import { contextMenuEvent } from '@workspace/ui/test/context-menu-event';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { checkRows, clickRow, menuRows, openSubmenu } from '@workspace/ui/test/menu-rows';
-import { pointerClick } from '@workspace/ui/test/pointer-press';
+import { click, pointerClick } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // Team ids as the server makes them, so each team's owner id is a reference.
@@ -98,6 +98,7 @@ afterAll(() => {
 
 const { act, createElement } = await import('react');
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
+const { UploadProvider } = await import('@workspace/ui/components/upload-provider');
 const { routeTree } = await import('../../routeTree.gen');
 
 const auth = {
@@ -124,7 +125,9 @@ async function open(...urls: string[]) {
     const history = createMemoryHistory({ initialEntries: urls, initialIndex: urls.length - 1 });
     const router = createRouter({ routeTree, history, context: { auth } });
     await router.load();
-    const rendered = await renderInDocument(createElement(RouterProvider, { router }));
+    const rendered = await renderInDocument(
+        createElement(UploadProvider, null, createElement(RouterProvider, { router })),
+    );
     unmount = rendered.unmount;
     return {
         text: () => rendered.container.textContent ?? '',
@@ -480,4 +483,27 @@ test('opening a contact does not sort the book again', async () => {
     }
     expect(document.querySelector('.eigen-list-item-active')?.textContent).toBe('Grace Hopper');
     expect(compared).toBe(0);
+});
+
+const createLink = () => document.querySelector('a[aria-label="Create contact"]');
+
+test("on a phone the bar above the contacts has a + that opens Create contact, and a team's has none", async () => {
+    window.happyDOM.setViewport({ width: 390, height: 844 });
+    try {
+        await open(`/team/${DESIGN}`);
+        expect(rows()).toHaveLength(2);
+        expect(createLink()).toBeNull();
+        await unmount();
+        const page = await open('/book/all');
+        await click(createLink());
+        expect(page.pathname()).toBe('/new');
+    } finally {
+        window.happyDOM.setViewport({ width: 1440, height: 900 });
+    }
+});
+
+test('on a computer Create contact stands in the sidebar only', async () => {
+    const page = await open('/book/all');
+    expect(page.text()).toContain('Create contact');
+    expect(createLink()).toBeNull();
 });

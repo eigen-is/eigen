@@ -6,7 +6,7 @@ category: Basics
 tags: [mobile, phone, getting-started, layout]
 related: [getting-started/your-first-steps, getting-started/search-and-command-palette]
 order: 6
-updated: 2026-12-24
+updated: 2026-12-30
 ---
 
 Eigen runs in the browser on your phone, with the same account and the same files as on your computer. The apps rearrange themselves for the smaller screen.
@@ -16,6 +16,8 @@ Eigen runs in the browser on your phone, with the same account and the same file
 On a computer most apps show the sidebar, a list, and the item you picked side by side. A phone shows one of them at a time.
 
 Tap a message in Mail or a person in Contacts, and it replaces the list. The back button (**‹**) at the left of the toolbar takes you back to the list. From the list, the same button opens the sidebar, where you switch folder, calendar, or chat room.
+
+To make something new, tap the colored **+** at the top right of the list. It starts a message in Mail, an event in Calendar, a contact in Contacts, or a file in Drive and the document apps.
 
 ## The top bar
 
@@ -40,6 +42,6 @@ On a board, you see one column at a time and swipe sideways to reach the next. T
 
 Rows of icons turn into one **⋮** menu. In a document, spreadsheet, presentation, drawing, or board, it holds what the toolbar icons do on a computer, such as **Find in document**, **Comments**, **Share**, and **Watch**.
 
-In Docs, the formatting row folds into a **Format** menu. In Calendar, **Today** and the month or week choice move into a **View options** menu.
+In Docs, the formatting row folds into a **Format** menu. In Calendar, **Today** moves into a **View options** menu, and you pick the day, week, or month view in the sidebar.
 
 **Comments** and **Activity** fill the screen instead of opening a panel beside your work. **‹ Comments** or **‹ Activity** at the top left takes you back, to your work as you left it.
