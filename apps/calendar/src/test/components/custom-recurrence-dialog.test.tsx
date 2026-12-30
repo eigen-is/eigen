@@ -117,7 +117,7 @@ test.each([
 
 test('a year offers its days only when the rule has one of its own', async () => {
     await open('FREQ=YEARLY;BYMONTH=11;BYDAY=4TH');
-    expect(field('Repeat on').textContent).toBe('Every November on the fourth Thursday');
+    expect(field('Repeat on').textContent).toBe('Annually on the fourth Thursday in November');
     await pickOption(field('Repeat on'), 'Annually on 24 December');
     await done();
     expect(onDone.mock.calls).toEqual([['FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=24']]);

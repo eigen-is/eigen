@@ -1,8 +1,7 @@
 // A repeat rule as the Custom recurrence dialog's fields, read from the rule the event form holds and written back as
 // one. The days of a rule are carried as its own text, so a new interval or end keeps them, whatever another app wrote.
-// It words a choice as the Repeat select words its presets, and writes a choice of the start as the preset is written,
-// so the select shows it as that preset. The same rule in another app's spelling stays a row of its own there. A last
-// day is written as a date, and the server makes it what the series needs.
+// It also makes the rules a start date offers, for the dialog and the Repeat select's presets alike, so the same pick
+// in both is the same rule. A last day is written as a date, and the server makes it what the series needs.
 
 import {
     addDays,
@@ -55,12 +54,8 @@ export function defaultUntil(unit: RepeatUnit, startDate: Date): string {
     return toLocalDateString(date);
 }
 
-export function weekdayOf(date: Date): Weekday {
+function weekdayOf(date: Date): Weekday {
     return new Weekday((date.getDay() + 6) % 7);
-}
-
-export function yearlyRule(date: Date): string {
-    return `FREQ=YEARLY;BYMONTH=${date.getMonth() + 1};BYMONTHDAY=${date.getDate()}`;
 }
 
 export function readRecurrence(rrule: string | null, startDate: Date, timezone: string): CustomRecurrence {
@@ -118,16 +113,21 @@ export function repeatChoices(unit: RepeatUnit, opened: CustomRecurrence, startD
 
 // A rule without interval and end in the select's words: "Monthly on day 24", "Annually on 24 December".
 export function repeatChoice(value: string): RepeatChoice {
-    const label = `${rruleToText(value, null)}`
-        .replace(/^Every month on the (\d+)(st|nd|rd|th)$/, 'Monthly on day $1')
+    const label = rruleToText(value, null)
+        .replace(/^Every week on/, 'Weekly on')
+        .replace(/^Every month on the (\d+)(?:st|nd|rd|th)$/, 'Monthly on day $1')
         .replace(/^Every month/, 'Monthly')
         .replace(/^Every year/, 'Annually');
-    const isYearly = value.includes('FREQ=YEARLY');
-    return { value, label: isYearly ? label.replace(/^Every (\w+) on the (\d+)..$/, 'Annually on $2 $1') : label };
+    if (!value.includes('FREQ=YEARLY')) return { value, label };
+    // What is left of "Every" names a month, or several, which stay as they are.
+    const ofOneMonth = label
+        .replace(/^Every (\w+) on the (\d+)(?:st|nd|rd|th)$/, 'Annually on $2 $1')
+        .replace(/^Every (\w+)( on .+)?$/, 'Annually$2 in $1');
+    return { value, label: ofOneMonth };
 }
 
-// The rules a start can repeat on, each unit's default first.
-function startRules(date: Date): Record<RepeatUnit, string[]> {
+// The rules a start can repeat on, each unit's default first and a month's counted weekday second.
+export function startRules(date: Date): Record<RepeatUnit, string[]> {
     const weekday = weekdayOf(date);
     const nth = nthWeekdayOfMonth(date.getDate());
     const isLast = addDays(date, 7).getMonth() !== date.getMonth();
@@ -139,7 +139,7 @@ function startRules(date: Date): Record<RepeatUnit, string[]> {
             `FREQ=MONTHLY;BYMONTHDAY=${date.getDate()}`,
             ...places.map((place) => `FREQ=MONTHLY;BYDAY=${weekday.nth(place)}`),
         ],
-        year: [yearlyRule(date)],
+        year: [`FREQ=YEARLY;BYMONTH=${date.getMonth() + 1};BYMONTHDAY=${date.getDate()}`],
     };
 }
 

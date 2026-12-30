@@ -118,7 +118,10 @@ describe('the choices', () => {
         ...[
             ['FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29', 'Annually on 29 February'],
             ['FREQ=YEARLY;BYYEARDAY=100,-1', 'Annually on the 100th and last day'],
-            ['FREQ=YEARLY;BYMONTH=11;BYDAY=4TH', 'Every November on the fourth Thursday'],
+            ['FREQ=YEARLY;BYMONTH=11;BYDAY=4TH', 'Annually on the fourth Thursday in November'],
+            ['FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1', 'Annually on the last day in February'],
+            ['FREQ=YEARLY;BYMONTH=11', 'Annually in November'],
+            ['FREQ=YEARLY;BYMONTH=3,9;BYDAY=2TU', 'Every March and September on the second Tuesday'],
         ].map((own): [string, string[][]] => [own[0], [ANNUALLY, own]]),
     ])('%s has its own among them', (rule, choices) => {
         const opened = readRecurrence(rule, THURSDAY, ZONE);
