@@ -1,7 +1,7 @@
 // What a repeat rule may ask of an expansion. rrule walks a rule step by step and takes no step limit, so the cost
-// follows what the rule states, and a short one can ask for a lot. An event whose rule is past these limits is kept
-// without its repeats. The REST boundary and the iCalendar reader ask here before a row is stored, and the expansion
-// takes its bounds from here.
+// follows what the rule states, and a short one can ask for a lot. A web write with a rule past these limits is refused,
+// and an event from a file is kept without its repeats. Both ask here before a row is stored, and the expansion takes
+// its bounds from here.
 
 import { LONGEST_REPEAT_GAP_YEARS, MAX_RECURRENCE_COUNT } from '@workspace/lib/constants/calendar';
 import type { Options } from 'rrule';
@@ -57,8 +57,8 @@ export function inYear(date: Date, year: number): Date {
     return moved;
 }
 
-// A rule that never fires would show nothing, so its event is kept without it, and a rule rrule refuses counts the same.
-// `dtstart` is in the wall clock the rule steps in.
+// False for a rule that never fires, that ends out of reach or that rrule refuses. `dtstart` is in the wall clock the
+// rule steps in.
 export function isExpandableRrule(rrule: string, dtstart: Date): boolean {
     if (isOutOfRangeRecurrenceStart(dtstart)) return false;
     try {

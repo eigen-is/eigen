@@ -1,18 +1,20 @@
 // Google Calendar's Custom recurrence, which the Repeat select's Custom… opens over the event form: how often an event
 // repeats, on which days and when it ends. Done hands the rule to the select, and nothing is saved until the event is.
-// It opens on the form's rule, or weekly for an event that does not repeat yet.
+// It opens on the form's rule, or weekly for an event that does not repeat yet. A week has a toggle per day, and any
+// other unit a choice of days, the rule's own among them.
 
 import { firstRepeatDay, MAX_LOCAL_DATE, toLocalDateString } from '@workspace/lib/calendar';
 import { MAX_RECURRENCE_COUNT } from '@workspace/lib/constants/calendar';
 import { formatDateOnly } from '@workspace/lib/date';
 import { wholeNumberProblem } from '@workspace/lib/validation';
-import { Field, FieldError, FieldLabel, FieldTitle } from '@workspace/ui/components/field';
+import { Field, FieldError, FieldTitle } from '@workspace/ui/components/field';
 import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog';
 import { useFormSubmitted } from '@workspace/ui/components/form-shell';
 import { Label } from '@workspace/ui/components/label';
 import { NumberField } from '@workspace/ui/components/number-field';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { RadioGroup, RadioGroupItem } from '@workspace/ui/components/radio-group';
+import { SelectField } from '@workspace/ui/components/select-field';
 import { TextField } from '@workspace/ui/components/text-field';
 import { ToggleGroup, ToggleGroupItem } from '@workspace/ui/components/toggle-group';
 import { useId, useState } from 'react';
@@ -21,9 +23,10 @@ import {
     DAY_NAMES,
     DEFAULT_COUNTS,
     defaultUntil,
-    monthlyOptions,
     REPEAT_UNITS,
     readRecurrence,
+    repeatChoices,
+    weeklyRule,
     writeRecurrence,
 } from './recurrence-rule';
 
@@ -60,11 +63,12 @@ function CustomRecurrenceForm({ value, startDate, timezone, onDone }: CustomRecu
     const [initial] = useState(() => readRecurrence(value, startDate, timezone));
     const [fields, setFields] = useState(initial);
     const edit = (change: Partial<CustomRecurrence>) => setFields({ ...fields, ...change });
-    const { interval, unit, weekdays, monthly, ends } = fields;
+    const { interval, unit, weekdays, rules, ends } = fields;
     const { until = defaultUntil(unit, startDate), count = DEFAULT_COUNTS[unit] } = fields;
-    const filled = { ...fields, until, count };
+    const filled = { ...fields, until, count, rules: { ...rules, week: weeklyRule(initial, weekdays) } };
 
-    const firstDay = firstRepeatDay(writeRecurrence({ ...filled, ends: 'never' }), toLocalDateString(startDate));
+    const firstDay = firstRepeatDay(filled.rules[unit], toLocalDateString(startDate));
+    const choices = repeatChoices(unit, initial, startDate);
     const problems = {
         interval: wholeNumberProblem(interval, 1, MAX_INTERVAL),
         weekdays: unit === 'week' && weekdays.length === 0 && 'Pick at least one day',
@@ -80,7 +84,7 @@ function CustomRecurrenceForm({ value, startDate, timezone, onDone }: CustomRecu
             changed={changed}
             submitLabel="Done"
             onSubmit={() => {
-                // A rule can hold parts no field shows, so one nobody changed stays as it was.
+                // The fields say an end as its day and an hourly rule as weekly, so an unchanged rule is not rewritten.
                 if (value && !changed) return onDone(value);
                 if (Object.values(problems).some(Boolean)) return false;
                 onDone(writeRecurrence(filled));
@@ -110,16 +114,13 @@ function CustomRecurrenceForm({ value, startDate, timezone, onDone }: CustomRecu
                     problem={problems.weekdays}
                 />
             )}
-            {unit === 'month' && (
-                <Field>
-                    <FieldLabel htmlFor={`${id}-monthly`}>Repeat on</FieldLabel>
-                    <OptionSelect
-                        id={`${id}-monthly`}
-                        value={monthly}
-                        onChange={(monthly) => edit({ monthly })}
-                        options={monthlyOptions(value, startDate)}
-                    />
-                </Field>
+            {unit !== 'week' && choices.length > 1 && (
+                <SelectField
+                    label="Repeat on"
+                    value={rules[unit]}
+                    onChange={(rule) => edit({ rules: { ...rules, [unit]: rule } })}
+                    options={choices}
+                />
             )}
             <Field>
                 <FieldTitle id={`${id}-ends`}>Ends</FieldTitle>

@@ -5,7 +5,7 @@ type: how-to
 tags: [calendar, events, recurring, repeat]
 related: [calendar/create-event]
 order: 80
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 Set up an event once and Calendar repeats it on a schedule. Later you can change or delete one occurrence, all of them from a given date, or the whole series.
@@ -30,7 +30,7 @@ The options name the day and month of the start date you set.
 
 1. In the recurrence dropdown, choose **Custom…**.
 2. Under **Repeat every**, fill in a number and pick **day**, **week**, **month**, or **year**.
-3. For weeks, pick the days under **Repeat on**. For months, choose the day of the month, or a day such as "Monthly on the fourth Thursday".
+3. For weeks, pick the days under **Repeat on**. For months, choose the day of the month, or a day such as "Monthly on the fourth Thursday". An event from another app also offers the days it came with, such as the 1st and the 15th.
 4. Under **Ends**, choose **Never**, **On** with a last date, or **After** with a number of occurrences.
 5. Click **Done**, and save the event as usual.
 
