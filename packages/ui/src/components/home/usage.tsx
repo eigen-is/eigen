@@ -33,7 +33,8 @@ export function StorageUsage({ className, condensed = false, onlyWhenNearlyFull 
         <button
             type="button"
             aria-expanded={showDetails}
-            className={cn('w-full text-left py-3 select-none cursor-pointer', className)}
+            // Relative keeps the word only a screen reader reads inside the sidebar's scroll, or it scrolls the page.
+            className={cn('relative w-full text-left py-3 select-none cursor-pointer', className)}
             onClick={() => setShowDetails(!showDetails)}
         >
             <div>
