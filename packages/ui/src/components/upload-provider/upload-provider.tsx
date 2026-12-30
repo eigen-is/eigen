@@ -9,7 +9,7 @@ import { UploadContainer } from './upload-container';
 export type UploadItem = {
     id: string;
     filename: string;
-    // A percentage, or null until the upload reports one, which a picture's never does.
+    // A percentage, or null until the upload reports one.
     progress: number | null;
     status: 'uploading' | 'completed' | 'error';
     cancelFn?: () => void;

@@ -24,7 +24,6 @@ const JOB_DONE_LABEL: Record<BackupJob['kind'], string> = {
     upload: 'Server backup uploaded',
 };
 
-// A running job's step and progress, or the line a finished one leaves until it is dismissed.
 export function BackupJobStatus({ job, onDismiss }: { job: BackupJob; onDismiss: () => void }) {
     if (job.state === 'running') {
         const { step, done, total } = job.progress;

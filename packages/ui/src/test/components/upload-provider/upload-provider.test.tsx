@@ -1,6 +1,7 @@
 // The provider behind useUpload: a chip that failed says so, its bar has a percentage only once the upload reported one,
 // and a chip's cancel runs the caller's cancel and takes the chip away.
 import { expect, test } from 'bun:test';
+import { present } from '@workspace/lib/test/present';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
@@ -18,9 +19,8 @@ async function renderProvider() {
         return null;
     }
     const { container } = await renderInDocument(createElement(UploadProvider, null, createElement(Probe)));
-    if (!uploads) throw new Error('the provider did not render');
     const lines = () => [...container.querySelectorAll('p')].map((line) => line.textContent);
-    return { uploads, container, lines };
+    return { uploads: present(uploads, 'the provider to render'), container, lines };
 }
 
 test('a chip whose upload failed says so', async () => {
@@ -29,7 +29,6 @@ test('a chip whose upload failed says so', async () => {
     expect(lines()).toEqual(['cat.png', 'Upload failed']);
 });
 
-// A contact's picture reports no progress, so its bar would stay at 0% until it is done.
 test('a bar has no percentage until its upload reports one', async () => {
     const { uploads, container } = await renderProvider();
     const percentage = () => container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext');
