@@ -135,8 +135,8 @@ export function repeatsAlike(one: string, other: string, start: Date): boolean {
     return filled(one) === filled(other);
 }
 
-// A rule the user picked, made to fit its event. The start moves to the first day it names, since Eigen would hide a
-// start other clients show. An interval counts from `counted`, a date the rule keeps, never before that start.
+// The rule of a pick or a move, made to fit its event. The start goes to the first day it names, since Eigen would hide
+// a start other clients show. An interval counts from `counted`, a date the rule keeps, never before that start.
 export function settleRule<T extends Schedule>(event: T, counted?: Date): T {
     const { rrule, startTime, allDay } = event;
     if (!rrule) return event;

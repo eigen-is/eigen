@@ -583,6 +583,19 @@ describe('A rule kept on a series that moves to another day', () => {
         expect(storedEvents(o.calendar, o.calendarId).map((row) => row.etag)).toEqual([etag]);
     });
 
+    test('a move that leaves the kept rule no date before its end is refused and writes nothing', async () => {
+        const o = await organizer();
+        const { id } = await importedSeries(o, 'FREQ=DAILY;BYMONTH=1;UNTIL=20270131T100000Z', []);
+        const before = await files(o, '');
+        const typed = { startTime: new Date('2027-02-01T09:00:00Z'), endTime: new Date('2027-02-01T10:00:00Z') };
+        const save = update(o, id, { scope: 'this-and-following', occurrence: '2027-01-20', ...typed });
+        expect(await refusal(save)).toEqual({
+            status: 400,
+            message: "The event can't stop repeating before it starts",
+        });
+        expect(await files(o, '')).toEqual(before);
+    });
+
     // Monday to Friday from 4 January, 10:00 to 11:00 in Amsterdam unless the row says else.
     test.each<[string, Partial<CreateEventRequest>, EventPatchRequest, [string, string]]>([
         [
@@ -1209,7 +1222,7 @@ describe('A rule picked on one date of a series', () => {
     });
 
     // No write stores such a series any more, so it is handed to the edit as its row reads.
-    test('a rule an older version stored past the limits still takes a new time', () => {
+    test('a rule an older version stored past the limits still takes a new time, but no other day', () => {
         const old = seriesMaster({
             startTime: new Date('2027-01-04T09:00:00Z'),
             endTime: new Date('2027-01-04T10:00:00Z'),
@@ -1217,10 +1230,14 @@ describe('A rule picked on one date of a series', () => {
             rrule: 'FREQ=DAILY;COUNT=5000',
             timezone: TZ,
         });
-        const typed = { startTime: new Date('2027-01-04T10:00:00Z'), rrule: old.rrule };
         const ctx = { now: new Date(0), actorIsOrganizer: true };
-        const { edits } = editSeries(buildResource([old]), { master: old, dates: [] }, 'all', null, typed, ctx);
-        expect(edits?.get(null)).toMatchObject({ patch: { startTime: typed.startTime } });
+        const startAt = (startTime: Date) => {
+            const typed = { startTime, rrule: old.rrule };
+            return editSeries(buildResource([old]), { master: old, dates: [] }, 'all', null, typed, ctx);
+        };
+        const startTime = new Date('2027-01-04T10:00:00Z');
+        expect(startAt(startTime).edits?.get(null)).toMatchObject({ patch: { startTime } });
+        expect(() => startAt(new Date('2027-01-05T09:00:00Z'))).toThrow('This event repeats on fixed days.');
     });
 
     // Daily since 1995 is more dates than an edit works out, so it may count only those near the edited ones.

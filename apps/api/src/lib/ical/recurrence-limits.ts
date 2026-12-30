@@ -57,7 +57,7 @@ export function inYear(date: Date, year: number): Date {
     return moved;
 }
 
-// Whether a rule fires at all and ends in reach, which one rrule refuses does not. `dtstart` is in the wall clock the
+// False for a rule that never fires, that ends out of reach or that rrule refuses. `dtstart` is in the wall clock the
 // rule steps in.
 export function isExpandableRrule(rrule: string, dtstart: Date): boolean {
     if (isOutOfRangeRecurrenceStart(dtstart)) return false;

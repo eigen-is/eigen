@@ -225,7 +225,7 @@ function seriesEdits(
         const rrule = picked || (day !== opened || isRetimed ? kept.rrule : master.rrule);
         const placed = startingOn(kept.start.getTime(), rrule);
         // An imported start its rule leaves out stays where it is until the user moves the series or picks a rule.
-        after = picked ? settleRule(placed, kept.start) : placed;
+        after = picked || day !== opened ? settleRule(placed, kept.start) : placed;
         if (isSeriesMove(master, after)) moves = seriesMoves(series, yields, after, opened, kept.along);
     } else {
         after = startingOn(held.day + typedDays, null);
