@@ -15,7 +15,6 @@ import {
     ChoiceMenuItems,
     DropdownMenu,
     DropdownMenuContent,
-    DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
     DropdownMenuTrigger,
@@ -33,7 +32,7 @@ import { EmptyState } from '../layout/app/empty-state';
 import { LoadErrorState } from '../layout/app/error-state';
 import { useLayout } from '../layout/app/layout-context';
 import type { CreateCallbacks } from './create-menu';
-import { getCreateMenuItems } from './create-menu';
+import { CreateMenuRows, getCreateMenuItems } from './create-menu';
 import type { DriveActionRunner } from './drive-action-runner';
 import { DriveBreadcrumb } from './drive-breadcrumb';
 import { DriveGrid } from './drive-grid';
@@ -193,12 +192,7 @@ export function DriveListToolbar({
                     <PrimaryActionButton label="New" condensed />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                    {createItems.map(({ kind, icon: Icon, label, onSelect }) => (
-                        <DropdownMenuItem key={kind} onClick={onSelect}>
-                            <Icon className="h-4 w-4" />
-                            {label}
-                        </DropdownMenuItem>
-                    ))}
+                    <CreateMenuRows items={createItems} />
                 </DropdownMenuContent>
             </DropdownMenu>
         );
@@ -371,18 +365,7 @@ export function DriveList({
         <>
             {contentDiv}
             <ContextMenuAnchor contextMenu={createMenu} className="min-w-48">
-                {createItems.map(({ kind, icon: Icon, label, onSelect }) => (
-                    <DropdownMenuItem
-                        key={kind}
-                        onClick={() => {
-                            onSelect();
-                            createMenu.close();
-                        }}
-                    >
-                        <Icon className="h-4 w-4" />
-                        {label}
-                    </DropdownMenuItem>
-                ))}
+                <CreateMenuRows items={createItems} />
             </ContextMenuAnchor>
         </>
     );

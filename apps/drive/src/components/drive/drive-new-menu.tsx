@@ -8,14 +8,9 @@ import { useCanWriteFolder, usePathInfo, useRootFolder } from '@workspace/lib/dr
 import type { DrivePath, EigenDocType } from '@workspace/lib/types/drive';
 import { DRIVE_ROOT_ALIAS, EIGEN_DOC_TYPE_INFO } from '@workspace/lib/types/drive';
 import { DriveCreateEigenDoc, useDriveUploadFiles } from '@workspace/ui/components/drive';
-import { getCreateMenuItems } from '@workspace/ui/components/drive/create-menu';
+import { CreateMenuRows, getCreateMenuItems } from '@workspace/ui/components/drive/create-menu';
 import { DriveCreateFolder } from '@workspace/ui/components/drive/drive-create-folder';
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from '@workspace/ui/components/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@workspace/ui/components/dropdown-menu';
 import { PrimaryActionButton } from '@workspace/ui/components/primary-action-button';
 import { useState } from 'react';
 
@@ -76,12 +71,7 @@ export function DriveNewMenu({ rootPath, condensed = false }: DriveNewMenuProps)
                     <PrimaryActionButton label="New" condensed={condensed} disabled={canWrite === false} />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align={condensed ? 'center' : 'start'}>
-                    {createItems.map(({ kind, icon: Icon, label, onSelect }) => (
-                        <DropdownMenuItem key={kind} disabled={!targetPath || !canWrite} onClick={onSelect}>
-                            <Icon className="h-4 w-4" />
-                            {label}
-                        </DropdownMenuItem>
-                    ))}
+                    <CreateMenuRows items={createItems} disabled={!targetPath || !canWrite} />
                 </DropdownMenuContent>
             </DropdownMenu>
 
