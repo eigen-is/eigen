@@ -1,15 +1,15 @@
 // How full a Home's two storage budgets are: its home data (mail, contacts and calendar together) and its Drive. A
 // sidebar shows the signed-in user's own as one bar for the budget its app fills, such as Drive's always and Mail's only
-// as a warning when that budget is nearly full, and a click lists both. Other surfaces, such as an admin's user detail,
-// draw a bar for each from data they already hold.
+// as a warning when that budget is nearly full, and a click lists both. A tablet's narrow sidebar has room for the bar
+// alone. Other surfaces, such as an admin's user detail, draw a bar for each from data they already hold.
 
 import { formatFileSize } from '@workspace/lib/format';
 import { useHomeSize } from '@workspace/lib/home';
 import { useHomeDataLabel } from '@workspace/lib/public';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@workspace/ui/components/collapsible';
 import { Progress } from '@workspace/ui/components/progress';
 import { cn } from '@workspace/ui/lib/utils';
-import { useState } from 'react';
 import { EigenLoader } from '../braket/eigen-loader';
 
 type StorageUsageProps = {
@@ -25,54 +25,44 @@ const NEARLY_FULL = 0.85;
 
 export function StorageUsage({ budget, className, condensed = false, onlyWhenNearlyFull = false }: StorageUsageProps) {
     const { data: storageData, isLoading: storageLoading } = useHomeSize();
-    const [showDetails, setShowDetails] = useState(false);
     const homeDataLabel = useHomeDataLabel();
 
     const usage = budget === 'drive' ? storageData?.drive.default : storageData?.homeData;
     const ratio = usage ? usageRatio(usage) : 0;
     if (onlyWhenNearlyFull && ratio <= NEARLY_FULL) return null;
 
-    return (
-        <button
-            type="button"
-            aria-expanded={showDetails}
-            // Relative keeps the word only a screen reader reads inside the sidebar's scroll, or it scrolls the page.
-            className={cn('relative w-full text-left py-3 select-none cursor-pointer', className)}
-            onClick={() => setShowDetails(!showDetails)}
-        >
-            <div>
-                {condensed ? (
-                    <span className="sr-only">Storage</span>
-                ) : (
-                    <div className="flex justify-between items-center mb-1">
-                        <span className="text-xs font-normal text-muted-foreground">Storage</span>
-                        <span className="text-xs text-muted-foreground">
-                            {storageLoading ? (
-                                <EigenLoader className="eigen-late" />
-                            ) : usage ? (
-                                formatUsage(usage)
-                            ) : (
-                                'Unknown'
-                            )}
-                        </span>
-                    </div>
-                )}
-                <Progress
-                    aria-label="Storage"
-                    value={usage ? ratio * 100 : null}
-                    indicatorClassName={getStorageUsageColor(ratio)}
-                    className="h-1.5"
-                />
-            </div>
+    const bar = (
+        <Progress
+            aria-label="Storage"
+            value={usage ? ratio * 100 : null}
+            // Condensed, no text beside the bar gives a screen reader the numbers.
+            getValueLabel={condensed && usage ? () => formatUsage(usage) : undefined}
+            indicatorClassName={getStorageUsageColor(ratio)}
+            className="h-1.5"
+        />
+    );
+    if (condensed) return <div className={cn('py-3', className)}>{bar}</div>;
 
-            <div
-                className={cn(
-                    'overflow-hidden transition-all duration-300 ease-in-out',
-                    showDetails && !condensed ? 'max-h-36 opacity-100' : 'max-h-0 opacity-0',
-                )}
-            >
+    return (
+        <Collapsible className={cn('pb-1', className)}>
+            <CollapsibleTrigger className="block w-full select-none pt-3 pb-2 text-left">
+                <div className="flex justify-between items-center mb-1">
+                    <span className="text-xs font-normal text-muted-foreground">Storage</span>
+                    <span className="text-xs text-muted-foreground">
+                        {storageLoading ? (
+                            <EigenLoader className="eigen-late" />
+                        ) : usage ? (
+                            formatUsage(usage)
+                        ) : (
+                            'Unknown'
+                        )}
+                    </span>
+                </div>
+                {bar}
+            </CollapsibleTrigger>
+            <CollapsibleContent>
                 {storageData && (
-                    <div className="space-y-2 mt-2 text-xs">
+                    <div className="space-y-2 pb-2 text-xs">
                         <div>
                             <div className="text-muted-foreground">{homeDataLabel}</div>
                             <div>{formatUsage(storageData.homeData)}</div>
@@ -83,8 +73,8 @@ export function StorageUsage({ budget, className, condensed = false, onlyWhenNea
                         </div>
                     </div>
                 )}
-            </div>
-        </button>
+            </CollapsibleContent>
+        </Collapsible>
     );
 }
 

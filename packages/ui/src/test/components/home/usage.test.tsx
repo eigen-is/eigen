@@ -1,7 +1,8 @@
 // Home data (mail, contacts and calendar) and Drive each have a limit of their own, so a bar tells how full one of them
-// is, never their sum. The sidebar's storage button is read as one text, its bar's percentage included, so a size that
-// isn't known must not read as 0%.
+// is, never their sum. A screen reader hears the bar's name and its numbers and, before a click, nothing of the closed
+// details. A size that isn't known must not read as 0%.
 import { afterAll, describe, expect, mock, test } from 'bun:test';
+import { present } from '@workspace/lib/test/present';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
@@ -18,6 +19,7 @@ afterAll(() => {
     mock.module('@workspace/lib/public', () => realPublic);
 });
 
+const { act } = await import('react');
 const { StorageUsage, StorageUsageBars } = await import('../../../components/home');
 
 const MB = 1024 * 1024;
@@ -32,21 +34,26 @@ const FULL_HOME_DATA = sizeOf(94, 10);
 const barsOf = (container: HTMLElement) =>
     [...container.querySelectorAll('[role="progressbar"]')].map((bar) => ({
         name: bar.getAttribute('aria-label'),
-        percentage: bar.getAttribute('aria-valuetext'),
+        valueText: bar.getAttribute('aria-valuetext'),
         red: bar.querySelector('.bg-destructive') !== null,
     }));
 
-// Chrome reads a bar inside a button as its percentage alone, so the word has to be the button's own text.
-test('the narrow sidebar, which shows only the bar, still says Storage', async () => {
-    size = undefined;
+// The bar's value text is null for a size nobody knows.
+test.each([
+    ['its numbers', sizeOf(5, 95), '95.00 MB / 500.00 MB'],
+    ['no numbers when the size is unknown', undefined, null],
+])('the narrow sidebar shows only the bar, with %s and nothing to click', async (_what, stored, valueText) => {
+    size = stored;
     const { container } = await renderInDocument(<StorageUsage budget="drive" condensed />);
-    expect(container.querySelector('button')?.textContent).toBe('Storage');
+    expect(container.querySelectorAll('button')).toHaveLength(0);
+    expect(barsOf(container)).toEqual([{ name: 'Storage', valueText, red: false }]);
+    expect(container.textContent).toBe('');
 });
 
 test("storage that didn't load has no percentage", async () => {
     size = undefined;
     const { container } = await renderInDocument(<StorageUsage budget="drive" />);
-    expect(barsOf(container)).toEqual([{ name: 'Storage', percentage: null, red: false }]);
+    expect(barsOf(container)).toEqual([{ name: 'Storage', valueText: null, red: false }]);
 });
 
 describe.each([
@@ -58,8 +65,8 @@ describe.each([
     test(`the ${budget} bar reads ${percentage}`, async () => {
         size = stored;
         const { container } = await renderInDocument(<StorageUsage budget={budget} />);
-        expect(barsOf(container)).toEqual([{ name: 'Storage', percentage, red: nearlyFull }]);
-        expect(container.querySelector('button')?.textContent).toStartWith(`Storage${numbers}`);
+        expect(barsOf(container)).toEqual([{ name: 'Storage', valueText: percentage, red: nearlyFull }]);
+        expect(container.querySelector('button')?.textContent).toBe(`Storage${numbers}`);
     });
 
     test(`the ${budget} warning ${nearlyFull ? 'shows' : 'stays away'}`, async () => {
@@ -69,19 +76,28 @@ describe.each([
     });
 });
 
-test.each(['homeData', 'drive'] as const)('the details of the %s bar list both limits', async (budget) => {
+test.each([
+    ['homeData', '20.00 MB / 100.00 MB'],
+    ['drive', '30.00 MB / 500.00 MB'],
+] as const)('a click on the %s bar lists both limits below it', async (budget, numbers) => {
     size = sizeOf(20, 30);
     const { container } = await renderInDocument(<StorageUsage budget={budget} />);
-    expect(container.querySelector('button')?.textContent).toEndWith(
-        'Mail20.00 MB / 100.00 MBDrive30.00 MB / 500.00 MB',
-    );
+    const trigger = present(container.querySelector('button'), 'the storage button');
+    expect(container.textContent).toBe(`Storage${numbers}`);
+
+    await act(async () => trigger.click());
+    expect(container.textContent).toBe(`Storage${numbers}Mail20.00 MB / 100.00 MBDrive30.00 MB / 500.00 MB`);
+    expect(trigger.textContent).toBe(`Storage${numbers}`);
+
+    await act(async () => trigger.click());
+    expect(container.textContent).toBe(`Storage${numbers}`);
 });
 
 test('Admin shows a bar per limit, each with its own numbers and color, and no total', async () => {
     const { container } = await renderInDocument(<StorageUsageBars data={FULL_DRIVE} />);
     expect(barsOf(container)).toEqual([
-        { name: 'Mail', percentage: '5%', red: false },
-        { name: 'Drive', percentage: '100%', red: true },
+        { name: 'Mail', valueText: '5%', red: false },
+        { name: 'Drive', valueText: '100%', red: true },
     ]);
     expect(container.textContent).toBe('Mail5.00 MB / 100.00 MBDrive500.00 MB / 500.00 MB');
 });

@@ -104,7 +104,7 @@ The limits are soft. Every check reads usage and writes after, with no reservati
 
 ## The storage bar shows one budget, never the sum
 
-The storage bar in a sidebar (`packages/ui/src/components/home/usage.tsx`) measures the one budget its app fills, never the sum: a full Drive beside an empty mailbox would read far from full while every upload answers 507. Mail, Calendar and Contacts show home data; Drive, the document apps, Space and Chat show the user's `default` mount. It is always the signed-in user's own, also in a team's drive. The bar clamps at full and turns red above 85%. Drive, the document apps and Space always show it; the others show it only above 85%, so it warns before a write is refused without taking their sidebars' room otherwise. A click on it lists both budgets, and Admin's page of a user draws a bar for each.
+The storage bar in a sidebar (`packages/ui/src/components/home/usage.tsx`) measures the one budget its app fills, never the sum: a full Drive beside an empty mailbox would read far from full while every upload answers 507. Mail, Calendar and Contacts show home data; Drive, the document apps, Space and Chat show the user's `default` mount. It is always the signed-in user's own, also in a team's drive. The bar clamps at full and turns red above 85%. Drive, the document apps and Space always show it; the others show it only above 85%, so it warns before a write is refused without taking their sidebars' room otherwise. A click on it lists both budgets, except on a tablet's narrow sidebar, which shows the bar alone and gives its numbers to a screen reader. Admin's page of a user draws a bar for each.
 
 ## See also
 
