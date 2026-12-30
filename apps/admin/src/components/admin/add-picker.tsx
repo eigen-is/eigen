@@ -10,7 +10,7 @@ import { LoadStatus } from '@workspace/ui/components/layout/app';
 import { cn } from '@workspace/ui/lib/utils';
 import { Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type AddPickerProps = {
     what: 'users' | 'teams';
@@ -34,6 +34,16 @@ export function AddPicker({ what, placeholder, rows, error, noneText, addOf, onA
         ?.filter(({ name, email = '' }) => matches(name, email))
         .sort((a, b) => a.name.localeCompare(b.name));
 
+    // When the search or the rows change, as an added one leaves, the highlight is back on the first, scrolled into view.
+    // The list's own move there scrolls to the row it left, and Enter would then add someone who is out of sight.
+    const listRef = useRef<HTMLDivElement>(null);
+    const [moved, setMoved] = useState({ shown: '', id: '' });
+    const shown = [search, ...(found ?? []).map(({ id }) => id)].join(' ');
+    const highlighted = moved.shown === shown ? moved.id : found?.[0]?.id;
+    useEffect(() => {
+        if (listRef.current) listRef.current.scrollTop = 0;
+    }, [shown]);
+
     const pick = (id: string) => {
         if (isPending) return;
         setPicked(id);
@@ -43,9 +53,15 @@ export function AddPicker({ what, placeholder, rows, error, noneText, addOf, onA
 
     return (
         // A dark dialog is darker than a popover, and the list's gutter reaches outside the box.
-        <Command label={`Search ${what}`} shouldFilter={false} className="overflow-visible bg-transparent">
+        <Command
+            label={`Search ${what}`}
+            shouldFilter={false}
+            value={highlighted ?? ''}
+            onValueChange={(id) => setMoved({ shown, id })}
+            className="overflow-visible bg-transparent"
+        >
             <CommandInput placeholder={placeholder} value={search} onValueChange={setSearch} autoFocus />
-            <CommandList className="app-gutter-bleed max-h-64" label={what}>
+            <CommandList ref={listRef} className="app-gutter-bleed max-h-64" label={what}>
                 {!rows && <LoadStatus what={what} error={error} />}
                 {rows && <CommandEmpty>{rows.length ? `No ${what} match your search.` : noneText}</CommandEmpty>}
                 {found?.map(({ id, label }) => {

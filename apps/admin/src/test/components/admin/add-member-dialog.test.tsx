@@ -1,6 +1,8 @@
 // Add member adds one user after another: a click, or the arrow keys and Enter, adds one and clears the search, and
-// the dialog stays open for the next. While an add runs its row is busy, and a pick waits for it.
+// the dialog stays open for the next. While an add runs its row is busy, and a pick waits for it. The row that Enter
+// would add is always in view.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { present } from '@workspace/lib/test/present';
 import type { OrgMember } from '@workspace/lib/types/admin';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -32,7 +34,7 @@ afterAll(() => {
     mock.module('@workspace/ui/components/user', () => realUser);
 });
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
 const { AddMemberDialog } = await import('../../../components/admin/add-member-dialog');
 
 let unmount = async () => {};
@@ -48,16 +50,16 @@ const member = (userId: string, name: string): OrgMember => ({
     createdAt: new Date('2026-10-01'),
 });
 
+let setMembers: (members: OrgMember[]) => void;
+function Dialog() {
+    const [availableMembers, set] = useState([member(GRACE, 'Grace'), member(ADA, 'Ada')]);
+    setMembers = set;
+    const props = { open: true, onOpenChange: () => {}, error: null, teamId: 'team-1', availableMembers };
+    return createElement(AddMemberDialog, props);
+}
+
 async function open() {
-    ({ unmount } = await renderInDocument(
-        createElement(AddMemberDialog, {
-            open: true,
-            onOpenChange: () => {},
-            error: null,
-            teamId: 'team-1',
-            availableMembers: [member(GRACE, 'Grace'), member(ADA, 'Ada')],
-        }),
-    ));
+    ({ unmount } = await renderInDocument(createElement(Dialog)));
 }
 
 const search = () => {
@@ -125,4 +127,15 @@ test('a user searched for while an add runs is added by Enter once it has ended'
     await end();
     await press('Enter');
     expect(addMembers.mock.calls.map(([{ userIds }]) => userIds)).toEqual([[ADA], [GRACE]]);
+});
+
+test('once the added user leaves the list, the highlight is on the first one, scrolled into view', async () => {
+    await open();
+    const list = present(document.querySelector('[role="listbox"]'), 'the list');
+    await press('ArrowDown');
+    await press('Enter');
+    list.scrollTop = 40;
+    await act(async () => setMembers([member(ADA, 'Ada')]));
+    expect(row('Ada')?.getAttribute('aria-selected')).toBe('true');
+    expect(list.scrollTop).toBe(0);
 });
