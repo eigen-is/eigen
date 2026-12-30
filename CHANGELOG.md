@@ -16,6 +16,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Tables in Docs** — a table no longer fills up with empty columns when several people add rows, columns and text at the same moment
 - **Moving pictures and shapes** — in Docs, Sheets, Slides and Vector, a click with a shaky hand no longer moves what you click. In Sheets, the arrow keys move a selected picture or chart 1 pixel, or 5 with Shift
 - **Names with accents** — in address fields, chat mentions, comments and Admin, typing zoe also finds Zoë
+- **Restoring an account from a backup** — a deleted member who is restored can't sign in until an admin clicks **Reactivate**, and **Shared with me** in Drive also lists what your teams were given since the backup. Thanks to [Tobias Sattler](https://github.com/seitsu)
 
 ## [0.6.0] - 2026-12-29
 
