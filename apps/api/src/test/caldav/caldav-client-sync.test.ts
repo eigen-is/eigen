@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
 import { getHome } from '../../lib/home/get-home';
 import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import { drawnFrom, eventsUrl, receiveMailed } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, call, getTestContext } from '../setup';
 import { findOrFail, present } from '../wait-test-helpers';

@@ -3,10 +3,10 @@
 import { describe, expect, test } from 'bun:test';
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
+import { testRef } from '@workspace/lib/test/reference';
 import { formatMention } from '@workspace/lib/validation';
 import { MentionPill } from '../../../components/chat/mention-pill';
 import { docToMessage, MENTION_PILL, messageToDoc } from '../../../components/chat/message-text';
-import { testRef } from '../../reference';
 
 const schema = getSchema([StarterKit, MentionPill]);
 const ADA = testRef('ada'.padEnd(32, '0'));

@@ -47,7 +47,7 @@ export function mentionsAsText(text: string, nameOf: (ref: Reference) => string)
     return out + text.slice(at);
 }
 
-// At most max characters of the text, a token counted as TOKEN_WEIGHT, and a token is kept whole or left out.
+// At most max characters of the text, a token counted as TOKEN_WEIGHT and kept whole or left out, and … after a cut.
 export function cutOnTokenEdge(text: string, max: number): string {
     let length = 0;
     let at = 0;
@@ -55,9 +55,10 @@ export function cutOnTokenEdge(text: string, max: number): string {
         const plain = mention.start - at;
         if (length + plain >= max) break;
         length += plain;
-        if (length + TOKEN_WEIGHT > max) return text.slice(0, mention.start);
+        if (length + TOKEN_WEIGHT > max) return `${text.slice(0, mention.start)}…`;
         length += TOKEN_WEIGHT;
         at = mention.end;
     }
-    return truncateText(text, at + max - length);
+    const cut = truncateText(text, at + max - length);
+    return cut === text ? text : `${cut}…`;
 }

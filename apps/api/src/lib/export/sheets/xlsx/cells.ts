@@ -5,7 +5,7 @@
 
 import { FUNCTIONS } from '@workspace/formula';
 import { isError } from '@workspace/formula/format';
-import { isLegacy, parseStored, printXlsx, rangeToA1, toA1, xlsxTree } from '@workspace/formula/text';
+import { isLegacy, parseStored, printXlsx, rectToA1, toA1, xlsxTree } from '@workspace/formula/text';
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
 import {
     cellFontSize,
@@ -14,7 +14,7 @@ import {
     REFERENCE_ROW_COUNT,
     sheetDefaultRowHeight,
 } from '@workspace/lib/sheets';
-import type { CellContent, LineAttrs, Rect } from '@workspace/lib/sheets/ops';
+import type { CellContent, LineAttrs } from '@workspace/lib/sheets/ops';
 import { escapeXml } from '@workspace/lib/xml';
 import type { Literal, Sheet } from '@workspace/sheet/engine';
 import { wrapsText } from '@workspace/sheet/engine';
@@ -45,11 +45,6 @@ type Grid = {
     columns: readonly LookColumns[];
     rows(): Generator<string>;
 };
-
-// A rectangle as the A1 range of its corners.
-export function rectToA1([top, left, bottom, right]: Rect, absolute = false): string {
-    return rangeToA1({ row: [top, bottom], column: [left, right] }, absolute);
-}
 
 // The fewest bytes a cell is written in, `<c r="A1"/>`: a part with more cells than the zip's limit over this can't be
 // zipped, so the grid refuses it before it writes a row.

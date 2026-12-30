@@ -89,10 +89,7 @@ export function DrivePreview({ path, isAnswered, onActivate, className }: DriveP
                     : { backgroundColor: presentation.softColorVar }
             }
         >
-            <span
-                className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-full bg-background text-2xs font-medium uppercase tracking-wider"
-                style={{ color: presentation.colorVar }}
-            >
+            <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-full bg-background text-2xs font-medium uppercase tracking-wider text-foreground">
                 {presentation.label}
             </span>
 

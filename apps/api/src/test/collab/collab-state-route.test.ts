@@ -11,7 +11,9 @@ import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 import * as Y from 'yjs';
 import { COLLAB_DB_CONFIG } from '../../lib/collab/db-config';
+import { FOLD_MIN_BYTES } from '../../lib/collab/db-provider';
 import * as schema from '../../lib/collab/schema';
+import { readYjsStateVersion } from '../../lib/collab/yjs-loader';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { eventLoopTurn } from '../../lib/core';
 import { ApiError } from '../../lib/core/errors';
@@ -234,8 +236,16 @@ describe('the body is the merged state', () => {
     test("a visitor's body is what a member's first sync carries, edits after the last snapshot and behind an open socket included", async () => {
         const doc = await newPublicDoc();
         const { write } = await member(doc.id);
-        // The hundredth update folds the rows into a snapshot, so five updates follow it.
-        for (let i = 0; i < 105; i++) await write(`${i},`);
+        // This much text folds the rows into a snapshot, which the next two updates follow.
+        await write('x'.repeat(FOLD_MIN_BYTES));
+        const mount = await mountOf(doc.id);
+        const dataDb = present(await mount.getChildByName(doc.id, CONTAINER_DATA_DB), "the container's data.db");
+        await eventually(
+            () => mount.withDatabase(COLLAB_DB_CONFIG, dataDb.id, async (db) => readYjsStateVersion(db).snapshotId > 0),
+            'the snapshot',
+        );
+        await write('after,');
+        await write('the snapshot');
 
         // A member's first sync is sync step 2 for an empty state vector: the server document's whole state.
         const held = await docOf(await visit(doc.id));

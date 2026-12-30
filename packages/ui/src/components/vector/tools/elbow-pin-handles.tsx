@@ -61,11 +61,10 @@ export function ElbowPinHandles({
                         : moveSegment(arrow, index, cursor, context);
                 onPreview(latest);
             },
-            end: () => {
-                if (latest !== null) onCommit(latest);
+            end: (landed) => {
+                if (landed && latest) onCommit(latest);
                 else onPreview(null);
             },
-            cancel: () => onPreview(null),
         });
     };
 

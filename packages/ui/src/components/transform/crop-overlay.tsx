@@ -14,7 +14,7 @@ import {
     snapPhotoToFrame,
     snapZoomToFrame,
 } from '@workspace/lib/vector';
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useRef } from 'react';
 import { usePointerDrag } from '../../hooks/use-pointer-drag';
 import type { ObjectTransformProps } from './object-transform';
 import { ObjectTransform } from './object-transform';
@@ -66,15 +66,11 @@ export function CropOverlay({
         onTransform(change, start);
     };
     const endGesture = () => {
-        if (!draggingRef.current) return;
         draggingRef.current = false;
         onGestureEnd();
     };
-    const endOnUnmount = useEffectEvent(endGesture);
-    useEffect(() => () => endOnUnmount(), []);
 
     const onPhotoPointerDown = (e: React.PointerEvent) => {
-        if (e.button !== 0) return;
         const { clientX, clientY } = e;
         let change: CropChange | null = null;
         startDrag(e, {
@@ -83,11 +79,10 @@ export function CropOverlay({
                 change = { kind: 'photo', ...snapPhotoToFrame(start, delta, flips, threshold) };
                 onTransform(change, start);
             },
-            end: () => {
-                if (change) onCommit(change, start);
+            end: (landed) => {
+                if (landed && change) onCommit(change, start);
                 onGestureEnd();
             },
-            cancel: onGestureEnd,
         });
     };
 

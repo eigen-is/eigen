@@ -3,12 +3,12 @@
 // nobody knows is stored with no name at all. Inviting yourself, or a guest already on the list, is refused under the
 // field, with no toast. A member picked for the address of a guest stamped with someone else replaces that guest.
 import { afterAll, expect, mock, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Attendee } from '@workspace/lib/types/calendar';
 import type { Contact, ContactSuggestion } from '@workspace/lib/types/contact';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { expectKeyboardReveal } from '@workspace/ui/test/hover-reveal';
-import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import { toast } from 'sonner';
 

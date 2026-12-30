@@ -15,7 +15,7 @@ import { getSharedDrive } from '../drive/get-drive';
 import type { User } from '../user';
 import { isHiddenName } from './container-overlay';
 import { encodeHref, mountHref } from './path';
-import { buildXmlResponse, multistatus, propstatStatus, resourceProps, response } from './xml';
+import { multistatusResponse, propstatStatus, resourceProps, response } from './xml';
 
 export async function handleResourcePropfind(args: {
     user: User;
@@ -69,7 +69,7 @@ export async function handleResourcePropfind(args: {
         responses.push(rowResponse(`${baseHref}${encodeHref(childPath)}`, child));
     }
 
-    return buildXmlResponse(multistatus(responses));
+    return multistatusResponse(responses);
 }
 
 function deadPropsXml(path: DrivePath): string[] {

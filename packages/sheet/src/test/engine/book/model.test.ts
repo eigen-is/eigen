@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { newChartSpecParts, sampleChartSpec } from '@workspace/lib/charts';
 import { decodeBook, encodeBook } from '@workspace/lib/sheets/book-codec';
-import type { LinesOp, Op, Rect, SheetFields, Span } from '@workspace/lib/sheets/ops';
+import type { LinesOp, Op, Rect, Span } from '@workspace/lib/sheets/ops';
 import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
@@ -23,15 +23,10 @@ import {
     randomRecordOp,
 } from './batches';
 import type { Book } from './book-fixtures';
-import { canonical, randomOf } from './book-fixtures';
+import { canonical, randomOf, sheetOf } from './book-fixtures';
 import type { Model } from './model';
 import { contentOfModel, expectReads, modelAfter, modelOf } from './model';
 import { chartAtBound, chartOf, formulaRule, keyOf, ref } from './records-fixtures';
-
-function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<ListedSheet> = {}): ListedSheet {
-    const all = { name: id, order: 'a0', ...fields };
-    return { id, fields: all, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
-}
 
 // The book after the ops as the model applies them, or the key of the refusal.
 function after(sheets: ListedSheet[], ...ops: Op[]): Book | RefusalKey {

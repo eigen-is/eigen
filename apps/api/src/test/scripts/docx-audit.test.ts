@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { JSONContent } from '@tiptap/core';
 import { DEFAULT_NORMAL_STYLE, DEFAULT_PAGE_SETUP } from '@workspace/lib/docs/eigendoc';
+import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { writeZip } from '../../lib/core/zip';
 import { writeDocx } from '../../lib/export/doc/docx/to-docx';
 import { docxToPmJson } from '../../lib/import/doc/docx/from-docx';
@@ -20,7 +21,7 @@ import {
 } from '../../scripts/docx-audit';
 import { sampleChartParts } from '../fixtures/chart-parts';
 import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../fixtures/golden-documents';
-import { buildDocxWithBody, GOLDEN_DOCX_IMAGE_RUN } from '../fixtures/golden-docx';
+import { buildDocxWithBody, GOLDEN_DOCX_IMAGE_RUN, run } from '../fixtures/golden-docx';
 import { PIXEL_PNG } from '../fixtures/pptx';
 import { rejectionOf } from '../rejection-test-helpers';
 
@@ -51,9 +52,6 @@ function count(tally: Tally, feature: Feature): number {
     return tally.counts.get(feature) ?? 0;
 }
 
-const run = (text: string, rPr = '') =>
-    `<w:r>${rPr && `<w:rPr>${rPr}</w:rPr>`}<w:t xml:space="preserve">${text}</w:t></w:r>`;
-
 const paragraph = (text: string, pPr = '') => `<w:p>${pPr && `<w:pPr>${pPr}</w:pPr>`}${text && run(text)}</w:p>`;
 
 const styled = (style: string, text: string, pPr = '') => paragraph(text, `<w:pStyle w:val="${style}"/>${pPr}`);
@@ -63,12 +61,15 @@ const item = (numId: number, text: string, ilvl = 0) =>
 
 describe('source side', () => {
     // A trim that backtracks per start position is quadratic in a run of spaces: 100,000 of them took 7 s.
-    test("a w:t's 100,000 interior spaces trim in linear time", async () => {
-        const docx = await buildDocxWithBody(`<w:p><w:r><w:t> a${' '.repeat(100_000)}b </w:t></w:r></w:p>`);
-        const started = performance.now();
-        const tally = auditSource(docx);
-        expect(performance.now() - started).toBeLessThan(1_000);
-        expect(tally.words).toEqual(['a', 'b']);
+    test("a w:t's interior spaces cost the trim what letters do", async () => {
+        const docx = (filler: string) => buildDocxWithBody(`<w:p><w:r><w:t> a${filler}b </w:t></w:r></w:p>`);
+        const [spaces, letters] = [await docx(' '.repeat(10_000)), await docx('x'.repeat(10_000))];
+        expect(auditSource(spaces).words).toEqual(['a', 'b']);
+        const rounds = (input: ArrayBuffer) => () => {
+            for (let i = 0; i < 80; i++) auditSource(input);
+        };
+        const ratio = await costRatio({ run: rounds(spaces) }, { run: rounds(letters) });
+        expect(ratio).toBeLessThan(5);
     });
 
     test('an equation counts as one and is no text, each of an m:oMathPara, a deleted one or one in a field code none', async () => {

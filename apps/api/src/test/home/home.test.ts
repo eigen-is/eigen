@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, mock, setSystemTime, spyOn, test } from 'bun:test';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { testRef } from '@workspace/lib/test/reference';
 import { orgOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
 import type { HomeSizeResponse, MyTeam } from '@workspace/lib/types/settings';
 import { getUserHomePath } from '../../lib/config/paths';
@@ -9,7 +10,6 @@ import { ApiError } from '../../lib/core';
 import { evictHome, getHome, getTeamHome } from '../../lib/home/get-home';
 import type { HomeSettings } from '../../lib/home/home';
 import { sizeHome, sizeUserHome } from '../../lib/home/home-jobs';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     addMember,

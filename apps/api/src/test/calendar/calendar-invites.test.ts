@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import type { TeamAddress } from '@workspace/lib/types/settings';
@@ -12,11 +13,17 @@ import type { ParsedEvent } from '../../lib/ical/ical-parse';
 import type { OutboundMail } from '../../lib/mailer/mailer';
 import * as mailer from '../../lib/mailer/mailer';
 import { buildMailOptions } from '../../lib/mailer/mailer';
-import { ctagOf, drawnFrom, eventsUrl, receiveMailed, resourceTextOf } from '../calendar-test-helpers';
+import {
+    ctagOf,
+    defaultCalendarOf,
+    drawnFrom,
+    eventsUrl,
+    receiveMailed,
+    resourceTextOf,
+} from '../calendar-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { vcal } from '../ics-test-helpers';
 import { mailing } from '../mail-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -42,11 +49,6 @@ const WEEK = 7 * 86400_000;
 const at = (offset: number) => new Date(START.getTime() + offset);
 
 const guest = (email: string) => ({ email, status: 'pending', role: 'required' });
-
-async function defaultCalendarOf(who: TestUser): Promise<string> {
-    const calendars = await assertJson<CalendarItem[]>(await call(who, 'GET', `/calendar/${who.id}/calendars`));
-    return findOrFail(calendars, (c) => c.isDefault).id;
-}
 
 beforeAll(async () => {
     ctx = await getTestContext();

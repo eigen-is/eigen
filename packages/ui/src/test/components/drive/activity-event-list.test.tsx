@@ -2,12 +2,12 @@
 // former member with "(deleted)", an id nobody knows as "Deleted account" and a guest by address. The lookup and the
 // viewer's address book are answered by a fake fetch.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import type { Person } from '@workspace/lib/types/public';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

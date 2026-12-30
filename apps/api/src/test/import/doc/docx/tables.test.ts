@@ -10,6 +10,8 @@ import {
     importDocxBody,
     marksOfType,
     nodesOfType,
+    paragraph,
+    run,
 } from '../../../fixtures/golden-docx';
 
 // Rows and cells, merges, header rows and the writer's floating figure.
@@ -17,8 +19,6 @@ import {
 // No body here has a section, so Word's: A4 less its 1 in margins, a 601 px text column.
 const COLUMN_PX = 601;
 
-const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
-const paragraph = (inner: string, pPr = '') => `<w:p>${pPr && `<w:pPr>${pPr}</w:pPr>`}${inner}</w:p>`;
 const cell = (text: string, tcPr = '', pPr = '') =>
     `<w:tc>${tcPr && `<w:tcPr>${tcPr}</w:tcPr>`}${paragraph(run(text), pPr)}</w:tc>`;
 const row = (cells: string[], trPr = '') => `<w:tr>${trPr && `<w:trPr>${trPr}</w:trPr>`}${cells.join('')}</w:tr>`;

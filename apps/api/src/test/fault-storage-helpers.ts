@@ -34,6 +34,7 @@ export type ParkedWrite = {
     commit: () => Promise<void>; // the server applies the bytes; the client response stays pending
     respond: () => void; // deliver the (long-forgotten) client response
     land: () => Promise<void>; // commit + respond
+    loseAnswer: () => Promise<void>; // commit, and the client gets an error in place of the response
 };
 
 export class FaultStorage implements StorageBackend {
@@ -131,6 +132,10 @@ export class FaultStorage implements StorageBackend {
                 land: async () => {
                     await entry.commit();
                     entry.respond();
+                },
+                loseAnswer: async () => {
+                    await entry.commit();
+                    reject(new Error('injected lost response (504)'));
                 },
             };
             this.parked.push(entry);

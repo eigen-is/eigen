@@ -1,20 +1,21 @@
 // The list of the organization's teams on the Admin app's teams page, with the toolbar above it that
 // searches the list and creates a team. A click on a row opens that team's detail. The table follows
-// the users table: sortable headers, and columns that appear as the list grows wider.
+// the users table: sortable headers, arrow keys, and columns that appear as the list grows wider.
 
 import { formatDate } from '@workspace/lib/date';
 import type { OrgTeam } from '@workspace/lib/types/admin';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import { EmptyState, LIST_SCROLL_ID } from '@workspace/ui/components/layout/app';
+import { EmptyState } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
-import type { SortDir } from '@workspace/ui/components/sort-header';
-import { nextSortDir, SortHeader, SortHeaderRow } from '@workspace/ui/components/sort-header';
 import { UserAvatar } from '@workspace/ui/components/user';
+import { useKeyboardListNavigation } from '@workspace/ui/hooks/use-keyboard-list-navigation';
 import { cn } from '@workspace/ui/lib/utils';
 import { Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { CreateTeamDialog } from './create-team-dialog';
+import type { SortColumn } from './sort-table';
+import { SortTable, SortTableRow, useSortTable } from './sort-table';
 
 type AdminTeamsToolbarProps = {
     searchQuery: string;
@@ -47,13 +48,14 @@ export function AdminTeamsToolbar({ searchQuery, onSearchChange, organizationId 
     );
 }
 
-type SortCol = 'name' | 'created';
-type SortState = { col: SortCol; dir: SortDir };
-
-const DEFAULT_DIR: Record<SortCol, SortDir> = { name: 'asc', created: 'desc' };
-
 const gridCols = cn('grid-cols-[minmax(0,1fr)]', '@[420px]:grid-cols-[minmax(0,1fr)_110px]');
 const createdVisibility = 'hidden @[420px]:flex';
+
+const COLUMNS: SortColumn<OrgTeam>[] = [
+    { label: 'Name', dir: 'asc', value: (team) => team.name, className: 'flex' },
+    { label: 'Created', dir: 'desc', value: (team) => team.createdAt.getTime(), className: createdVisibility },
+];
+const searchFieldsOf = (team: OrgTeam) => [team.name];
 
 type AdminTeamsTableProps = {
     teams: OrgTeam[];
@@ -63,57 +65,28 @@ type AdminTeamsTableProps = {
 };
 
 export function AdminTeamsTable({ teams, searchQuery, activeTeamId, onRowClick }: AdminTeamsTableProps) {
-    const [sort, setSort] = useState<SortState>({ col: 'name', dir: 'asc' });
+    const table = useSortTable(teams, COLUMNS, searchQuery, searchFieldsOf);
+    const { selectedIndex, handleKeyDown } = useKeyboardListNavigation({
+        ...table.list,
+        activeId: activeTeamId,
+        getId: (team) => team.id,
+        onSelect: onRowClick,
+    });
 
-    const handleSort = (col: SortCol) => {
-        setSort((prev) => ({ col, dir: nextSortDir(col, prev.col, prev.dir, DEFAULT_DIR).dir }));
-    };
-
-    const visible = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
-        const filtered = q ? teams.filter((t) => t.name.toLowerCase().includes(q)) : teams;
-        const compare = (a: OrgTeam, b: OrgTeam): number =>
-            sort.col === 'name' ? a.name.localeCompare(b.name) : a.createdAt.getTime() - b.createdAt.getTime();
-        const factor = sort.dir === 'asc' ? 1 : -1;
-        return [...filtered].sort((a, b) => compare(a, b) * factor);
-    }, [teams, searchQuery, sort]);
-
-    if (visible.length === 0) {
+    if (table.list.items.length === 0) {
         return <EmptyState message={searchQuery ? 'No teams match your search.' : 'No teams yet.'} />;
     }
 
     return (
-        <div
-            data-scroll-restoration-id={LIST_SCROLL_ID}
-            className="@container flex-1 overflow-auto relative w-full text-sm focus:outline-none"
-        >
-            <SortHeaderRow className={gridCols}>
-                <SortHeader
-                    label="Name"
-                    active={sort.col === 'name'}
-                    dir={sort.dir}
-                    onClick={() => handleSort('name')}
-                    className="flex pr-2"
-                />
-                <SortHeader
-                    label="Created"
-                    active={sort.col === 'created'}
-                    dir={sort.dir}
-                    onClick={() => handleSort('created')}
-                    className={cn('pr-2', createdVisibility)}
-                />
-            </SortHeaderRow>
-
-            {visible.map((team) => (
-                <button
+        <SortTable table={table} gridCols={gridCols} onKeyDown={handleKeyDown}>
+            {table.list.items.map((team, index) => (
+                <SortTableRow
                     key={team.id}
-                    type="button"
+                    index={index}
+                    active={activeTeamId === team.id}
+                    cursor={selectedIndex === index}
                     onClick={() => onRowClick(team.id)}
-                    className={cn(
-                        'grid w-full app-gutter-x items-center text-left eigen-list-item',
-                        gridCols,
-                        activeTeamId === team.id && 'eigen-list-item-active',
-                    )}
+                    className={gridCols}
                 >
                     <div className="flex min-w-0 items-center gap-3 py-2 pr-2">
                         <UserAvatar reference={teamOwnerId(team.id)} size="sm" />
@@ -122,8 +95,8 @@ export function AdminTeamsTable({ teams, searchQuery, activeTeamId, onRowClick }
                     <div className={cn('items-center text-muted-foreground pr-2', createdVisibility)}>
                         {formatDate(team.createdAt)}
                     </div>
-                </button>
+                </SortTableRow>
             ))}
-        </div>
+        </SortTable>
     );
 }

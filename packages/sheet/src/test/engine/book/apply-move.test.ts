@@ -13,12 +13,11 @@ import type {
     ValidationRecord,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
-import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import { covers, meets, within } from '@workspace/lib/sheets/rect';
 import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
-import { bookFrom, sheetAdd } from '@workspace/lib/test/sheet-runs';
+import { sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
@@ -37,7 +36,7 @@ import {
     randomSheetOp,
 } from './batches';
 import type { Book, Random } from './book-fixtures';
-import { randomOf } from './book-fixtures';
+import { expectValid, randomOf, uncomputedBookOf } from './book-fixtures';
 import { bytes } from './bytes';
 import type { Model } from './model';
 import { expectReads, modelAfter, modelOf } from './model';
@@ -59,21 +58,12 @@ function sheetOf(id: string, part: Partial<ListedSheet> = {}): ListedSheet {
     return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
 }
 
-function bookOf(...sheets: ListedSheet[]): Book {
-    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
-}
-
 function moveOf(from: Rect, toRow: number, toColumn: number, toSheet = 'a', sheet = 'a'): MoveOp {
     return { kind: 'move', sheet, from, toSheet, toRow, toColumn };
 }
 
 function whole(look: CellAttrs, ranges: Rect[], sheet = 'a'): FormatOp {
     return { kind: 'format', sheet, ranges, set: look, clear: LOOK_KEYS.filter((key) => look[key] === undefined) };
-}
-
-function expectValid(ops: readonly Op[]): void {
-    const text = JSON.stringify({ g: 1, now: 1, seed: 1, ops: [...ops] } satisfies Batch);
-    expect(readBatch(text)).toEqual(JSON.parse(text));
 }
 
 // LAW 2 and law 8 on one batch: the book reads as the model after it and after its inverse, which holds the bands
@@ -141,8 +131,8 @@ const OVERLAP = moveOf([0, 0, 3, 1], 2, 1);
 
 describe('engine/book/apply-move — what a move writes', () => {
     test('the block goes along with its content, looks, extras, comments, merges and rule ranges', () => {
-        expectLaw2(bookOf(A, B), [OVERLAP]);
-        const book = new Workbook(bookOf(A, B));
+        expectLaw2(uncomputedBookOf(A, B), [OVERLAP]);
+        const book = new Workbook(uncomputedBookOf(A, B));
         applyOps(book, [OVERLAP]);
         expect(book.engine.valueOf('a', 2, 1)).toBe(1);
         expect(book.engine.formulaOf('a', 3, 1)).toBe('=R[-1]C*2');
@@ -155,7 +145,7 @@ describe('engine/book/apply-move — what a move writes', () => {
     });
 
     test('the source is left empty and plain, and what the block lands on is replaced', () => {
-        const book = new Workbook(bookOf(A, B));
+        const book = new Workbook(uncomputedBookOf(A, B));
         applyOps(book, [moveOf([0, 0, 3, 1], 0, 4)]);
         const bands = book.sheets.get('a')?.bands;
         for (const [row, column] of [
@@ -171,18 +161,18 @@ describe('engine/book/apply-move — what a move writes', () => {
     });
 
     test('a comment where the block lands goes, and the ones it brings take its place', () => {
-        const book = new Workbook(bookOf(A, B));
+        const book = new Workbook(uncomputedBookOf(A, B));
         applyOps(book, [moveOf([0, 1, 0, 1], 4, 2)]);
         expect(book.records.comments('a', 4, 2)).toEqual(['bc']);
         expect(book.records.records('a', 'comment').has('tc')).toBe(false);
-        expectLaw2(bookOf(A, B), [moveOf([0, 1, 0, 1], 4, 2)]);
-        expectLaw2(bookOf(A, B), [moveOf([0, 0, 3, 1], 4, 2, 'b')]);
+        expectLaw2(uncomputedBookOf(A, B), [moveOf([0, 1, 0, 1], 4, 2)]);
+        expectLaw2(uncomputedBookOf(A, B), [moveOf([0, 0, 3, 1], 4, 2, 'b')]);
     });
 
     test('to another sheet the looks cross through the one look table, and the rules go along', () => {
         const op = moveOf([0, 0, 3, 1], 2, 1, 'b');
-        expectLaw2(bookOf(A, B), [op]);
-        const book = new Workbook(bookOf(A, B));
+        expectLaw2(uncomputedBookOf(A, B), [op]);
+        const book = new Workbook(uncomputedBookOf(A, B));
         applyOps(book, [op]);
         const b = book.sheets.get('b');
         expect(book.looks.look(b?.bands.look(2, 1) ?? 0)).toEqual(IT);
@@ -194,7 +184,7 @@ describe('engine/book/apply-move — what a move writes', () => {
     });
 
     test('a move to another sheet takes its records under their ids, and each id stays the whole book’s', () => {
-        const book = new Workbook(bookOf(A, B));
+        const book = new Workbook(uncomputedBookOf(A, B));
         const before = bytes(book);
         const undo = applyOps(book, [moveOf([0, 0, 3, 1], 2, 1, 'b')]);
         const after = bytes(book);
@@ -228,7 +218,7 @@ describe('engine/book/apply-move — what a move writes', () => {
     });
 
     test('a block moved onto itself changes nothing and has no inverse', () => {
-        const book = new Workbook(bookOf(A, B));
+        const book = new Workbook(uncomputedBookOf(A, B));
         const before = bytes(book);
         expect(applyOps(book, [moveOf([0, 0, 3, 1], 0, 0)])).toEqual([]);
         expect(bytes(book)).toBe(before);
@@ -236,7 +226,7 @@ describe('engine/book/apply-move — what a move writes', () => {
 
     test('a move from or to a sheet the book does not hold is skipped alone', () => {
         for (const op of [moveOf([0, 0, 3, 1], 2, 1, 'gone'), moveOf([0, 0, 3, 1], 2, 1, 'a', 'gone')]) {
-            const book = new Workbook(bookOf(A, B));
+            const book = new Workbook(uncomputedBookOf(A, B));
             const before = bytes(book);
             expect(applyOps(book, [op])).toEqual([]);
             expect(bytes(book)).toBe(before);
@@ -244,14 +234,14 @@ describe('engine/book/apply-move — what a move writes', () => {
     });
 
     test('a whole column, a whole row and a single cell move', () => {
-        expectLaw2(bookOf(A, B), [moveOf([0, 0, LAST_ROW, 0], 0, 3)]);
-        expectLaw2(bookOf(A, B), [moveOf([3, 0, 3, LAST_COLUMN], 2, 0)]);
-        expectLaw2(bookOf(A, B), [moveOf([3, 0, 3, 0], 4, 1)]);
-        expectLaw2(bookOf(A, B), [moveOf([0, 0, LAST_ROW, 0], 0, 1, 'b')]);
+        expectLaw2(uncomputedBookOf(A, B), [moveOf([0, 0, LAST_ROW, 0], 0, 3)]);
+        expectLaw2(uncomputedBookOf(A, B), [moveOf([3, 0, 3, LAST_COLUMN], 2, 0)]);
+        expectLaw2(uncomputedBookOf(A, B), [moveOf([3, 0, 3, 0], 4, 1)]);
+        expectLaw2(uncomputedBookOf(A, B), [moveOf([0, 0, LAST_ROW, 0], 0, 1, 'b')]);
     });
 
     test('a move, its undo and its redo', () => {
-        const book = new Workbook(bookOf(A, B));
+        const book = new Workbook(uncomputedBookOf(A, B));
         const before = bytes(book);
         const undo = applyOps(book, [OVERLAP]);
         const after = bytes(book);
@@ -265,7 +255,7 @@ describe('engine/book/apply-move — what a move writes', () => {
 });
 
 describe('engine/book/apply-move — the inverse, part by part', () => {
-    const inverse = (op: MoveOp = OVERLAP) => applyOps(new Workbook(bookOf(A, B)), [op]);
+    const inverse = (op: MoveOp = OVERLAP) => applyOps(new Workbook(uncomputedBookOf(A, B)), [op]);
 
     test('(1) it opens with the move back', () => {
         expect(inverse()[0]).toEqual({
@@ -284,7 +274,7 @@ describe('engine/book/apply-move — the inverse, part by part', () => {
         // To another sheet every landed-on cell is outside the block.
         const across = inverse(moveOf([4, 1, 5, 2], 0, 0, 'b', 'a'));
         expect(across.filter((op) => op.kind === 'format')).toEqual([]);
-        const back = applyOps(new Workbook(bookOf(A, B)), [moveOf([0, 0, 0, 0], 4, 1, 'a', 'b')]);
+        const back = applyOps(new Workbook(uncomputedBookOf(A, B)), [moveOf([0, 0, 0, 0], 4, 1, 'a', 'b')]);
         expect(back.filter((op) => op.kind === 'format')).toEqual([whole(BG, [[4, 1, 4, 1]])]);
     });
 
@@ -313,7 +303,7 @@ describe('engine/book/apply-move — the inverse, part by part', () => {
     test('(4) a comment where the block overlaps itself goes along and back, and needs no record op', () => {
         // B4 is in the block and where it lands; C5 is only landed on, so it comes back after the move back.
         const comment = { bc: { row: 0, column: 1 }, oc: { row: 3, column: 1 }, tc: { row: 4, column: 2 } };
-        const content = bookOf({ ...A, records: { ...A.records, comment } }, B);
+        const content = uncomputedBookOf({ ...A, records: { ...A.records, comment } }, B);
         const ops = expectLaw2(content, [OVERLAP]);
         expect(ops.filter((op) => op.kind === 'record')).toEqual([
             { kind: 'record', sheet: 'a', type: 'merge', id: 'landed', set: { rect: [5, 1, 5, 2] }, whole: 1 },
@@ -368,7 +358,7 @@ describe('engine/book/apply-move — the inverse, part by part', () => {
                 [2, 0, { f: '=RC[1]' }],
             ],
         });
-        const ops = expectLaw2(bookOf(sheet), [moveOf([0, 0, 2, 0], 0, 1)]);
+        const ops = expectLaw2(uncomputedBookOf(sheet), [moveOf([0, 0, 2, 0], 0, 1)]);
         expect(ops.at(-1)).toEqual(inputOp('a', { runs: [[[0, 0, 2, 0], { f: '=RC[1]' }]] }));
     });
 
@@ -382,7 +372,7 @@ describe('engine/book/apply-move — a link to a range goes along with its cells
     // On a, A2:A3 in the block A1:B4 and B4:B5 across its edge, linked from a cell in the block, one outside it and
     // one on b; C9 lies where the block lands, which `landed` links to.
     const content = () =>
-        bookOf(
+        uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [0, 1, { v: 'in', link: linkTo([1, 0, 2, 0]) }],
@@ -429,12 +419,12 @@ describe('engine/book/apply-move — refusals leave the book as it was', () => {
     const LONG = `="${'a'.repeat(MAX_STORED_LENGTH - 22)}"&R1C1`;
     const ID = 'c'.repeat(60);
     const cases: [RefusalKey, Book, MoveOp][] = [
-        ['merge-cut', bookOf(A, B), moveOf([0, 0, 0, 0], 10, 10)],
-        ['merge-cut', bookOf(A, B), moveOf([10, 10, 10, 11], 5, 0)],
-        ['merge-cut', bookOf(A, B), moveOf([10, 10, 10, 10], 5, 1, 'a', 'b')],
+        ['merge-cut', uncomputedBookOf(A, B), moveOf([0, 0, 0, 0], 10, 10)],
+        ['merge-cut', uncomputedBookOf(A, B), moveOf([10, 10, 10, 11], 5, 0)],
+        ['merge-cut', uncomputedBookOf(A, B), moveOf([10, 10, 10, 10], 5, 1, 'a', 'b')],
         [
             'key-too-long',
-            bookOf(
+            uncomputedBookOf(
                 A,
                 sheetOf(ID, {
                     records: {
@@ -446,7 +436,7 @@ describe('engine/book/apply-move — refusals leave the book as it was', () => {
         ],
         [
             'key-too-long',
-            bookOf(sheetOf('a', { cells: [[0, 5, { f: LONG }]] }), sheetOf(ID)),
+            uncomputedBookOf(sheetOf('a', { cells: [[0, 5, { f: LONG }]] }), sheetOf(ID)),
             moveOf([0, 0, 0, 0], 4, 4, ID),
         ],
     ];
@@ -471,23 +461,23 @@ describe('engine/book/apply-move — refusals leave the book as it was', () => {
             fields: { name: 'b', order: 'a0' },
             records: { merge: { m: { rect: [9, 9, 9, 10] } } },
         });
-        const book = new Workbook(bookOf(source, first));
+        const book = new Workbook(uncomputedBookOf(source, first));
         expect(refusalOf(() => applyOps(book, [moveOf([0, 0, 1, 2], 4, 4, 'b')]))).toBe('merge-cut');
     });
 
     test('the sheet the block leaves plans whole first, so its rule past the bound refuses before a cut where it lands', () => {
         const source = sheetOf('a', { records: { conditionalFormat: { r: formulaRule([[40, 0, 40, 0]], LONG) } } });
-        const content = bookOf(source, sheetOf(ID, { records: { merge: { m: { rect: [5, 5, 5, 6] } } } }));
+        const content = uncomputedBookOf(source, sheetOf(ID, { records: { merge: { m: { rect: [5, 5, 5, 6] } } } }));
         const op = moveOf([0, 0, 0, 0], 5, 5, ID);
         expect(refusalOf(() => applyOps(new Workbook(content), [op]))).toBe('key-too-long');
         expect(modelAfter(modelOf(content), { now: 1, seed: 1, ops: [op] })).toBe('key-too-long');
     });
 
     test('a merge the block lands on whole is removed and comes back', () => {
-        const book = new Workbook(bookOf(A, B));
+        const book = new Workbook(uncomputedBookOf(A, B));
         applyOps(book, [moveOf([10, 0, 10, 2], 5, 1)]);
         expect(book.records.records('a', 'merge').has('landed')).toBe(false);
-        expectLaw2(bookOf(A, B), [moveOf([10, 0, 10, 2], 5, 1)]);
+        expectLaw2(uncomputedBookOf(A, B), [moveOf([10, 0, 10, 2], 5, 1)]);
     });
 });
 
@@ -510,24 +500,24 @@ describe('engine/book/apply-move — beside the line edits of one batch', () => 
     });
 
     test('rows inserted through the block, then the block moved across them', () => {
-        expectLaw2(bookOf(A, B), [linesOf(true, true, 2, 2), moveOf([0, 0, 5, 1], 3, 1)]);
+        expectLaw2(uncomputedBookOf(A, B), [linesOf(true, true, 2, 2), moveOf([0, 0, 5, 1], 3, 1)]);
     });
 
     test('a column deleted through the block, then the block moved to another sheet', () => {
-        expectLaw2(bookOf(A, B), [linesOf(false, false, 1, 1), moveOf([0, 0, 4, 1], 1, 1, 'b')]);
+        expectLaw2(uncomputedBookOf(A, B), [linesOf(false, false, 1, 1), moveOf([0, 0, 4, 1], 1, 1, 'b')]);
     });
 
     test('a move, then rows deleted through where the block landed', () => {
-        expectLaw2(bookOf(A, B), [OVERLAP, linesOf(true, false, 3, 2)]);
-        expectLaw2(bookOf(A, B), [moveOf([0, 0, 3, 1], 0, 0, 'b'), linesOf(true, false, 1, 2, 'b')]);
+        expectLaw2(uncomputedBookOf(A, B), [OVERLAP, linesOf(true, false, 3, 2)]);
+        expectLaw2(uncomputedBookOf(A, B), [moveOf([0, 0, 3, 1], 0, 0, 'b'), linesOf(true, false, 1, 2, 'b')]);
     });
 
     test('a move, then a column inserted inside the landed block, then a move across it', () => {
-        expectLaw2(bookOf(A, B), [OVERLAP, linesOf(false, true, 2, 1), moveOf([2, 1, 5, 3], 8, 0)]);
+        expectLaw2(uncomputedBookOf(A, B), [OVERLAP, linesOf(false, true, 2, 1), moveOf([2, 1, 5, 3], 8, 0)]);
     });
 
     test('a filter stays where a move leaves it, and its start then moves with a row inserted above', () => {
-        const content = bookOf(FILTERED, B);
+        const content = uncomputedBookOf(FILTERED, B);
         const book = new Workbook(content);
         applyOps(book, [moveOf([0, 0, 4, 1], 6, 6)]);
         expect(book.content().sheets[0]?.records.filter).toEqual({ f: { rect: [2, 0, LAST_ROW, 4] } });

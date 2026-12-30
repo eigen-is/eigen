@@ -3,6 +3,7 @@
 // writes nothing, and a Cancel or a refused save brings the form back as it was typed. An invitation takes only what is
 // the guest's own: its calendar, and whether it is private.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type {
     CalendarEventOccurrence,
     CalendarItem,
@@ -15,9 +16,8 @@ import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { pickOption } from '@workspace/ui/test/pointer-press';
+import { nextTask, pickOption } from '@workspace/ui/test/pointer-press';
 import { pressEnter } from '@workspace/ui/test/press-enter';
-import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 import { dialogTitles } from '../dialog-titles';
 
@@ -253,16 +253,15 @@ const save = () => click('Save');
 const SEND = 'Send update emails to guests?';
 const send = async () => {
     await click('Send');
-    await settle();
+    await nextTask();
 };
 const pickScope = async (scope: string) => {
     await act(async () => document.querySelector<HTMLButtonElement>(`#recurring-${scope}`)?.click());
     await click('OK');
-    await settle();
+    await nextTask();
 };
 const scopeOptions = () => [...document.querySelectorAll('[role="dialog"] label')].map((label) => label.textContent);
 const sentUpdates = () => updateEvent.mutateAsync.mock.calls.map(([input]) => input);
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 const titleField = () => {
     const field = document.querySelector<HTMLInputElement>('[role="dialog"] input[placeholder="Add title"]');
     if (!field) throw new Error('the dialog has no title field');
@@ -314,11 +313,16 @@ const savedTimes = () => {
     return [saved?.startTime ?? opened.startTime, saved?.endTime ?? opened.endTime];
 };
 
+const dateIn = (label: string) => {
+    const input = field(label);
+    return input instanceof HTMLInputElement ? input.value : `${label} is no input`;
+};
+
 test('an emptied start date or all-day end date keeps the form, and Save keeps the date', async () => {
     await open();
     await type('Start date', '');
     await save();
-    await settle();
+    await nextTask();
     expect(savedTimes()).toEqual([dentist.startTime, dentist.endTime]);
     await unmount();
 
@@ -327,7 +331,7 @@ test('an emptied start date or all-day end date keeps the form, and Save keeps t
     await open({ ...dentist, allDay: true, startTime, endTime });
     await type('End date', '');
     await save();
-    await settle();
+    await nextTask();
     expect(savedTimes()).toEqual([startTime, endTime]);
 });
 
@@ -344,7 +348,7 @@ test.each([
     // A year typed by hand passes through the years 2, 20 and 202.
     for (const date of ['0002-10-30', '0020-10-30', '0202-10-30', '2026-10-30']) await type('Start date', date);
     await save();
-    await settle();
+    await nextTask();
     expect(savedTimes()).toEqual(from(30));
 });
 
@@ -354,8 +358,25 @@ test('an all-day end set before the start comes along to a new start date', asyn
     await type('End date', '2026-12-10');
     await type('Start date', '2026-12-05');
     await save();
-    await settle();
+    await nextTask();
     expect(savedTimes()).toEqual([new Date(Date.UTC(2026, 11, 5)), new Date(Date.UTC(2026, 11, 6))]);
+});
+
+// Its days are stored as midnights in UTC, which west of it fall on the evening before.
+test('west of UTC an all-day event shows its own days, and a new end leaves its start alone', async () => {
+    const originalTz = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+        const [startTime, endTime] = [new Date(Date.UTC(2026, 9, 9)), new Date(Date.UTC(2026, 9, 11))];
+        await open({ ...dentist, allDay: true, startTime, endTime });
+        expect(['Start date', 'End date'].map(dateIn)).toEqual(['2026-10-09', '2026-10-10']);
+        await type('End date', '2026-10-12');
+        await save();
+        await nextTask();
+        expect(savedTimes()).toEqual([startTime, new Date(Date.UTC(2026, 9, 13))]);
+    } finally {
+        process.env.TZ = originalTz ?? 'UTC';
+    }
 });
 
 test('passing through the end time keeps the length of an event over several days', async () => {
@@ -366,7 +387,7 @@ test('passing through the end time keeps the length of an event over several day
     await act(async () => field('End time').focus());
     await act(async () => field('End time').blur());
     await save();
-    await settle();
+    await nextTask();
     expect(savedTimes()).toEqual([startTime, endTime]);
 });
 
@@ -392,7 +413,7 @@ test('Save updates the event and closes the dialog', async () => {
     await open();
     await type(titleField(), 'Dentist at nine');
     await save();
-    await settle();
+    await nextTask();
     expect(updateEvent.mutateAsync.mock.calls.map(([input]) => [input.id, input.title])).toEqual([
         ['e1', 'Dentist at nine'],
     ]);
@@ -419,7 +440,7 @@ test('a save the server refuses keeps the dialog open, with no unhandled rejecti
     await open();
     await type(titleField(), 'Dentist at nine');
     await save();
-    await settle();
+    await nextTask();
     expect(updateEvent.mutateAsync).toHaveBeenCalledTimes(1);
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(button('Save').disabled).toBe(false);
@@ -437,7 +458,7 @@ test('a Save or Escape with nothing changed closes the dialog, and asks and writ
         for (const close of [save, pressEscape]) {
             await open(event);
             await close();
-            await settle();
+            await nextTask();
             expect([event.title, dialogTitles()]).toEqual([event.title, ['Edit event']]);
             expect([event.title, onOpenChange.mock.calls]).toEqual([event.title, [[false]]]);
             await unmount();
@@ -452,7 +473,7 @@ test('a space typed after the title is no edit, for a Save or Escape', async () 
         await open();
         await type(titleField(), 'Dentist ');
         await close();
-        await settle();
+        await nextTask();
         expect(dialogTitles()).toEqual(['Edit event']);
         expect(onOpenChange.mock.calls).toEqual([[false]]);
         await unmount();
@@ -465,14 +486,14 @@ test('an edit of text a client stored with spaces sends only that field, and emp
     await open({ ...dentist, ...spaced });
     await type('Location', 'Room 2');
     await save();
-    await settle();
+    await nextTask();
     await unmount();
 
     await open({ ...dentist, ...spaced });
     await type('Description', '');
     await type('Location', '');
     await save();
-    await settle();
+    await nextTask();
     const event = { calendarId: 'work', id: 'e1', etag: '1' };
     expect(sentUpdates()).toEqual([
         { ...event, location: 'Room 2' },
@@ -484,7 +505,7 @@ test('a Save with nothing changed before the calendars have loaded sends nothing
     calendars = noCalendars;
     await open();
     await save();
-    await settle();
+    await nextTask();
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
     expect(moveEvent.mutateAsync).not.toHaveBeenCalled();
     expect(onOpenChange.mock.calls).toEqual([[false]]);
@@ -494,7 +515,7 @@ test("a save of an event whose calendar the picker doesn't list updates it where
     await open(dentist, 'u2');
     await type(titleField(), 'Dentist at nine');
     await save();
-    await settle();
+    await nextTask();
     expect(sentUpdates()).toEqual([{ calendarId: 'work', id: 'e1', etag: '1', title: 'Dentist at nine' }]);
     expect(moveEvent.mutateAsync).not.toHaveBeenCalled();
 });
@@ -503,7 +524,7 @@ test('Enter in the title saves the event and closes the dialog', async () => {
     await open();
     await type(titleField(), 'Dentist at nine');
     await act(async () => pressEnter(titleField()));
-    await settle();
+    await nextTask();
     expect(updateEvent.mutateAsync.mock.calls.map(([input]) => [input.id, input.title])).toEqual([
         ['e1', 'Dentist at nine'],
     ]);
@@ -521,7 +542,7 @@ test('while a save runs, Save shows it is busy and Cancel and Escape wait for it
     await pressEscape();
     expect(onOpenChange).not.toHaveBeenCalled();
     await act(async () => finish());
-    await settle();
+    await nextTask();
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
@@ -534,7 +555,7 @@ test('Save on a series occurrence asks which events to change, and that answer s
     expect(onOpenChange).not.toHaveBeenCalled();
 
     await click('OK');
-    await settle();
+    await nextTask();
     expect(sentUpdates()).toMatchObject([{ id: 's1', scope: 'this', occurrence: '2026-10-09' }]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
@@ -610,7 +631,7 @@ test.each([
     await save();
     expect(scopeOptions()).toEqual(['This and following events', 'All events in series']);
     await click('OK');
-    await settle();
+    await nextTask();
     expect(sentUpdates()).toMatchObject([{ id: 's1', scope: 'this-and-following', rrule: null }]);
 });
 
@@ -633,7 +654,7 @@ test.each([
     await type(titleField(), 'At nine');
     await save();
     await pressEscape();
-    await settle();
+    await nextTask();
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
     expect(dialogTitles()).toEqual(['Edit event']);
     expect(titleField().value).toBe('At nine');
@@ -653,7 +674,7 @@ test.each(['Send', 'Move'])('a double click on %s makes one request', async (lab
     await click(label);
     await click(label);
     await act(async () => finish());
-    await settle();
+    await nextTask();
     expect(updateEvent.mutateAsync.mock.calls.length + moveEvent.mutateAsync.mock.calls.length).toBe(1);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
@@ -691,7 +712,7 @@ test('a save that tells nobody but me saves at once', async () => {
     await open({ ...dentist, data: { attendees: [me] } });
     await type(titleField(), 'Dentist at nine');
     await save();
-    await settle();
+    await nextTask();
     expect(sentUpdates().map((input) => input.title)).toEqual(['Dentist at nine']);
     expect(dialogTitles()).not.toContain(SEND);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
@@ -711,7 +732,7 @@ test.each([
     await open({ ...dentist, data: { attendees } }, OWNER);
     await type(titleField(), 'Dentist at nine');
     await save();
-    await settle();
+    await nextTask();
     expect(dialogTitles().includes(SEND)).toBe(asks);
     expect(updateEvent.mutateAsync).toHaveBeenCalledTimes(asks ? 0 : 1);
 });
@@ -792,7 +813,7 @@ test('a guest added and removed again is no edit, so Save only closes the dialog
     await addGuest('dee@example.org');
     await click('Remove dee@example.org');
     await save();
-    await settle();
+    await nextTask();
     expect(dialogTitles()).toEqual(['Edit event']);
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
     expect(onOpenChange.mock.calls).toEqual([[false]]);
@@ -826,13 +847,25 @@ test("a move to another owner's calendar asks first, and Move saves it in one ca
     expect(dialogText().some((text) => text?.includes('get a new invitation'))).toBe(true);
 
     await click('Move');
-    await settle();
+    await nextTask();
     expect(moveEvent.mutateAsync.mock.calls.map(([input]) => input)).toEqual([
         { calendarId: 'work', id: 'e1', etag: '1', targetCalendarId: 'work', targetOwnerId: session.user.id },
     ]);
     expect(idle.mutateAsync).not.toHaveBeenCalled();
     expect(deleteEvent.mutateAsync).not.toHaveBeenCalled();
     expect(onOpenChange.mock.calls).toEqual([[false]]);
+});
+
+test("a move of an invitation to another owner's calendar warns that the organizer sees a decline", async () => {
+    await openTheirs({ ...dentist, invitation: true });
+    await save();
+    expect(dialogTitles()).toEqual(['Move to another calendar owner?']);
+    expect(dialogText().some((text) => text?.includes('the organizer sees a decline'))).toBe(true);
+    expect(moveEvent.mutateAsync).not.toHaveBeenCalled();
+
+    await click('Move');
+    await nextTask();
+    expect(moveEvent.mutateAsync).toHaveBeenCalledTimes(1);
 });
 
 // A date without guests may belong to a series with them, who hear of a move to another owner as a cancellation.
@@ -845,7 +878,7 @@ test.each([
     await save();
     expect(dialogTitles()).toEqual(['Move to another calendar owner?']);
     await click('Cancel');
-    await settle();
+    await nextTask();
     expect(moveEvent.mutateAsync).not.toHaveBeenCalled();
     expect(dialogTitles()).toEqual(['Edit event']);
 });
@@ -860,12 +893,12 @@ test('a move that failed is retried as one call, into the calendar picked since'
     await openTheirs({ ...dentist, data: guests });
     await save();
     await click('Move');
-    await settle();
+    await nextTask();
     await click('Cancel');
     await pick('Work', 'Personal');
     await save();
     await click('Move');
-    await settle();
+    await nextTask();
     expect(moveEvent.mutateAsync.mock.calls.map(([input]) => input)).toMatchObject([
         { targetCalendarId: 'work' },
         { targetCalendarId: 'personal' },
@@ -879,7 +912,7 @@ test('a move with edits is one call that carries what was typed, and no update',
     await type(titleField(), 'Dentist at nine');
     await pick('Work', 'Personal');
     await save();
-    await settle();
+    await nextTask();
     expect(moveEvent.mutateAsync.mock.calls.map(([input]) => input)).toEqual([
         {
             calendarId: 'work',
@@ -902,7 +935,7 @@ test('a move whose edits mail guests asks first, and Cancel writes nothing and k
     await save();
     expect(dialogText().some((text) => text?.includes(SEND))).toBe(true);
     await click('Cancel');
-    await settle();
+    await nextTask();
     expect(moveEvent.mutateAsync).not.toHaveBeenCalled();
     expect(titleField().value).toBe('Dentist at nine');
 
@@ -918,7 +951,7 @@ test('a move alone, within one owner, is no news to guests, so it asks nothing',
     await open({ ...dentist, data: guests });
     await pick('Work', 'Personal');
     await save();
-    await settle();
+    await nextTask();
     expect(dialogTitles()).not.toContain(SEND);
     expect(moveEvent.mutateAsync).toHaveBeenCalledTimes(1);
 });
@@ -931,7 +964,7 @@ test('a move of a series date with edits says they reach every date, and asks no
     await save();
     expect(dialogText().some((text) => text?.includes('Your changes apply to every date of the series.'))).toBe(true);
     await click('Move');
-    await settle();
+    await nextTask();
     expect(dialogText().some((text) => text?.includes('Edit recurring event'))).toBe(false);
     expect(moveEvent.mutateAsync.mock.calls.map(([input]) => input)).toEqual([
         {
@@ -955,14 +988,14 @@ test('Private shows what the event is, and a save sends only that change', async
     expect(field('Private').getAttribute('aria-checked')).toBe('false');
     await togglePrivate();
     await save();
-    await settle();
+    await nextTask();
     await unmount();
 
     await open({ ...dentist, visibility: 'private' });
     expect(field('Private').getAttribute('aria-checked')).toBe('true');
     await togglePrivate();
     await save();
-    await settle();
+    await nextTask();
     expect(sentUpdates()).toEqual([
         { ...event, visibility: 'private' },
         { ...event, visibility: 'public' },
@@ -989,7 +1022,7 @@ test('All day leaves an event another app made free alone', async () => {
     await open({ ...dentist, availability: 'free' });
     await act(async () => field('All day').click());
     await save();
-    await settle();
+    await nextTask();
     expect(sentUpdates()).toMatchObject([{ allDay: true }]);
     expect(sentUpdates()[0]).not.toHaveProperty('availability');
 });
@@ -1005,7 +1038,7 @@ test('Private asks whether to mail the guests', async () => {
     await open({ ...dentist, data: guests });
     await togglePrivate();
     await save();
-    await settle();
+    await nextTask();
     expect(dialogTitles()).toContain(SEND);
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
 });
@@ -1016,7 +1049,7 @@ test('an invitation takes Private and tells nobody, and has a Save once it chang
     expect(titleField().disabled).toBe(true);
     await togglePrivate();
     await save();
-    await settle();
+    await nextTask();
     expect(sentUpdates()).toEqual([{ calendarId: 'inbox', id: 'i1', etag: '1', visibility: 'private' }]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
@@ -1025,7 +1058,7 @@ test('a series I was invited to turns private as a whole, without a question', a
     await open({ ...invitation, rrule: 'FREQ=WEEKLY' });
     await togglePrivate();
     await save();
-    await settle();
+    await nextTask();
     expect(sentUpdates()).toEqual([
         { calendarId: 'inbox', id: 'i1', etag: '1', scope: 'all', occurrence: '2026-10-09', visibility: 'private' },
     ]);
@@ -1034,7 +1067,7 @@ test('a series I was invited to turns private as a whole, without a question', a
 test("copying an invitation's guests saves nothing", async () => {
     await open(invitation);
     await click('Copy emails');
-    await settle();
+    await nextTask();
     expect(updateEvent.mutateAsync).not.toHaveBeenCalled();
     expect(idle.mutateAsync).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();

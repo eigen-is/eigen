@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { ChatMessage, CommentEntry } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { FileEvent } from '@workspace/lib/types/file-history';
@@ -6,7 +7,6 @@ import { withCommentIndex } from '../../lib/chat';
 import { callerOf } from '../../lib/drive/acl';
 import { getHome } from '../../lib/home';
 import { getMemberships } from '../../lib/user';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,

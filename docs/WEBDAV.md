@@ -120,7 +120,7 @@ Names are stored in NFC. Lookups normalize to NFC too, so a Finder path in NFD f
 
 ## The multistatus builders are WebDAV's own
 
-WebDAV shares a few pieces with CalDAV and CardDAV from `apps/api/src/lib/dav/`: `XML_CONTENT_TYPE`, `davError`, and `parsePropfind`, which WebDAV runs only to check the body, since every row carries the same props. The multistatus builders stay its own in `webdav/xml.ts`. The dav ones declare the CalDAV and CardDAV namespaces and emit no newlines, and switching changes every multistatus, which needs a round of real clients first.
+WebDAV shares a few pieces with CalDAV and CardDAV from `apps/api/src/lib/dav/`: `xmlResponse`, `davError`, and `parsePropfind`, which WebDAV runs only to check the body, since every row carries the same props. The multistatus builders stay its own in `webdav/xml.ts`. The dav ones declare the CalDAV and CardDAV namespaces and emit no newlines, and switching changes every multistatus, which needs a round of real clients first.
 
 ## Real clients set the bar
 

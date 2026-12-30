@@ -1,16 +1,14 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import type { SecurityLogDay } from '@workspace/lib/types/security-log';
-import { and, eq } from 'drizzle-orm';
 import { member as memberSchema } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getServerDataPath, SERVER_FILES } from '../../lib/config/paths';
-import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings } from '../../lib/config/server-settings';
 import { SECURITY_LOG_READ_MAX } from '../../lib/security-log/security-log';
 import { securityLogDayFile, securityLogLines, securityLogLinesSince, today } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, call, createTestGuest, freshUser, getTestContext } from '../setup';
+import { assertJson, call, createTestGuest, freshUser, getTestContext, membership } from '../setup';
 
 const AT = '2032-03-04T10:00:00.000Z';
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
@@ -24,11 +22,6 @@ describe('reading a day of the security log', () => {
     let admin: TestUser;
     // Kept days well before today, so no other file's lines land in them.
     const days: string[] = [];
-
-    function membership(userId: string) {
-        const orgId = getPublicConfig().orgId;
-        return and(eq(memberSchema.userId, userId), eq(memberSchema.organizationId, orgId));
-    }
 
     function dayWith(lines: string[]): string {
         const day = daysAgo(days.length + 20);

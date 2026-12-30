@@ -1,9 +1,11 @@
 // The Preferences page sits in Space's nav right below Personal info. It picks the theme and turns
 // celebrations on or off, each change saved through the personal settings at once. Personal info holds
 // the profile alone.
+
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { UserSettings, UserTheme } from '@workspace/lib/types/settings';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pointerClick } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // A desktop window, where the nav shows its labels beside the icons.
@@ -29,7 +31,7 @@ afterAll(() => {
     mock.module('@workspace/lib/space', () => realSpace);
 });
 
-const { act, createElement } = await import('react');
+const { createElement } = await import('react');
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { UploadProvider } = await import('@workspace/ui/components/upload-provider');
 const { MailPrefsSection } = await import('../../components/space/mail-prefs-section');
@@ -74,14 +76,6 @@ function control(label: string): HTMLElement | null {
     return element ? document.getElementById(element.htmlFor) : null;
 }
 
-const click = (element: Element | null | undefined) =>
-    act(async () => {
-        if (!element) throw new Error('nothing to click');
-        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-
 // The page's links, the nav's among them, in order, as label and target.
 const nav = () => [...document.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
 
@@ -105,10 +99,10 @@ test('the theme shows Light until the user picks one, and the saved one after', 
 
 test('picking Dark saves the dark theme', async () => {
     await open('/preferences');
-    await click(control('Theme'));
+    await pointerClick(control('Theme'));
     const options = [...document.querySelectorAll('[role="option"]')];
     expect(options.map((o) => o.textContent)).toEqual(['Light', 'Dark', 'System']);
-    await click(options.find((o) => o.textContent === 'Dark'));
+    await pointerClick(options.find((o) => o.textContent === 'Dark'));
     expect(theme.setTheme).toHaveBeenCalledWith('dark');
     expect(update.mutate).not.toHaveBeenCalled();
 });
@@ -116,7 +110,7 @@ test('picking Dark saves the dark theme', async () => {
 test('the Celebrations switch shows the setting, on when unset, and a flip saves it', async () => {
     await open('/preferences');
     expect(control('Celebrations')?.getAttribute('aria-checked')).toBe('true');
-    await click(control('Celebrations'));
+    await pointerClick(control('Celebrations'));
     expect(update.mutate).toHaveBeenCalledWith({ celebrations: false });
     await unmount();
 
@@ -128,15 +122,17 @@ test('the Celebrations switch shows the setting, on when unset, and a flip saves
 test("the Keyboard shortcuts label names the switch of Mail's preferences, which is off until a flip saves it", async () => {
     ({ unmount } = await renderInDocument(createElement(MailPrefsSection)));
     expect(control('Keyboard shortcuts')?.getAttribute('aria-checked')).toBe('false');
-    await click(control('Keyboard shortcuts'));
+    await pointerClick(control('Keyboard shortcuts'));
     expect(update.mutate).toHaveBeenCalledWith({ email: { keyboardShortcuts: true } });
 });
 
 test('the label of what opens after an archive names its list, and a pick saves it', async () => {
     ({ unmount } = await renderInDocument(createElement(MailPrefsSection)));
     expect(control('After archiving, deleting, or reporting spam')?.textContent).toBe('Go to the mail below (older)');
-    await click(control('After archiving, deleting, or reporting spam'));
-    await click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Go back to the list'));
+    await pointerClick(control('After archiving, deleting, or reporting spam'));
+    await pointerClick(
+        [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Go back to the list'),
+    );
     expect(update.mutate).toHaveBeenCalledWith({ email: { autoAdvance: 'list' } });
 });
 

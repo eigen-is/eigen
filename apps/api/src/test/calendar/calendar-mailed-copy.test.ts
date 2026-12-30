@@ -1,5 +1,6 @@
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
 import type { Notification } from '@workspace/lib/types/notification';
 import { processInboundImip } from '../../lib/calendar/imip';
@@ -7,7 +8,6 @@ import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
 import * as relay from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
-import { testRef } from '../reference-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, authedRequest, call, ensureServer, freshUser } from '../setup';

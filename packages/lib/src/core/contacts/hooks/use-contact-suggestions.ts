@@ -9,6 +9,7 @@ import { usePublicConfig } from '@workspace/lib/public';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import { contactAddress, contactFullName, contactPicture } from '@workspace/lib/types/contact';
 import { emailReference } from '@workspace/lib/types/owner';
+import { textMatcher } from '@workspace/lib/types/search';
 import type { MyTeamMember } from '@workspace/lib/types/settings';
 import { addressDomain, cleanAddress } from '@workspace/lib/validation';
 import { useMemo } from 'react';
@@ -50,19 +51,19 @@ export function useContactSuggestions(
         [contacts],
     );
 
-    const lowerQuery = query.toLowerCase().split(',').pop()?.trim() || '';
+    const typed = query.split(',').pop()?.trim() ?? '';
     const excluded = useMemo(() => new Set(excludeIds.map((id) => emailReference(id) ?? id)), [excludeIds]);
 
     const suggestions = useMemo(() => {
-        if (lowerQuery.length < 2) return [];
+        if (typed.length < 2) return [];
 
+        const matches = textMatcher(typed);
         const results: ContactSuggestion[] = [];
         const seenEmails = new Set<string>();
 
         for (const [emailKey, member] of teamMembers) {
             if (excluded.has(emailKey) || excluded.has(member.ref)) continue;
-            const name = member.name.toLowerCase();
-            if (!name.includes(lowerQuery) && !emailKey.includes(lowerQuery)) continue;
+            if (!matches(member.name, emailKey)) continue;
             if (query.includes(member.email)) continue;
 
             seenEmails.add(emailKey);
@@ -82,10 +83,8 @@ export function useContactSuggestions(
 
         for (const card of cards) {
             const fullName = contactFullName(card);
-            const nameMatch = fullName.toLowerCase().includes(lowerQuery);
-            const emailMatch = card.email.find((e) => e.includes(lowerQuery));
-
-            if (!nameMatch && !emailMatch) continue;
+            const emailMatch = card.email.find((e) => matches(e));
+            if (!emailMatch && !matches(fullName)) continue;
 
             const email = emailMatch || contactAddress(card, domain);
             const emailDomain = addressDomain(email);
@@ -107,7 +106,7 @@ export function useContactSuggestions(
         }
 
         return results;
-    }, [cards, teamMembers, lowerQuery, onlyInternalMails, excluded, query, domain, ssoDomains, myEmail, myRef]);
+    }, [cards, teamMembers, typed, onlyInternalMails, excluded, query, domain, ssoDomains, myEmail, myRef]);
 
     return { suggestions, isLoading: contactsLoading };
 }

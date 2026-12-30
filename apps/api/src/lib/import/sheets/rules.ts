@@ -4,7 +4,7 @@
 
 import type { SheetFinder } from '@workspace/formula/text';
 import { parseRangeText, parseStored, pinReferences, storedKey, toA1 } from '@workspace/formula/text';
-import type { DataValidationRule, SingleRange, ValueCondition } from '@workspace/lib/sheets';
+import type { DataValidationRule, ValueCondition } from '@workspace/lib/sheets';
 import {
     coalescedRanges,
     isRuleNumber,
@@ -26,8 +26,8 @@ type Unplaced<R> = R extends unknown ? Omit<R, 'order' | 'ranges'> : never;
 export type ReadFormat = Unplaced<ConditionalFormatRecord>;
 export type ReadCondition = Pick<DefaultRuleRecord, 'conditionName' | 'conditionValue'>;
 
-// The stored key of a rule's A1 formula, read at a cell with the workbook's names written in, or undefined when it can't
-// be stored.
+// The stored key of a rule's A1 formula, read at a cell with the workbook's names written in. Undefined when it can't be
+// stored.
 export type RuleKey = (text: string, row: number, column: number) => string | undefined;
 
 const COMPARISONS: Record<Exclude<ValueCondition, 'between' | 'notBetween'>, string> = {
@@ -125,10 +125,10 @@ export function placeValidations(id: string, lost: Lost) {
     let count = 0;
     return {
         // A file may repeat or stack a rule's ranges, so the rule keeps the fewest that cover the same cells.
-        add: (ranges: SingleRange[], rule: DataValidationRule): void => {
+        add: (ranges: readonly Rect[], rule: DataValidationRule): void => {
             const record =
                 count < MAX_VALIDATIONS
-                    ? { ranges: coalescedRanges(ranges).map(rectOf), order: nextRuleOrder(validation), rule }
+                    ? { ranges: coalescedRanges(ranges), order: nextRuleOrder(validation), rule }
                     : undefined;
             if (!record || !isWholeRecord('validation', record)) {
                 lost('validations-dropped');
@@ -156,9 +156,8 @@ export function listRule(
     return { ...note, type: 'list', source };
 }
 
-// A rule on a number, a length or a date by its bounds, whose text is a literal: a whole number, a length and a date to
-// its integer. A reference or a calculation has no literal to validate against, so the rule goes. A rule the book would
-// refuse, such as a date before 1900, is left for the caller to drop. `days` shifts a date that counts from another year.
+// Undefined when a bound is a reference or a calculation, which leaves no literal to validate against. `days` shifts a
+// date that counts from another year.
 export function boundsRule(
     type: 'whole' | 'decimal' | 'length' | 'date',
     condition: ValueCondition,
@@ -184,8 +183,4 @@ export function boundsRule(
 export function ruleText(rule: DataValidationRule): number {
     const held = 'options' in rule ? rule.options.map(({ text }) => text) : 'values' in rule ? rule.values : [];
     return (rule.help?.length ?? 0) + held.join('').length;
-}
-
-export function rectOf({ row, column }: SingleRange): Rect {
-    return [row[0], column[0], row[1], column[1]];
 }

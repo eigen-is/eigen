@@ -1,10 +1,10 @@
 // The dialog that adds a card keeps the dialog contract: Esc, the X and a click outside ask "Discard changes?" once
 // something was typed, Cancel drops it, and Save with no title says "Add a title" under the field.
 import { afterAll, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CardFormPatch } from '@workspace/lib/types/comments';
 import { expectFormContract, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -23,7 +23,6 @@ function AddCard() {
     return createElement(CardFormDialog, {
         open,
         onOpenChange: setOpen,
-        dialogTitle: 'Add card',
         submitLabel: 'Add card',
         onSave: save,
     });
@@ -46,6 +45,7 @@ test('Add card keeps the dialog contract', async () => {
 test('a new card hands on its trimmed title and the first color', async () => {
     save.mockClear();
     await renderInDocument(createElement(AddCard));
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Add card');
     await type('Title', '  Order fencing ');
     const add = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Add card');
     await act(async () => add?.click());

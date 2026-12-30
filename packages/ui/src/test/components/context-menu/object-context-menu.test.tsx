@@ -1,9 +1,9 @@
 // The object menu draws the canvas' rows in MenuSections' order, a host with one object (a Sheets chart) drops the
 // rows it has no use for, and a viewer sees only the rows that write nothing.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows } from '@workspace/ui/test/menu-rows';
-import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();

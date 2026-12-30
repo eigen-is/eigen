@@ -8,18 +8,18 @@ import * as os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { isDateFormat } from '@workspace/formula/format';
-import { rangeToA1, toA1 } from '@workspace/formula/text';
-import type { DataValidationRule, SingleRange } from '@workspace/lib/sheets';
+import { rectToA1, toA1 } from '@workspace/formula/text';
+import type { DataValidationRule } from '@workspace/lib/sheets';
 import {
     cellFontName,
     coalescedRanges,
     orderedRules,
-    rangesOverlap,
     SHEET_DEFAULT_FONT,
     SHEET_DEFAULT_FONT_SIZE,
 } from '@workspace/lib/sheets';
 import type { CellAttrs, CellContent, LineAttrs, Rect, SheetContent } from '@workspace/lib/sheets/ops';
 import { isTexts } from '@workspace/lib/sheets/ops-validate';
+import { boundsOf, meets, within } from '@workspace/lib/sheets/rect';
 import { resolveWebLink, truncateText } from '@workspace/lib/validation';
 import type { ZipWriteEntry } from '../lib/core/zip';
 import { MAX_DECOMPRESSED_BYTES, openZip, writeZip } from '../lib/core/zip';
@@ -1052,7 +1052,7 @@ function diffLooks(sheet: string, a: SheetContent, b: SheetContent, note: Note) 
             const bottom = (rows[j + 1] ?? LAST_ROW + 1) - 1;
             const [x, y] = [lookIn(a, blocksA, firstsA, top, left), lookIn(b, blocksB, firstsB, top, left)];
             if (canonical(x) === canonical(y)) continue;
-            const range = rangeToA1({ row: [top, bottom], column: [left, right] });
+            const range = rectToA1([top, left, bottom, right]);
             const keys = new Map<string, unknown>([...Object.entries(x)]);
             const other = new Map<string, unknown>([...Object.entries(y)]);
             for (const key of new Set([...keys.keys(), ...other.keys()]))
@@ -1140,7 +1140,7 @@ function placeOf(record: unknown): string {
     if (!isRecord(record)) return '';
     const rect = record['rect'];
     if (Array.isArray(rect) && rect.length === 4 && rect.every((edge) => typeof edge === 'number'))
-        return rangeToA1({ row: [rect[0], rect[2]], column: [rect[1], rect[3]] });
+        return rectToA1([rect[0], rect[1], rect[2], rect[3]]);
     const [row, column] = [record['row'], record['column']];
     return typeof row === 'number' && typeof column === 'number' ? toA1(row, column) : '';
 }
@@ -1158,19 +1158,12 @@ function validationDifferences(
 ): { at: string; a?: DataValidationRule; b?: DataValidationRule }[] {
     // Each side's ranges, each with its rule's place in the order, so the last place wins a cell.
     const [rankedA, rankedB] = [a, b].map((rules) =>
-        orderedRules(rules).flatMap(([, { ranges, rule }], rank) =>
-            ranges.map((rect) => ({ range: singleRange(rect), rank, rule })),
-        ),
+        orderedRules(rules).flatMap(([, { ranges, rule }], rank) => ranges.map((range) => ({ range, rank, rule }))),
     );
     const all = [...rankedA, ...rankedB];
     if (all.length === 0) return [];
-    const around = { row: [...all[0].range.row], column: [...all[0].range.column] };
-    for (const { range } of all) {
-        around.row = [Math.min(around.row[0], range.row[0]), Math.max(around.row[1], range.row[1])];
-        around.column = [Math.min(around.column[0], range.column[0]), Math.max(around.column[1], range.column[1])];
-    }
-    const pairs = new Map<string, { a?: DataValidationRule; b?: DataValidationRule; blocks: SingleRange[] }>();
-    const walk = (block: SingleRange, inA: readonly RankedRange[], inB: readonly RankedRange[]) => {
+    const pairs = new Map<string, { a?: DataValidationRule; b?: DataValidationRule; blocks: Rect[] }>();
+    const walk = (block: Rect, inA: readonly RankedRange[], inB: readonly RankedRange[]) => {
         const pair = { a: blockRule(block, inA), b: blockRule(block, inB) };
         if (pair.a && pair.b) {
             const [x, y] = [canonical(pair.a.rule ?? null), canonical(pair.b.rule ?? null)];
@@ -1181,60 +1174,53 @@ function validationDifferences(
             return;
         }
         for (const half of halves(block, [...inA, ...inB])) {
-            const meets = ({ range }: RankedRange) => rangesOverlap(range, half);
-            walk(half, inA.filter(meets), inB.filter(meets));
+            const inHalf = ({ range }: RankedRange) => meets(range, half);
+            walk(half, inA.filter(inHalf), inB.filter(inHalf));
         }
     };
-    walk(around, rankedA, rankedB);
+    walk(boundsOf(all.map(({ range }) => range)), rankedA, rankedB);
     return [...pairs.values()].map(({ blocks, ...pair }) => ({
         at: coalescedRanges(blocks)
-            .map((range) => rangeToA1(range))
+            .map((range) => rectToA1(range))
             .join(' '),
         ...pair,
     }));
 }
 
-type RankedRange = { range: SingleRange; rank: number; rule: DataValidationRule };
-
-const singleRange = ([top, left, bottom, right]: Rect): SingleRange => ({ row: [top, bottom], column: [left, right] });
+type RankedRange = { range: Rect; rank: number; rule: DataValidationRule };
 
 // Undefined when the block's cells get different rules. The highest place wins a cell, so the block is one rule's when
 // a range of the highest place covers it whole.
-function blockRule(block: SingleRange, ranked: readonly RankedRange[]): { rule?: DataValidationRule } | undefined {
+function blockRule(block: Rect, ranked: readonly RankedRange[]): { rule?: DataValidationRule } | undefined {
     if (ranked.length === 0) return {};
     let top = 0;
     for (const { rank } of ranked) top = Math.max(top, rank);
-    const covering = ranked.find(
-        ({ range, rank }) =>
-            rank === top &&
-            range.row[0] <= block.row[0] &&
-            range.row[1] >= block.row[1] &&
-            range.column[0] <= block.column[0] &&
-            range.column[1] >= block.column[1],
-    );
+    const covering = ranked.find(({ range, rank }) => rank === top && within(block, range));
     return covering && { rule: covering.rule };
 }
 
 // A block cut in two at the middle one of the range edges inside it, along the axis more edges cross. A block whose
 // cells get different rules always has such an edge: a range of the highest place meets it without covering it.
-function halves(block: SingleRange, ranked: readonly RankedRange[]): SingleRange[] {
-    const inside = (axis: 'row' | 'column') =>
-        [...new Set(ranked.flatMap(({ range }) => [range[axis][0], range[axis][1] + 1]))]
-            .filter((edge) => edge > block[axis][0] && edge <= block[axis][1])
+function halves(block: Rect, ranked: readonly RankedRange[]): Rect[] {
+    const [top, left, bottom, right] = block;
+    // The edges along an axis, 0 the rows and 1 the columns.
+    const inside = (axis: 0 | 1) =>
+        [...new Set(ranked.flatMap(({ range }) => [range[axis], range[axis + 2] + 1]))]
+            .filter((edge) => edge > block[axis] && edge <= block[axis + 2])
             .sort((x, y) => x - y);
-    const rows = inside('row');
-    const columns = inside('column');
+    const rows = inside(0);
+    const columns = inside(1);
     if (rows.length >= columns.length) {
         const edge = rows[rows.length >> 1];
         return [
-            { row: [block.row[0], edge - 1], column: block.column },
-            { row: [edge, block.row[1]], column: block.column },
+            [top, left, edge - 1, right],
+            [edge, left, bottom, right],
         ];
     }
     const edge = columns[columns.length >> 1];
     return [
-        { row: block.row, column: [block.column[0], edge - 1] },
-        { row: block.row, column: [edge, block.column[1]] },
+        [top, left, bottom, edge - 1],
+        [top, edge, bottom, right],
     ];
 }
 

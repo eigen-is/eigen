@@ -38,6 +38,14 @@ export function toA1(row: number, column: number): string {
     return columnLabel(column) + (row + 1);
 }
 
+// A rectangle as parseRangeText reads one, as A1 text.
+export function rectToA1(
+    [top, left, bottom, right]: readonly [top: number, left: number, bottom: number, right: number],
+    absolute = false,
+): string {
+    return rangeToA1({ row: [top, bottom], column: [left, right] }, absolute);
+}
+
 // A cell or a rectangle as A1 text, one cell without the colon; `absolute` is the $A$1 form.
 export function rangeToA1(
     { row, column }: { readonly row: readonly number[]; readonly column: readonly number[] },

@@ -17,8 +17,6 @@ export async function pointer(
     init: PointerEventInit = {},
 ): Promise<void> {
     const { act } = await import('react');
-    // happy-dom has no pointer capture.
-    HTMLElement.prototype.setPointerCapture = () => {};
     await act(async () => {
         target?.dispatchEvent(
             new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, clientX, clientY, ...init }),

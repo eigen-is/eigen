@@ -8,12 +8,14 @@
 // The list spans every drive the viewer can restore from, so a team drive's item shows its team under Owner,
 // and Restore and Delete permanently reach that team's drive. Empty trash empties the viewer's own mounts
 // only, and says so when team items are listed.
+
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { PaletteSelectionActions } from '@workspace/lib/types/command-palette';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, menuRows } from '@workspace/ui/test/menu-rows';
+import { pointerClick } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 const OWNER = 'trashowner'.padEnd(32, '0');
@@ -149,13 +151,6 @@ async function open() {
     return rendered.container;
 }
 
-const click = (element: Element | null | undefined) =>
-    act(async () => {
-        if (!element) throw new Error('nothing to click');
-        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
 const buttonLabels = (root: ParentNode) => [...root.querySelectorAll('button')].map((b) => b.textContent?.trim());
 const button = (root: ParentNode, label: string) =>
     [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
@@ -227,23 +222,23 @@ test('a trash where every drive failed shows only that error, with no line namin
 test('Empty trash asks first, then empties every mount of the viewer', async () => {
     trash.items = [trashed('a.txt', 1, 2)];
     const container = await open();
-    await click(button(container, 'Empty trash'));
+    await pointerClick(button(container, 'Empty trash'));
     expect(writes).toEqual([]);
     expect(dialog()?.textContent).toContain('Empty the trash? This cannot be undone.');
     expect(dialog()?.textContent).not.toContain('team drives');
     expect(button(dialog() ?? document, 'Empty trash')?.getAttribute('data-variant')).toBe('destructive');
-    await click(button(dialog() ?? document, 'Empty trash'));
+    await pointerClick(button(dialog() ?? document, 'Empty trash'));
     expect([...writes].sort()).toEqual(EMPTIED);
 });
 
 test('with team items listed, Empty trash says they stay and empties no team drive', async () => {
     trash.items = [trashed('a.txt', 1, 2), trashed('team.txt', 1, 3, TEAM)];
     const container = await open();
-    await click(button(container, 'Empty trash'));
+    await pointerClick(button(container, 'Empty trash'));
     expect(dialog()?.querySelector('p')?.textContent).toBe(
         'Empty the trash? Items from team drives stay. This cannot be undone.',
     );
-    await click(button(dialog() ?? document, 'Empty trash'));
+    await pointerClick(button(dialog() ?? document, 'Empty trash'));
     expect([...writes].sort()).toEqual(EMPTIED);
 });
 
@@ -287,7 +282,7 @@ test('Delete permanently on a team drive’s item deletes it from that team’s 
     const container = await open();
     await openRowMenu(container, 'team.txt');
     await clickRow('Delete permanently');
-    await click(button(dialog() ?? document, 'Delete permanently'));
+    await pointerClick(button(dialog() ?? document, 'Delete permanently'));
     expect(writes).toEqual([`POST /drive/${TEAM.ownerId}/shared/trash/delete team.txt`]);
 });
 
@@ -304,7 +299,7 @@ test('Restore on a selection restores every item, the refused one included', asy
     trash.items = [trashed('a.txt', 1, 3), trashed('b.txt', 1, 2), trashed('c.txt', 1, 1)];
     const container = await open();
     const rows = [...container.querySelectorAll('[role="grid"] [data-index] > *')];
-    await click(rows[0]);
+    await pointerClick(rows[0]);
     await act(async () => {
         rows[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
     });
@@ -315,7 +310,7 @@ test('Restore on a selection restores every item, the refused one included', asy
 test('the palette offers a trashed item only Restore and Delete permanently', async () => {
     trash.items = [trashed('a.txt', 1, 2)];
     const container = await open();
-    await click(container.querySelector('[role="grid"] [data-index] > *'));
+    await pointerClick(container.querySelector('[role="grid"] [data-index] > *'));
     expect(palette.actions?.map(({ action }) => action.label)).toEqual(['Restore', 'Delete permanently']);
 });
 
@@ -332,13 +327,13 @@ test('confirming Delete permanently again after a partial failure sends only the
     trash.items = [trashed('a.txt', 1, 3), trashed('b.txt', 1, 2), trashed('c.txt', 1, 1)];
     const container = await open();
     const rows = [...container.querySelectorAll('[role="grid"] [data-index] > *')];
-    await click(rows[0]);
+    await pointerClick(rows[0]);
     await act(async () => {
         rows[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
     });
     await act(async () => palette.actions?.find(({ action }) => action.id === 'delete-permanently')?.run());
     expect(dialog()?.querySelector('p')?.textContent).toBe('Delete 3 items? This cannot be undone.');
-    const confirm = () => click(button(dialog() ?? document, 'Delete permanently'));
+    const confirm = () => pointerClick(button(dialog() ?? document, 'Delete permanently'));
     await confirm();
     expect(writes).toEqual([`POST /drive/${OWNER}/default/trash/delete a.txt b.txt c.txt`]);
     expect(dialog()?.textContent).toContain('b.txt');

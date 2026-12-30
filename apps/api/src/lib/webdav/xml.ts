@@ -5,14 +5,18 @@
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { escapeXml } from '@workspace/lib/xml';
 import { computeEtag } from '../core/http';
-import { XML_CONTENT_TYPE, XML_DECLARATION } from '../dav/xml';
+import { XML_DECLARATION, xmlResponse } from '../dav/xml';
 import type { Lock } from '../drive/lock-manager';
 
 // The cap on a PROPFIND, PROPPATCH or LOCK body, and on the dead properties one path stores.
 export const MAX_XML_BODY_BYTES = 65_536;
 
-export function multistatus(responses: string[]): string {
-    return `${XML_DECLARATION}\n<D:multistatus xmlns:D="DAV:">\n${responses.join('\n')}\n</D:multistatus>`;
+// Not the one CalDAV and CardDAV use: its namespaces and line breaks differ, and real clients know these bytes.
+export function multistatusResponse(responses: string[]): Response {
+    return xmlResponse(
+        207,
+        `${XML_DECLARATION}\n<D:multistatus xmlns:D="DAV:">\n${responses.join('\n')}\n</D:multistatus>`,
+    );
 }
 
 export function response(href: string, propstats: string[]): string {
@@ -21,13 +25,6 @@ export function response(href: string, propstats: string[]): string {
 
 export function propstatStatus(status: number, statusText: string, props: string[]): string {
     return `<D:propstat>\n<D:prop>\n${props.join('\n')}\n</D:prop>\n<D:status>HTTP/1.1 ${status} ${statusText}</D:status>\n</D:propstat>`;
-}
-
-export function buildXmlResponse(body: string): Response {
-    return new Response(body, {
-        status: 207,
-        headers: { 'Content-Type': XML_CONTENT_TYPE },
-    });
 }
 
 export function lockdiscoveryProp(locks: readonly Lock[]): string {

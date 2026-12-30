@@ -1,28 +1,14 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { MAX_STORED_LENGTH } from '@workspace/formula/text';
 import { compareRules } from '@workspace/lib/sheets';
-import type { Op, RecordOp, Records, SheetFields } from '@workspace/lib/sheets/ops';
+import type { Op, RecordOp, Records } from '@workspace/lib/sheets/ops';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
-import { below, engineTabs, randomOf, TAB_PLACE } from './book-fixtures';
+import { below, engineTabs, randomOf, sheetOf, TAB_PLACE } from './book-fixtures';
 import { bytes } from './bytes';
 import { refusalOf } from './room-fixtures';
-
-function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<ListedSheet> = {}): ListedSheet {
-    return {
-        id,
-        fields: { name: id, order: 'a0', ...fields },
-        cells: [],
-        looks: [],
-        bands: [],
-        rows: [],
-        columns: [],
-        records: {},
-        ...part,
-    };
-}
 
 function bookOf(...sheets: ListedSheet[]): Workbook {
     return new Workbook(bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets }));

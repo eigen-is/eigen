@@ -543,6 +543,31 @@ describe('orphaned PUT past the client-side timeout (performUpload / trackOrphan
         expect(await mount.storage.read(key).text()).toBe('v2');
     });
 
+    // An error can stand for a PUT the bucket did apply, whose answer got lost on the way back.
+    test('an orphan that fails after its bytes landed is repaired like one that succeeds', async () => {
+        const { mount, fault } = await createS3Mount('orphan-lost-answer');
+        await mount.init();
+        const queue = present(mount.uploadQueue, 'the upload queue');
+        const key = 'lost-answer.txt';
+        const stage = (bytes: string) => queue.stage(key, false, (staging) => writeFileSync(staging, bytes));
+
+        fault.parkWrites = true;
+        await passPutDeadline(
+            () => stage('older'),
+            () => fault.parkedCount === 1,
+        );
+        const orphan = await fault.waitForParked(() => true);
+        await queue.drain();
+        fault.parkWrites = false;
+        stage('newer');
+        await queue.drain({ flushNow: true });
+        expect(await fault.read(key).text()).toBe('newer');
+
+        await orphan.loseAnswer();
+        await eventually(async () => (await fault.read(key).text()) === 'newer', 'the acked bytes to land again');
+        await eventually(() => pendingUploadCount(mount) === 0, 'the repair to ack');
+    });
+
     // A PUT that timed out has left performUpload when the cancel lands, so its late landing would recreate the
     // deleted object: the cancel is flagged on the orphan, and the delete runs again when the orphan settles.
     test('cancel during a timed-out orphaned PUT: the late landing must not leave deleted bytes in storage', async () => {

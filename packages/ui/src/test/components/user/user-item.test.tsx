@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
 import type { UserItemProps } from '@workspace/ui/components/user/user-item';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

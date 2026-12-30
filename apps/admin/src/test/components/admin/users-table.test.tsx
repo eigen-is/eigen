@@ -1,17 +1,12 @@
-// The users list sorts by name until a header is clicked: a text column then sorts A to Z, a size or date
-// column largest or newest first, and a second click flips it. A search matches a name or an email. An
-// account outside the organization says so, and an empty list says whether the search or the server
-// left it empty, naming guests on the guests page. Only a member of the organization joins the selection. A member who
-// signs in with SSO has a badge beside the role, and a deactivated account's name is struck through, on both pages. The
-// toolbar offers Allow SSO for everyone only while a member may be allowed, and it asks first, naming how many and
-// what to do with an account that may not be its member's, then allows exactly those. The 2FA column shows a check for on, a dash for off and SSO for
-// an account without a password, while a screen reader, which reads the whole row as one button, hears it in words. Its
-// tooltip says it covers password sign-in, it sorts those without 2FA first, and the guests page leaves it out.
+// The users and guests lists of Admin, with their toolbar: how they sort, search and select, what a row says of an
+// account, such as its role, its SSO and its 2FA, and whom Allow SSO for everyone allows.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { menuRows } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
+import { pressListKey } from '../../press-list-key';
 
 installHappyDom();
 
@@ -57,7 +52,15 @@ let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => allowSso.mockClear());
 
-async function renderTable(props: { users?: AdminUserRow[]; searchQuery?: string; guests?: boolean } = {}) {
+async function renderTable(
+    props: {
+        users?: AdminUserRow[];
+        searchQuery?: string;
+        guests?: boolean;
+        activeUserId?: string;
+        onRowClick?: (id: string) => void;
+    } = {},
+) {
     let container: HTMLElement;
     ({ container, unmount } = await renderInDocument(
         createElement(
@@ -67,7 +70,8 @@ async function renderTable(props: { users?: AdminUserRow[]; searchQuery?: string
                 users: props.users ?? [grace, linus, ada],
                 usage,
                 searchQuery: props.searchQuery ?? '',
-                onRowClick: () => {},
+                activeUserId: props.activeUserId,
+                onRowClick: props.onRowClick ?? (() => {}),
                 guests: props.guests,
             }),
         ),
@@ -110,9 +114,20 @@ test('a search matches a name or an email, in any case', async () => {
     expect(names(await renderTable({ searchQuery: 'torvalds' }))).toEqual(['Linus']);
 });
 
+test('a search ignores accents', async () => {
+    const zoe = user({ id: U1, name: 'Zoë', email: 'z@test.eigen.is' });
+    expect(names(await renderTable({ users: [zoe, grace], searchQuery: 'zoe' }))).toEqual(['Zoë']);
+});
+
 test('an account outside the organization says so where its role would be', async () => {
     const table = await renderTable({ users: [linus] });
-    expect(table.textContent).toContain('no organization');
+    expect(table.textContent).toContain('No organization');
+});
+
+test('a role reads as it does in the details of the user', async () => {
+    const table = await renderTable({ users: [ada, { ...grace, role: 'admin' }, { ...linus, role: 'member' }] });
+    const roles = [...table.querySelectorAll('[data-slot="badge"]')].map((badge) => badge.textContent);
+    expect(roles).toEqual(['Owner', 'Admin', 'Member']);
 });
 
 test('a Cmd-click selects a member but not an account outside the organization', async () => {
@@ -123,6 +138,26 @@ test('a Cmd-click selects a member but not an account outside the organization',
     }
     const selected = [...table.querySelectorAll('button.eigen-list-item-selected .truncate.font-medium')];
     expect(selected.map((cell) => cell.textContent)).toEqual(['Ada Lovelace', 'Grace Hopper']);
+});
+
+test('the arrow keys open the rows in the order the list shows them', async () => {
+    const opened: string[] = [];
+    const table = await renderTable({ onRowClick: (id) => opened.push(id) });
+    await sortBy(table, 'Disk');
+    await pressListKey(table, 'ArrowDown');
+    await pressListKey(table, 'ArrowDown');
+    expect(opened).toEqual([U2, U3]);
+    const cursor = [...table.querySelectorAll('.eigen-list-item-cursor .truncate.font-medium')];
+    expect(cursor.map((cell) => cell.textContent)).toEqual(['Linus']);
+});
+
+test('the menu key opens the menu of a member, and none for an account outside the organization', async () => {
+    const outside = await renderTable({ activeUserId: U3 });
+    await pressListKey(outside, 'ContextMenu');
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    await unmount();
+    await pressListKey(await renderTable({ activeUserId: U2 }), 'ContextMenu');
+    expect(menuRows()).toEqual(['Add to team…']);
 });
 
 test('an empty list says whether the search or the server left it empty', async () => {
@@ -148,7 +183,7 @@ test('only a member who signs in with SSO has a badge beside the role', async ()
     const roleCells = [...table.querySelectorAll('button.eigen-list-item')].map((row) =>
         [...row.querySelectorAll('[data-slot="badge"]')].map((badge) => badge.textContent),
     );
-    expect(roleCells).toEqual([['member'], ['member', 'SSO'], ['member']]);
+    expect(roleCells).toEqual([['Member'], ['Member', 'SSO'], ['Member']]);
 });
 
 // The badges in each row's name cell, the first, which every page and width shows.

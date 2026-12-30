@@ -260,8 +260,6 @@ function AccountRows({ user, guest, edit }: AccountRowsProps) {
                         <RoleSelect id={roleId} value={edit.role} onChange={edit.onRoleChange} className="w-32" />
                     ) : user.role === null ? (
                         <span className="text-muted-foreground">No organization</span>
-                    ) : user.role === 'owner' ? (
-                        'Owner'
                     ) : (
                         ROLE_LABELS[user.role]
                     )}

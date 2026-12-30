@@ -2,21 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import { matchesCommentFilter, useCommentFilter } from '../../../core/comments/filter';
 import type { CommentEntry } from '../../../types/chat';
 import type { CommentCard } from '../../../types/comments';
-import type { Reference } from '../../../types/owner';
-import { parseReference } from '../../../types/owner';
 import { installHappyDom } from '../../happy-dom';
+import { testRef } from '../../reference';
 
 installHappyDom();
 
-function ref(value: string): Reference {
-    const parsed = parseReference(value);
-    if (!parsed) throw new Error(`${value} is not a reference`);
-    return parsed.ref;
-}
-
-const ME = ref('me'.padEnd(32, '0'));
-const ALICE = ref('alice'.padEnd(32, '0'));
-const BOB = ref('bob'.padEnd(32, '0'));
+const ME = testRef('me'.padEnd(32, '0'));
+const ALICE = testRef('alice'.padEnd(32, '0'));
+const BOB = testRef('bob'.padEnd(32, '0'));
 
 type CommentFilter = Parameters<typeof matchesCommentFilter>[2];
 
@@ -89,8 +82,8 @@ describe('matchesCommentFilter — assignee', () => {
     // Old Anna is deleted and new Anna gets her address: neither old Anna's id nor the address she was stored by in
     // older data is new Anna's.
     test("'me' leaves out a former holder's assignment, by id or by address", () => {
-        const newAnna = ref('newanna'.padEnd(32, '0'));
-        for (const assignee of [ref('oldanna'.padEnd(32, '0')), ref('anna@acme.com')]) {
+        const newAnna = testRef('newanna'.padEnd(32, '0'));
+        for (const assignee of [testRef('oldanna'.padEnd(32, '0')), testRef('anna@acme.com')]) {
             expect(matchesCommentFilter(makeCard(), makeEntry({ assignee }), filter({ assignee: 'me' }), newAnna)).toBe(
                 false,
             );

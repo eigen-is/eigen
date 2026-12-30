@@ -3,14 +3,12 @@ import { ApiError } from '../../lib/core/errors';
 import { VCARD_IMPORT_MAX_CARDS } from '../../lib/core/transfer';
 import { toTransferableBuffer, toTransferableText } from '../../lib/document/transform/protocol';
 import { buildVCardPreviewPayload, VCARD_PREVIEW_MAX_CARDS } from '../../lib/preview/vcard-preview';
+import { toBase64, vcard } from '../ics-test-helpers';
 
 // The payload the quick look and the drive hero both read. Every value in it came from an untrusted
 // file, so the only reference that survives is an inline PHOTO turned into a data: URI — a
 // PHOTO;VALUE=URI is never emitted, and the file cannot make a viewer fetch a URL it chose.
 
-// A vCard is CRLF-joined and CRLF-terminated; fixtures are written as physical lines.
-const vcard = (lines: string[]) => `${lines.join('\r\n')}\r\n`;
-const toBase64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
 const JPEG = toBase64(new Uint8Array([255, 216, 255, 224]));
 
 const card = (fn: string, ...extra: string[]) =>

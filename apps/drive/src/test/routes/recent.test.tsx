@@ -1,11 +1,13 @@
 // Recent opens newest activity first, whatever the user's view preference says, and shows each row's last
 // activity. A sort picked here, from a column header, the grid's sort menu or the phone's View options, sorts
 // this page only and leaves the preference every other listing follows as it was.
+
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { RecentPath } from '@workspace/lib/types/drive';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, menuRows } from '@workspace/ui/test/menu-rows';
+import { pointerClick } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 const window = installHappyDom();
@@ -49,7 +51,6 @@ afterAll(() => {
     mock.module('@workspace/lib/drive', () => realDrive);
 });
 
-const { act } = await import('react');
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
 const { CommandPaletteProvider } = await import('@workspace/ui/components/layout/app');
 const { PreviewProvider } = await import('@workspace/ui/components/preview-provider');
@@ -98,13 +99,6 @@ async function open() {
     return rendered.container;
 }
 
-const click = (element: Element | null | undefined) =>
-    act(async () => {
-        if (!element) throw new Error('nothing to click');
-        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
 const button = (root: ParentNode, label: string) =>
     [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
 // The names the listing's rows or tiles show, in their order.
@@ -125,7 +119,7 @@ test('Recent opens newest activity first under Last activity, whatever the prefe
 
 test('a column header sorts the page and leaves the preference alone', async () => {
     const container = await open();
-    await click(button(container, 'Last activity'));
+    await pointerClick(button(container, 'Last activity'));
     expect(names(container)).toEqual([...NEWEST_FIRST].reverse());
     expect(preference()).toEqual({ mode: 'list', sortKey: 'name', sortDir: 'asc' });
 });
@@ -133,7 +127,7 @@ test('a column header sorts the page and leaves the preference alone', async () 
 test('the grid’s sort menu sorts the page and leaves the preference alone', async () => {
     preferNameInMode('grid');
     const container = await open();
-    await click(button(container, 'Last activity'));
+    await pointerClick(button(container, 'Last activity'));
     expect(menuRows()).toEqual(['Name', 'Last activity', 'Size']);
     await clickRow('Name');
     expect(button(container, 'Name')).toBeDefined();
@@ -143,7 +137,7 @@ test('the grid’s sort menu sorts the page and leaves the preference alone', as
 test('the phone’s View options sort the page and leave the preference alone', async () => {
     window.happyDOM.setViewport({ width: 390, height: 844 });
     const container = await open();
-    await click(container.querySelector('button[aria-label="View options"]'));
+    await pointerClick(container.querySelector('button[aria-label="View options"]'));
     expect(menuRows()).toContain('Last activity');
     await clickRow('Name');
     expect(names(container)).toEqual(BY_NAME);

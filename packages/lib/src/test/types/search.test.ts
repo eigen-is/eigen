@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { exactNameMatch } from '../../types/search';
+import { exactNameMatch, textMatcher } from '../../types/search';
 
 describe('exactNameMatch', () => {
     test.each<[string, string, ReturnType<typeof exactNameMatch>]>([
@@ -28,5 +28,27 @@ describe('exactNameMatch', () => {
         ['Kế hoạch.docx', 'ke hoach', 'exact-stem'],
     ])('%s for the query %s is %p', (name, query, exact) => {
         expect(exactNameMatch(name, query)).toBe(exact);
+    });
+});
+
+describe('textMatcher', () => {
+    test.each<[string, string, boolean]>([
+        ['emile', 'Émile Zola', true],
+        [' ZOLA ', 'Émile Zola', true],
+        ['émile'.normalize('NFD'), 'Emile', true],
+        ['nguyen', 'Nguyễn', true],
+        ['петр', 'Пётр', true],
+        ['ελενη', 'Ελένη', true],
+        ['ハス', 'バス'.normalize('NFD'), false],
+        ['anna.smit', 'anna.smit@example.com', true],
+        ['anna smit', 'anna.smit@example.com', false],
+        ['', 'Émile Zola', true],
+    ])('%p in %p: %p', (typed, text, found) => {
+        expect(textMatcher(typed)(text)).toBe(found);
+    });
+
+    test('any one of the texts is enough', () => {
+        expect(textMatcher('smit')('Anna', 'smit@example.com')).toBe(true);
+        expect(textMatcher('smit')('Anna', 'anna@example.com')).toBe(false);
     });
 });

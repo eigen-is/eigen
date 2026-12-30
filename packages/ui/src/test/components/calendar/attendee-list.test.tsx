@@ -4,10 +4,10 @@
 // former member as deleted, and a bare line is named as any address is: by the viewer's card, else its own name. Guests
 // the server left out are counted under the listed ones, and a copy of the addresses says how many of all it holds.
 import { afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Attendee, Organizer } from '@workspace/lib/types/calendar';
 import type { Person } from '@workspace/lib/types/public';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

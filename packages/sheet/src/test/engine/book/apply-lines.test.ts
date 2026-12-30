@@ -17,7 +17,6 @@ import type { RefusalKey } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
-import { bookFrom } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import { inputOp } from '../../book';
@@ -36,7 +35,7 @@ import {
     randomSheetOp,
 } from './batches';
 import type { Book, Random } from './book-fixtures';
-import { randomOf } from './book-fixtures';
+import { randomOf, uncomputedBookOf } from './book-fixtures';
 import { bytes, decoded } from './bytes';
 import type { Model } from './model';
 import { expectReads, modelAfter, modelOf } from './model';
@@ -64,10 +63,6 @@ function sheetOf(id: string, part: Partial<ListedSheet> = {}, fields: Partial<Sh
         records: {},
         ...part,
     };
-}
-
-function bookOf(...sheets: ListedSheet[]): Book {
-    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
 }
 
 function lines(rows: boolean, insert: boolean, index: number, count = 1, like?: number, sheet = 'a'): LinesOp {
@@ -111,7 +106,7 @@ function kinds(ops: readonly Op[]): string[] {
 
 describe('engine/book/apply-lines — an insert', () => {
     const content = () =>
-        bookOf(
+        uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [0, 0, { v: 1 }],
@@ -192,7 +187,7 @@ describe('engine/book/apply-lines — an insert', () => {
     // reports the text, and the inverse writes it after the delete, where the cell stands then.
     const reads = '=SUM(R1C1:R1048576C1)';
     const lossy = () =>
-        bookOf(
+        uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [0, 0, { v: 1 }],
@@ -218,7 +213,7 @@ describe('engine/book/apply-lines — an insert', () => {
 
     test('lossy formulas of a column insert are placed by their column after the delete', () => {
         const across = '=SUM(R1C1:R1C16384)';
-        const book = bookOf(sheetOf('a', { cells: [[3, 6, { f: across }]] }));
+        const book = uncomputedBookOf(sheetOf('a', { cells: [[3, 6, { f: across }]] }));
         expect(landed(book, lines(false, true, 2, 3))).toEqual([
             lines(false, false, 2, 3),
             inputOp('a', { cells: [[3, 6, { f: across }]] }),
@@ -227,7 +222,7 @@ describe('engine/book/apply-lines — an insert', () => {
 
     test('a rule whose formula the insert makes lossy comes back whole, between the delete and the inputs', () => {
         const rule = formulaRule([[0, 3, 5, 3]], '=SUM(R1C1:R1048576C1)>0');
-        const book = bookOf(
+        const book = uncomputedBookOf(
             sheetOf('a', { cells: [[1, 2, { f: reads }]] }),
             sheetOf('b', {
                 records: { conditionalFormat: { r: formulaRule([[0, 0, 2, 0]], '=SUM([a]!R1C1:R1048576C1)>0') } },
@@ -242,20 +237,20 @@ describe('engine/book/apply-lines — an insert', () => {
 
 describe('engine/book/apply-lines — a delete', () => {
     test('(1) its inverse opens with the insert of lines like the line before them, or the first like itself', () => {
-        const book = bookOf(sheetOf('a', { cells: [[9, 0, { v: 1 }]] }));
+        const book = uncomputedBookOf(sheetOf('a', { cells: [[9, 0, { v: 1 }]] }));
         expect(landed(book, lines(true, false, 2, 3))[0]).toEqual(lines(true, true, 2, 3, 1));
         expect(landed(book, lines(false, false, 2, 3))[0]).toEqual(lines(false, true, 2, 3, 1));
     });
 
     test('(4) lines that hold nothing give no content op: the insert leaves them empty', () => {
-        const book = bookOf(sheetOf('a', { cells: [[9, 0, { v: 1 }]] }));
+        const book = uncomputedBookOf(sheetOf('a', { cells: [[9, 0, { v: 1 }]] }));
         expect(landed(book, lines(true, false, 2, 3))).toEqual([lines(true, true, 2, 3, 1)]);
         expect(landed(book, lines(false, false, 1, 1))).toEqual([lines(false, true, 1, 1, 0)]);
     });
 
     test('(2) the looks of deleted rows come back whole, one op per look over joined rectangles', () => {
         // Row 4 is bold across the sheet; rows 5 and 6 are italic in columns 0 to 1 and 2 to 3, two bands.
-        const book = bookOf(
+        const book = uncomputedBookOf(
             sheetOf('a', {
                 looks: [BOLD, ITALIC, { bg: '#00ff00' }],
                 bands: [0, 3, 4, 1, 5, 2, 7, 0, 2, 4, 4, 1, 5, 2, 7, 0, 9, 3, 4, 2, 4, 1, 5, 0],
@@ -270,7 +265,9 @@ describe('engine/book/apply-lines — a delete', () => {
     });
 
     test('(2) the looks of deleted columns come back whole', () => {
-        const book = bookOf(sheetOf('a', { looks: [BOLD, ITALIC], bands: [1, 2, 0, 1, 3, 2, 2, 2, 0, 1, 3, 0, 3, 0] }));
+        const book = uncomputedBookOf(
+            sheetOf('a', { looks: [BOLD, ITALIC], bands: [1, 2, 0, 1, 3, 2, 2, 2, 0, 1, 3, 0, 3, 0] }),
+        );
         expect(landed(book, lines(false, false, 1, 2)).slice(0, 3)).toEqual([
             lines(false, true, 1, 2, 0),
             wholeLook('a', [[0, 1, 2, 2]], BOLD),
@@ -281,7 +278,7 @@ describe('engine/book/apply-lines — a delete', () => {
     test('the lines that enter at the grid’s end wear the look of the last line that stays', () => {
         // Column 0 is italic from row 10 to the last row, and the last column is bold.
         const book = new Workbook(
-            bookOf(sheetOf('a', { looks: [ITALIC, BOLD], bands: [0, 1, 10, 1, 1, 0, LAST_COLUMN, 1, 0, 2] })),
+            uncomputedBookOf(sheetOf('a', { looks: [ITALIC, BOLD], bands: [0, 1, 10, 1, 1, 0, LAST_COLUMN, 1, 0, 2] })),
         );
         applyOps(book, [lines(true, false, 2, 5), lines(false, false, 3, 4)]);
         const part = book.sheets.get('a');
@@ -291,14 +288,14 @@ describe('engine/book/apply-lines — a delete', () => {
         });
         // The inverse inserts push those lines off again: they are EMPTY.
         landed(
-            bookOf(sheetOf('a', { looks: [ITALIC, BOLD], bands: [0, 1, 10, 1, 1, 0, LAST_COLUMN, 1, 0, 2] })),
+            uncomputedBookOf(sheetOf('a', { looks: [ITALIC, BOLD], bands: [0, 1, 10, 1, 1, 0, LAST_COLUMN, 1, 0, 2] })),
             lines(true, false, 2, 5),
             lines(false, false, 3, 4),
         );
     });
 
     test('(3) the line keys of the deleted lines come back, one op per distinct keys', () => {
-        const book = bookOf(
+        const book = uncomputedBookOf(
             sheetOf('a', {
                 rows: [
                     [[3, 5], { size: 30 }],
@@ -329,7 +326,7 @@ describe('engine/book/apply-lines — a delete', () => {
     });
 
     test('(4) the content of the deleted lines comes back in one input: values, formulas, runs, links, marks', () => {
-        const book = bookOf(
+        const book = uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [2, 0, { v: 1 }],
@@ -372,7 +369,7 @@ describe('engine/book/apply-lines — a delete', () => {
     test('(5) the records the delete removes or clips come back, on the sheet and on another, the freeze too', () => {
         const chart = chartOf({ categories: null, series: [{ id: 's', name: 'n', values: ref('a', [2, 3], [0, 0]) }] });
         const rule = formulaRule([[0, 0, 2, 0]], '=[a]!R3C1>0');
-        const book = bookOf(
+        const book = uncomputedBookOf(
             sheetOf(
                 'a',
                 {
@@ -409,7 +406,7 @@ describe('engine/book/apply-lines — a delete', () => {
     });
 
     test('(6) the formulas the delete breaks come back last, in their places before the delete, on every sheet', () => {
-        const book = bookOf(
+        const book = uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [0, 0, { f: '=R[3]C+1' }],
@@ -447,7 +444,7 @@ describe('engine/book/apply-lines — a delete', () => {
     test('(6) the lossy formulas come back one op per sheet in tab order, whatever order the sheets were loaded in', () => {
         // Sheet c moves before a, so a reader that loads the book now holds it first; sheet b has none.
         const book = new Workbook(
-            bookOf(
+            uncomputedBookOf(
                 sheetOf('a', { cells: [[0, 0, { f: '=R3C2' }]] }),
                 sheetOf('b', { cells: [[0, 0, { v: 1 }]] }),
                 sheetOf('c', { cells: [[0, 1, { f: '=[a]!R3C2' }]] }),
@@ -463,7 +460,7 @@ describe('engine/book/apply-lines — a delete', () => {
 
     test('(6) a run of one lossy formula that the deleted lines stood inside is written back in two parts', () => {
         // A filled column reads row 3; the rows above and below the deleted one hold one text, side by side after it.
-        const book = bookOf(
+        const book = uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [2, 0, { v: 5 }],
@@ -486,7 +483,7 @@ describe('engine/book/apply-lines — a delete', () => {
     });
 
     test('the parts come in one order: lines, looks, line keys, content, records, lossy formulas', () => {
-        const book = bookOf(
+        const book = uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [2, 0, { v: 1 }],
@@ -509,7 +506,7 @@ describe('engine/book/apply-lines — a delete', () => {
     });
 
     test('a delete of every row and of every column is undone', () => {
-        const book = bookOf(
+        const book = uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [0, 0, { v: 1 }],
@@ -533,7 +530,7 @@ describe('engine/book/apply-lines — a link to a range follows the lines it nam
         ref: { sheet: 'a', rect: [top, 0, bottom, 0] },
     });
     const content = () =>
-        bookOf(
+        uncomputedBookOf(
             sheetOf('a', { cells: [[9, 2, { v: 'own', link: linkTo(3, 5) }]] }),
             sheetOf('b', { cells: [[0, 0, { f: '=SUM([a]!R4C1:R6C1)', link: linkTo(3, 5) }]] }),
         );
@@ -597,7 +594,7 @@ describe('engine/book/apply-lines — a link to a range follows the lines it nam
             setup: () => {
                 const cells: ListedSheet['cells'] = [];
                 for (let at = 0; at < COUNT; at += 1) cells.push([at, 1, { v: 'x', link: linkTo(40, 40) }]);
-                return new Workbook(bookOf(sheetOf('a'), sheetOf('b', { cells })));
+                return new Workbook(uncomputedBookOf(sheetOf('a'), sheetOf('b', { cells })));
             },
             run: (book: Workbook) => applyOps(book, [lines(true, false, row, 1)]),
         });
@@ -610,7 +607,7 @@ describe('engine/book/apply-lines — a link to a range follows the lines it nam
 
 describe('engine/book/apply-lines — a filter’s first line moves as a line, its end on the grid’s last stays', () => {
     test('a filter over every row: an insert at row 0 moves its header down, and the undo gives it back', () => {
-        const book = bookOf(sheetOf('a', { records: { filter: { f: { rect: [0, 0, LAST_ROW, 4] } } } }));
+        const book = uncomputedBookOf(sheetOf('a', { records: { filter: { f: { rect: [0, 0, LAST_ROW, 4] } } } }));
         const inverse = landed(book, lines(true, true, 0, 1));
         expect(inverse).toEqual([lines(true, false, 0, 1)]);
         const after = new Workbook(book);
@@ -619,7 +616,7 @@ describe('engine/book/apply-lines — a filter’s first line moves as a line, i
     });
 
     test('a filter from row 2 to the last row: a delete above it, its undo and the undo of that', () => {
-        const book = bookOf(sheetOf('a', { records: { filter: { f: { rect: [2, 0, LAST_ROW, 4] } } } }));
+        const book = uncomputedBookOf(sheetOf('a', { records: { filter: { f: { rect: [2, 0, LAST_ROW, 4] } } } }));
         expect(landed(book, lines(true, false, 0, 2))).toEqual([{ ...lines(true, true, 0, 2), like: 'before' }]);
         const after = new Workbook(book);
         applyOps(after, [lines(true, false, 0, 2)]);
@@ -671,7 +668,7 @@ describe('engine/book/apply-lines — a filter’s first line moves as a line, i
                     filter: { f: { rect: rect([start, end]) } },
                     filterColumn: { k: { filter: 'f', ...column } },
                 };
-                const book = bookOf(sheetOf('a', { records }));
+                const book = uncomputedBookOf(sheetOf('a', { records }));
                 landed(book, lines(rows, insert, index, count));
                 const after = new Workbook(book);
                 applyOps(after, [lines(rows, insert, index, count)]);
@@ -685,7 +682,7 @@ describe('engine/book/apply-lines — a filter’s first line moves as a line, i
 
 // A book with something of every part near the top, on which the landing ops land whatever stands on its last lines.
 function base(part: Partial<ListedSheet> = {}, other: Partial<ListedSheet> = {}): Book {
-    return bookOf(
+    return uncomputedBookOf(
         sheetOf('a', {
             cells: [
                 [0, 0, { v: 2 }],
@@ -960,7 +957,7 @@ describe('engine/book/apply-lines — LAW 1: a refused insert leaves the bytes a
 
     test('the limits are weighed after the last op only: past them after an insert, within them after a delete', () => {
         // Four columns of a million rows each hold as many slots as a workbook may.
-        const content = bookOf(
+        const content = uncomputedBookOf(
             sheetOf('a', { cells: [0, 1, 2, 3].map((column) => [999_999, column, { v: 1 }] as const) }),
         );
         const book = new Workbook(content);
@@ -978,7 +975,7 @@ describe('engine/book/apply-lines — LAW 1: a refused insert leaves the bytes a
 
 describe('engine/book/apply-lines — the cases of the falsifier’s bounds', () => {
     test('forty rows inserted above a look thirty rows from the end and content on the last row are refused', () => {
-        const content = bookOf(
+        const content = uncomputedBookOf(
             sheetOf('a', {
                 cells: [[LAST_ROW, 0, { v: 'last row' }]],
                 looks: [{ bg: '#ff0000' }],
@@ -998,7 +995,7 @@ describe('engine/book/apply-lines — the cases of the falsifier’s bounds', ()
 
     test('a row insert that grows two hundred terms of a key within the bound lands and is undone', () => {
         const key = `=SUM(${Array.from({ length: 200 }, () => 'R[1]C').join(',')})`;
-        const content = bookOf(
+        const content = uncomputedBookOf(
             sheetOf('a', {
                 cells: [
                     [3, 0, { f: key }],

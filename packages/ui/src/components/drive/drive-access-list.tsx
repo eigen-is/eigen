@@ -47,17 +47,15 @@ export function DriveAccessList({
 }: DriveAccessListProps) {
     const { allEntries, openAccess, foldersFailed } = useDriveAccess(path, undefined, isAnswered);
 
-    const count = allEntries.length;
-    const title = count === 1 ? '1 person with access' : `${count} people with access`;
     const summary = buildSummary(allEntries);
 
     return (
         <div className={cn('flex flex-col min-h-0', className)}>
             <div className={cn(scrollable && 'app-gutter-bleed min-h-0 overflow-y-auto')}>
                 <CollapsibleUserList
-                    title={title}
+                    title="People with access"
                     summaryLines={summary ? [summary] : undefined}
-                    count={count}
+                    count={allEntries.length}
                     actions={
                         onShareClick ? (
                             <TooltipButton

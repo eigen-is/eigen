@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { NodeSelection } from '@tiptap/pm/state';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
-import { zoomGrip } from '@workspace/ui/test/crop-gestures';
+import { cropHandle, drag, pointer, zoomGrip } from '@workspace/ui/test/crop-gestures';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -16,8 +16,6 @@ const { Editor, EditorContent } = await import('@tiptap/react');
 const { DEFAULT_PAGE_SETUP, getDocExtensions } = await import('@workspace/lib/docs/eigendoc');
 const { Figure } = await import('../../../../components/docs/extensions/figure');
 const { PositionedFigures } = await import('../../../../components/docs/extensions/positioned-figure');
-// happy-dom has no pointer capture.
-Object.defineProperty(window.HTMLElement.prototype, 'setPointerCapture', { configurable: true, value: () => {} });
 
 let unmount = async () => {};
 afterEach(() => unmount());
@@ -101,20 +99,6 @@ const press = (editor: Mounted, key: string, init: KeyboardEventInit = {}) =>
         editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
     });
 
-const pointer = (type: string, target: EventTarget | null | undefined, clientX = 0, clientY = 0) =>
-    act(async () => {
-        target?.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX, clientY }));
-    });
-
-const HANDLES = ['nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e'];
-const handle = (side: string) => document.querySelectorAll('.eigen-crop-handle')[HANDLES.indexOf(side)];
-
-async function drag(target: Element | null | undefined, dx: number, dy: number) {
-    await pointer('pointerdown', target);
-    await pointer('pointermove', document, dx, dy);
-    await pointer('pointerup', document, dx, dy);
-}
-
 async function mountCropping(attrs: object = {}) {
     const mounted = await mount(attrs);
     await doubleClick();
@@ -171,7 +155,7 @@ test('a picture that has not loaded is not cropped', async () => {
 
 test('a drag of the west handle moves nothing on the page until the drop, which writes once', async () => {
     const { editor, writes } = await mountCropping();
-    await pointer('pointerdown', handle('w'));
+    await pointer('pointerdown', cropHandle('w'));
     await pointer('pointermove', document, 50);
     expect(content()?.querySelector('img')?.style.width).toBe('200px');
     expect(overlay()?.getAttribute('style')).toContain('left: 25%');
@@ -185,13 +169,13 @@ test('a drag of the west handle moves nothing on the page until the drop, which 
 
 test('a mirrored picture loses the side its handle is on', async () => {
     const { editor } = await mountCropping({ flipH: true });
-    await drag(handle('w'), 50, 0);
+    await drag(cropHandle('w'), 50, 0);
     expect(attrsAt(editor)).toMatchObject({ width: 150, crop: '0 0 0.25 0' });
 });
 
 test('a frame dragged back to the whole picture stores no crop', async () => {
     const { editor } = await mountCropping({ width: 150, height: 100, crop: '0.25 0 0 0' });
-    await drag(handle('w'), -48, 0);
+    await drag(cropHandle('w'), -48, 0);
     expect(attrsAt(editor)).toMatchObject({ width: 200, height: 100, crop: null });
 });
 
@@ -203,14 +187,14 @@ test.each([
     ['wrap-left', 'e', 900, 300, '0 0 -0.5 0'],
 ])('a %s frame dragged %s by %d stops at %d px', async (layout, side, dx, width, crop) => {
     const { editor } = await mountCropping({ layout });
-    await drag(handle(side), dx, 0);
+    await drag(cropHandle(side), dx, 0);
     expect(attrsAt(editor)).toMatchObject({ width, height: 100, crop });
 });
 
 // The largest paper is 2112 px, and the picture's bottom stays where it is.
 test('a north handle dragged past the largest paper stops there', async () => {
     const { editor } = await mountCropping();
-    await drag(handle('n'), 0, -3000);
+    await drag(cropHandle('n'), 0, -3000);
     const { width, height, crop } = attrsAt(editor);
     expect([width, Math.round(height)]).toEqual([200, 2112]);
     expect(crop).toMatch(/^0 -20\.\d+ 0 0$/);
@@ -218,7 +202,7 @@ test('a north handle dragged past the largest paper stops there', async () => {
 
 test('a south handle leaves the width of a picture wider than its column alone', async () => {
     const { editor } = await mountCropping({ width: 700 });
-    await drag(handle('s'), 0, -50);
+    await drag(cropHandle('s'), 0, -50);
     expect(attrsAt(editor)).toMatchObject({ width: 700, height: 300 });
 });
 
@@ -267,7 +251,7 @@ test.each([
 // The frame and its crop belong together, so the last of two people who crop at once leaves no squashed picture.
 test('a drop of a handle writes both sides of its frame with the crop', async () => {
     const { editor } = await mountCropping({ width: 200, height: 100, crop: '0 0 0.5 0' });
-    await pointer('pointerdown', handle('w'));
+    await pointer('pointerdown', cropHandle('w'));
     await pointer('pointermove', document, 50);
     await act(async () => void editor.commands.updateFigure({ width: 200, height: 40, crop: '0 0.6 0.5 0' }));
     await pointer('pointerup', document, 50);
@@ -286,8 +270,8 @@ test("a drag on the picture moves it under a peer's crop done meanwhile", async 
 // The picture snaps back within 5 px or so, and the frame has no room past the column.
 test.each([
     ['a drag on the picture that snaps back', 200, () => overlay(), 5],
-    ['a handle with no room left', 600, () => handle('e'), 40],
-    ['the other handle with no room left', 600, () => handle('w'), -40],
+    ['a handle with no room left', 600, () => cropHandle('e'), 40],
+    ['the other handle with no room left', 600, () => cropHandle('w'), -40],
 ])('%s writes nothing', async (_what, width, target, dx) => {
     const { writes } = await mountCropping({ width });
     await drag(target(), dx, 0);
@@ -305,7 +289,7 @@ test.each([
 });
 
 test.each([
-    ['a handle', () => handle('w')],
+    ['a handle', () => cropHandle('w')],
     ['a zoom grip', () => zoomGrip('nw')],
 ])('Escape during a drag of %s drops that drag alone, and the next one ends the crop', async (_what, target) => {
     const { editor, writes } = await mountCropping();
@@ -323,7 +307,7 @@ test.each([
 
 test('a selection elsewhere ends the crop, and a drag it interrupts writes nothing', async () => {
     const { editor, writes } = await mountCropping();
-    await pointer('pointerdown', handle('w'));
+    await pointer('pointerdown', cropHandle('w'));
     await pointer('pointermove', document, 50);
     await act(async () => void editor.commands.setTextSelection(1));
     expect(cropping()).toBe(false);
@@ -368,7 +352,7 @@ test.each([
     const { editor } = await mount(FRONT);
     await doubleClick();
     const chrome = document.querySelector<HTMLElement>('[data-figure-chrome]');
-    await pointer('pointerdown', handle(side));
+    await pointer('pointerdown', cropHandle(side));
     await pointer('pointermove', document, dx, dy);
     expect(chrome?.style.getPropertyValue('--figure-left')).toBe('50px');
     await pointer('pointerup', document, dx, dy);

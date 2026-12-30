@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { TEXT_PREVIEW_MAX_BYTES } from '@workspace/lib/constants/preview';
 import { waitUntil } from '@workspace/lib/test/wait-until';
+import type { EditorSaveResult } from '@workspace/lib/types/file-kinds';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -14,7 +15,12 @@ const fileContent: FileContent = { isLoading: false, error: null };
 const preview: Preview = { error: null };
 const permissions = { data: { canWrite: true } };
 const breadcrumb = { data: [] };
-const fileSave = { isPending: false, mutate: () => {} };
+// Every save meets a file someone else changed.
+const fileSave = {
+    isPending: false,
+    mutate: (_params: object, { onSuccess }: { onSuccess: (result: EditorSaveResult) => void }) =>
+        onSuccess({ conflict: true, currentEtag: '"theirs"' }),
+};
 const auth = { user: { id: 'owner-1', email: 'owner@example.com' } };
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realEditor = { ...(await import('@workspace/lib/editor')) };
@@ -46,6 +52,7 @@ const { EditorView } = await import('@codemirror/view');
 const { syntaxTree } = await import('@codemirror/language');
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
 const { createMemoryHistory, createRootRoute, createRouter, RouterProvider } = await import('@tanstack/react-router');
+const { editorKeys } = realEditor;
 const { TextFilePage } = await import('../../../components/editor/text-file-page');
 
 let unmount = async () => {};
@@ -67,18 +74,21 @@ async function openFile(name: string, size = 1024) {
     });
     const router = createRouter({ routeTree: rootRoute, history: createMemoryHistory({ initialEntries: ['/'] }) });
     await router.load();
+    const queryClient = new QueryClient();
     ({ unmount } = await renderInDocument(
-        createElement(QueryClientProvider, { client: new QueryClient() }, createElement(RouterProvider, { router })),
+        createElement(QueryClientProvider, { client: queryClient }, createElement(RouterProvider, { router })),
     ));
+    return { path, queryClient };
 }
 
 async function editFile(name: string) {
-    await openFile(name);
+    const opened = await openFile(name);
     const edit = editButton();
     if (!edit) throw new Error('no Edit button');
     await act(async () => edit.click());
     // The editor loads on first use.
     await waitUntil(() => document.querySelector('.cm-content') !== null, 'the code editor');
+    return opened;
 }
 
 test('Edit on a text file puts the focus in the code editor', async () => {
@@ -107,6 +117,25 @@ test('a file that is open keeps its editor when a later read fails', async () =>
     fileContent.error = new Error('offline');
     await editFile('notes.txt');
     expect(document.querySelector('.cm-content')?.textContent).toContain('first draft');
+});
+
+test('Reload server version drops the edits and shows the page, and the next Edit reads the text again', async () => {
+    const { path, queryClient } = await editFile('notes.txt');
+    const cached = editorKeys.content(path.ownerId, path.mountId, path.id);
+    queryClient.setQueryData(cached, fileContent.data);
+    const dom = document.querySelector<HTMLElement>('.cm-editor');
+    const view = dom && EditorView.findFromDOM(dom);
+    await act(async () => view?.dispatch({ changes: { from: 0, insert: 'my ' } }));
+    const press = async (label: string) => {
+        const button = [...document.querySelectorAll('button')].find((b) => b.textContent === label);
+        if (!button) throw new Error(`no ${label} button`);
+        await act(async () => button.click());
+    };
+    await press('Save');
+    await press('Reload server version');
+    expect(document.querySelectorAll('.cm-editor')).toHaveLength(0);
+    expect(editButton()?.textContent).toBe('Edit');
+    expect(queryClient.getQueryState(cached)?.isInvalidated).toBe(true);
 });
 
 test('a file whose text cannot be read still shows its preview, without Edit', async () => {

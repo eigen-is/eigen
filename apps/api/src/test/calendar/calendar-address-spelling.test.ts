@@ -1,5 +1,6 @@
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
 import { getMailDomain, updateServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
@@ -7,7 +8,6 @@ import { drainHomeDeliveries } from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, authedRequest, createTestUser, ensureServer } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';

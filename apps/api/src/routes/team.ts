@@ -286,7 +286,7 @@ export const teamRouter = new Elysia({ name: 'team' })
             // The per-file cap alone, so a team avatar never counts against the uploading admin's home data.
             enforceMaxUploadSize(body.file.size);
             const buffer = Buffer.from(await body.file.arrayBuffer());
-            const result = await generateImagePreview(buffer, body.file.type, body.file.name, '', 'avatar', {
+            const result = await generateImagePreview(buffer, body.file.type, body.file.name, 'avatar', {
                 maxSize: 512,
                 quality: 80,
                 fit: 'cover',

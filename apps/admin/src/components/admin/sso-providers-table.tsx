@@ -1,21 +1,21 @@
 // The list of the owner's sign-in providers on the single sign-on page, with the toolbar above it that searches the
 // list by domain or issuer and adds a provider, as the empty list's button does. The table follows the teams table:
-// sortable headers, a badge that says whether each domain is verified, and an issuer column that appears as the list
-// grows wider. A click on a row opens that provider's detail, which shows the same badge.
+// sortable headers, arrow keys, and an issuer column that appears as the list grows wider. A click on a row opens that
+// provider's detail, which shows the same badge for its domain.
 
 import type { SsoProvider } from '@workspace/lib/types/sso';
 import { Avatar, AvatarFallback } from '@workspace/ui/components/avatar';
 import { Badge } from '@workspace/ui/components/badge';
 import { Button } from '@workspace/ui/components/button';
-import { EmptyState, LIST_SCROLL_ID } from '@workspace/ui/components/layout/app';
+import { EmptyState } from '@workspace/ui/components/layout/app';
 import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { SearchBar } from '@workspace/ui/components/search-bar/search-bar';
-import type { SortDir } from '@workspace/ui/components/sort-header';
-import { nextSortDir, SortHeader, SortHeaderRow } from '@workspace/ui/components/sort-header';
+import { useKeyboardListNavigation } from '@workspace/ui/hooks/use-keyboard-list-navigation';
 import { cn } from '@workspace/ui/lib/utils';
 import { Building2, Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
 import { AddSsoProviderDialog } from './add-sso-provider-dialog';
+import type { SortColumn } from './sort-table';
+import { SortTable, SortTableRow, useSortTable } from './sort-table';
 
 // The page owns whether Add sign-in provider is open, so the empty list's button opens this same dialog.
 type SsoProvidersToolbarProps = {
@@ -52,16 +52,18 @@ export function SsoProvidersToolbar({
     );
 }
 
-type SortCol = 'domain' | 'issuer' | 'status';
-type SortState = { col: SortCol; dir: SortDir };
-
-const DEFAULT_DIR: Record<SortCol, SortDir> = { domain: 'asc', issuer: 'asc', status: 'asc' };
-
 const gridCols = cn('grid-cols-[minmax(0,1fr)_110px]', '@[550px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_110px]');
 const issuerVisibility = 'hidden @[550px]:flex';
 
 // The issuer is the login system's own https address, so it parses, and its host comes lowercase like the domain.
 const issuerHost = (provider: SsoProvider) => new URL(provider.issuer).host;
+
+const COLUMNS: SortColumn<SsoProvider>[] = [
+    { label: 'Domain', dir: 'asc', value: (provider) => provider.domain, className: 'flex' },
+    { label: 'Issuer', dir: 'asc', value: issuerHost, className: issuerVisibility },
+    { label: 'Status', dir: 'asc', value: (provider) => Number(provider.domainVerified), className: 'flex' },
+];
+const searchFieldsOf = (provider: SsoProvider) => [provider.domain, issuerHost(provider)];
 
 type SsoProvidersTableProps = {
     providers: readonly SsoProvider[];
@@ -78,32 +80,15 @@ export function SsoProvidersTable({
     onRowClick,
     onAdd,
 }: SsoProvidersTableProps) {
-    const [sort, setSort] = useState<SortState>({ col: 'domain', dir: 'asc' });
+    const table = useSortTable(providers, COLUMNS, searchQuery, searchFieldsOf);
+    const { selectedIndex, handleKeyDown } = useKeyboardListNavigation({
+        ...table.list,
+        activeId: activeProviderId,
+        getId: (provider) => provider.providerId,
+        onSelect: onRowClick,
+    });
 
-    const handleSort = (col: SortCol) => {
-        setSort((prev) => ({ col, dir: nextSortDir(col, prev.col, prev.dir, DEFAULT_DIR).dir }));
-    };
-
-    const visible = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
-        const filtered = q
-            ? providers.filter((provider) => provider.domain.includes(q) || issuerHost(provider).includes(q))
-            : providers;
-        const compare = (a: SsoProvider, b: SsoProvider): number => {
-            switch (sort.col) {
-                case 'domain':
-                    return a.domain.localeCompare(b.domain);
-                case 'issuer':
-                    return issuerHost(a).localeCompare(issuerHost(b));
-                case 'status':
-                    return Number(a.domainVerified) - Number(b.domainVerified);
-            }
-        };
-        const factor = sort.dir === 'asc' ? 1 : -1;
-        return [...filtered].sort((a, b) => compare(a, b) * factor);
-    }, [providers, searchQuery, sort]);
-
-    if (visible.length === 0) {
+    if (table.list.items.length === 0) {
         return searchQuery ? (
             <EmptyState message="No sign-in providers match your search." />
         ) : (
@@ -117,44 +102,15 @@ export function SsoProvidersTable({
     }
 
     return (
-        <div
-            data-scroll-restoration-id={LIST_SCROLL_ID}
-            className="@container flex-1 overflow-auto relative w-full text-sm focus:outline-none"
-        >
-            <SortHeaderRow className={gridCols}>
-                <SortHeader
-                    label="Domain"
-                    active={sort.col === 'domain'}
-                    dir={sort.dir}
-                    onClick={() => handleSort('domain')}
-                    className="flex pr-2"
-                />
-                <SortHeader
-                    label="Issuer"
-                    active={sort.col === 'issuer'}
-                    dir={sort.dir}
-                    onClick={() => handleSort('issuer')}
-                    className={cn('pr-2', issuerVisibility)}
-                />
-                <SortHeader
-                    label="Status"
-                    active={sort.col === 'status'}
-                    dir={sort.dir}
-                    onClick={() => handleSort('status')}
-                    className="flex pr-2"
-                />
-            </SortHeaderRow>
-
-            {visible.map((provider) => (
-                <button
+        <SortTable table={table} gridCols={gridCols} onKeyDown={handleKeyDown}>
+            {table.list.items.map((provider, index) => (
+                <SortTableRow
                     key={provider.providerId}
-                    type="button"
+                    index={index}
+                    active={activeProviderId === provider.providerId}
+                    cursor={selectedIndex === index}
                     onClick={() => onRowClick(provider.providerId)}
-                    className={cn(
-                        'grid w-full app-gutter-x items-center text-left eigen-list-item',
-                        gridCols,
-                        activeProviderId === provider.providerId && 'eigen-list-item-active',
-                    )}
+                    className={gridCols}
                 >
                     <div className="flex min-w-0 items-center gap-3 py-2 pr-2">
                         <Avatar className="h-6 w-6">
@@ -170,9 +126,9 @@ export function SsoProvidersTable({
                     <div className="flex items-center pr-2">
                         <VerifiedBadge provider={provider} />
                     </div>
-                </button>
+                </SortTableRow>
             ))}
-        </div>
+        </SortTable>
     );
 }
 

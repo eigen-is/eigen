@@ -1,6 +1,6 @@
 // Vector's list pages show vector files only: every vector the user can reach at the index, one team
-// drive's at its drive page. An empty list points at the New vector button, and a list that fails to
-// load says so.
+// drive's at its drive page. An empty list points at the New vector button, an empty shared list does not, as a new
+// vector is not shared, and a list that fails to load says so.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_VECTOR, DRIVE_TYPE_VECTOR } from '@workspace/lib/types/drive';
@@ -41,6 +41,7 @@ mock.module('@workspace/lib/drive', () => ({
         if (ownerId) asked.push(`${ownerId}/${mountId} ${mimeType}`);
         return ownerId && mimeType === VECTOR_SLUG ? teamVectors : none;
     },
+    useSharedPaths: () => none,
     usePathInfo: () => noPath,
 }));
 afterAll(() => {
@@ -112,6 +113,12 @@ test('an empty list points at the New vector button', async () => {
     vectors.data = [];
     const text = await open('/');
     expect(text()).toContain('Use the “New vector” button to create one.');
+});
+
+test.each(['with-me', 'by-me'])('an empty shared list, %s, offers no new vector', async (to) => {
+    const text = await open(`/shared/${to}`);
+    expect(text()).toContain(to === 'with-me' ? 'Vectors shared with me' : 'Vectors shared by me');
+    expect(text()).not.toContain('to create one');
 });
 
 test('a list that fails to load says so, with the reason', async () => {

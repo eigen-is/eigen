@@ -431,7 +431,6 @@ export function StickiesBoard({
                                                 onSave={onSaveNew}
                                                 allowAttachments={!!mediaFolderId}
                                                 members={members}
-                                                dialogTitle="Add card"
                                                 submitLabel="Add card"
                                             />
 

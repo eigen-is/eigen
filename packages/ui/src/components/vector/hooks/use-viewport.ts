@@ -18,7 +18,7 @@ import type { RefObject } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const WHEEL_DELTA_CLAMP = 10;
-// Long enough to span a trackpad's wheel stream and a pointerup, short enough that the zoom pill settles at once.
+// Long enough to span a trackpad's wheel stream and a pointerup, short enough that the chrome settles at once.
 const COMMIT_DELAY_MS = 120;
 
 const same = (a: CanvasViewport, b: CanvasViewport) =>
@@ -48,6 +48,8 @@ type Viewport = {
     sceneRef: RefObject<HTMLDivElement | null>;
     overlayRef: RefObject<SVGGElement | null>;
     chromeRef: RefObject<HTMLDivElement | null>;
+    // An empty element of the host's, which the hook fills with the live zoom, such as 110%.
+    zoomTextRef: RefObject<HTMLSpanElement | null>;
     // For handlers that must be exact mid-gesture; renders read `zoom` and `boxToStyle`.
     viewportRef: RefObject<CanvasViewport>;
     clientToScene: (clientX: number, clientY: number) => { x: number; y: number };
@@ -69,6 +71,7 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '', onMove }:
     const sceneRef = useRef<HTMLDivElement>(null);
     const overlayRef = useRef<SVGGElement>(null);
     const chromeRef = useRef<HTMLDivElement>(null);
+    const zoomTextRef = useRef<HTMLSpanElement>(null);
 
     const viewportRef = useRef<CanvasViewport>({ zoom: 1, scrollX: 0, scrollY: 0 });
     const [viewport, setViewport] = useState<CanvasViewport>(viewportRef.current);
@@ -116,6 +119,7 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '', onMove }:
             chromeRef.current.style.transform = chromeTransform(committed, live);
             chromeRef.current.style.setProperty('--chrome-unscale', String(committed.zoom / live.zoom));
         }
+        if (zoomTextRef.current) zoomTextRef.current.textContent = `${Math.round(live.zoom * 100)}%`;
     }, []);
 
     const frameRef = useRef(0);
@@ -306,6 +310,7 @@ export function useViewport({ mode = 'infinite', frame, resetKey = '', onMove }:
         sceneRef,
         overlayRef,
         chromeRef,
+        zoomTextRef,
         viewportRef,
         clientToScene,
         screenDeltaToScene,

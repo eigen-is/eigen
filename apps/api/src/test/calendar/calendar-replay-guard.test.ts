@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
 import { parseIcs } from '../../lib/ical';
@@ -9,7 +10,6 @@ import type { User } from '../../lib/user';
 import { makeSyntheticUser } from '../../lib/user';
 import { ctagOf, makeCalendar, receiveMailed } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import { findOrFail } from '../wait-test-helpers';
 
 const ORG = 'organizer@external.com';

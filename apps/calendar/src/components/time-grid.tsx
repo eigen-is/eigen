@@ -27,7 +27,7 @@ import { TooltipButton } from '@workspace/ui/components/layout/toolbar';
 import { useNow } from '@workspace/ui/hooks/use-now';
 import { cn } from '@workspace/ui/lib/utils';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { cellAt, isDragPointer } from './calendar-utils';
 import type { NewEventTimes } from './create-event-dialog';
 import type { EventSurfaceProps } from './event-chip';
@@ -61,6 +61,8 @@ const GUTTER = 'w-11 shrink-0 md:w-14';
 // A drag this close to the scroller's top or bottom edge scrolls it by a step each frame.
 const NUDGE_EDGE_PX = 24;
 const NUDGE_STEP_PX = 6;
+// An hour's label and the current time's are one text-xs line each.
+const LABEL_HEIGHT = 16;
 const HOUR_LABELS = Array.from({ length: 24 }, (_, hour) => formatTime(new Date(2026, 0, 1, hour)));
 
 export function TimeGrid({
@@ -84,8 +86,6 @@ export function TimeGrid({
     const [ghost, setGhost] = useState<CalendarEventOccurrence | null>(null);
     const nudgeFrameRef = useRef(0);
     const { runDrag: runViewDrag, rootProps } = useViewDrag();
-
-    useEffect(() => () => cancelAnimationFrame(nudgeFrameRef.current), []);
 
     useLayoutEffect(() => {
         const scroller = scrollerRef.current;
@@ -294,19 +294,23 @@ export function TimeGrid({
                 <div ref={scrollerRef} className="flex-1 overflow-y-auto [scrollbar-gutter:stable]">
                     <div className="relative flex" style={{ height: 24 * HOUR_HEIGHT }}>
                         <div className={cn(GUTTER, 'relative')}>
-                            {HOUR_LABELS.map((label, hour) => (
-                                <span
-                                    key={label}
-                                    className="absolute right-1.5 -translate-y-1/2 text-xs text-muted-foreground tabular-nums first:translate-y-0"
-                                    style={{ top: hour * HOUR_HEIGHT }}
-                                >
-                                    {label}
-                                </span>
-                            ))}
+                            {HOUR_LABELS.map((label, hour) => {
+                                const center = labelCenter(hour * HOUR_HEIGHT);
+                                if (todayIndex !== -1 && Math.abs(nowTop - center) < LABEL_HEIGHT) return null;
+                                return (
+                                    <span
+                                        key={label}
+                                        className="absolute right-1.5 -translate-y-1/2 text-xs text-muted-foreground tabular-nums"
+                                        style={{ top: center }}
+                                    >
+                                        {label}
+                                    </span>
+                                );
+                            })}
                             {todayIndex !== -1 && (
                                 <span
                                     className="absolute right-0.5 -translate-y-1/2 rounded-full bg-(--app-current-color) px-1 text-xs font-medium text-white tabular-nums"
-                                    style={{ top: nowTop }}
+                                    style={{ top: labelCenter(nowTop) }}
                                 >
                                     {formatTime(now)}
                                 </span>
@@ -389,6 +393,11 @@ export function TimeGrid({
             {dropHostProps && <EventDropHost {...dropHostProps} />}
         </>
     );
+}
+
+// A label is centered on its line, but near midnight it stays inside the grid, whose top would cut it.
+function labelCenter(top: number): number {
+    return Math.max(top, LABEL_HEIGHT / 2);
 }
 
 // Minutes from the column's midnight under a pointer; the column's box moves with the scroller, so it holds the scroll.

@@ -1,5 +1,6 @@
 // One React root for every hook that has to be rendered to be observed. Call `installHappyDom()` first:
-// react-dom renders into its document. `wrap` puts the providers a hook reads around it.
+// react-dom renders into its document. `wrap` puts the providers a hook reads around it. This file loads react-query only
+// inside `renderHook`, since it polls only where it finds a window as it loads.
 import type { QueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 

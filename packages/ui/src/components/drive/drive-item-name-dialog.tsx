@@ -12,6 +12,7 @@ import { FormDialog, FormDialogForm } from '@workspace/ui/components/form-dialog
 import { TextField } from '@workspace/ui/components/text-field';
 import type { RefObject } from 'react';
 import { useRef, useState } from 'react';
+import { useDriveLocationLabel } from './use-drive-location-label';
 
 // The word the title and the label use for the item.
 type ItemType = 'Folder' | 'File';
@@ -22,7 +23,7 @@ type DriveItemNameDialogProps = {
     // Rejects when the save fails, which keeps the dialog open.
     onSave: (itemName: string) => Promise<unknown>;
     type: ItemType;
-    // The crumbs of the folder the item is or goes in, from the drive's root.
+    // The crumbs of the folder the item is or goes in, empty while they load.
     folder: readonly DrivePath[];
     title?: string;
     defaultValue?: string;
@@ -60,7 +61,7 @@ export function DriveItemNameDialog({
                 type={type}
                 defaultValue={defaultValue}
                 submitLabel={submitLabel}
-                location={folder.map((crumb) => crumb.name || 'Drive').join(' > ')}
+                folder={folder}
                 onSave={onSave}
             />
         </FormDialog>
@@ -72,14 +73,14 @@ function ItemNameForm({
     type,
     defaultValue,
     submitLabel,
-    location,
+    folder,
     onSave,
 }: {
     fieldRef: RefObject<HTMLInputElement | null>;
     type: ItemType;
     defaultValue: string;
     submitLabel: string;
-    location: string;
+    folder: readonly DrivePath[];
     onSave: (itemName: string) => Promise<unknown>;
 }) {
     const [itemName, setItemName] = useState(defaultValue);
@@ -115,8 +116,14 @@ function ItemNameForm({
             />
             <Field>
                 <FieldTitle>Location</FieldTitle>
-                <FieldDescription className="truncate">{location}</FieldDescription>
+                <FieldDescription className="truncate">
+                    {folder.length > 0 && <FolderLocation folder={folder} />}
+                </FieldDescription>
             </Field>
         </FormDialogForm>
     );
+}
+
+function FolderLocation({ folder }: { folder: readonly DrivePath[] }) {
+    return useDriveLocationLabel(folder[0].ownerId, folder[0].mountId, folder);
 }

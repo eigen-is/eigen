@@ -1,6 +1,7 @@
 // New folder and Edit folder keep the dialog contract. Edit shows the folder's own name, decoded, and saves the new one
 // trimmed under the same parent; a name the server refuses shows under the field until the next letter typed. Delete
 // asks first, saying where the mail goes, then closes the dialog at once while the delete runs.
+
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
 import { MAILBOX_NAME_MAX_LENGTH } from '@workspace/lib/constants/mailboxes';
@@ -8,6 +9,7 @@ import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { MaildirMailbox } from '@workspace/lib/types/mail';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { click } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
@@ -18,7 +20,7 @@ const create = mock(async (_: { name: string }) => folder('Projects'));
 const rename = mock(async (_: { mailbox: string; name: string }) => folder('Projects.Clients'));
 const remove = mock((_: { mailbox: string }) => {});
 
-const { act, createElement, useState } = await import('react');
+const { createElement, useState } = await import('react');
 
 // A mutation as a form sees it: a failure stays in `error` until `reset`.
 function useFakeMutation<Input, Output>(run: (input: Input) => Promise<Output>) {
@@ -84,11 +86,6 @@ const button = (dialog: Element | undefined, label: string) =>
     [...(dialog?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
         (b) => (b.textContent || b.getAttribute('aria-label')) === label,
     );
-const click = (target: HTMLButtonElement | undefined) =>
-    act(async () => {
-        if (!target) throw new Error('nothing to click');
-        target.click();
-    });
 const nameField = () => {
     const input = field('Folder name');
     if (!(input instanceof HTMLInputElement)) throw new Error('the dialog has no name field');

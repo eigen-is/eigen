@@ -15,5 +15,5 @@ export type {
     ConditionalFormatFormulaEvaluator,
     DataBar,
 } from './conditional-format';
-export { evaluateConditionalFormat, rangeWithout, withRuleLook } from './conditional-format';
+export { evaluateConditionalFormat, withRuleLook } from './conditional-format';
 export { breaksLineAfter, horizontalAlign, textColor, verticalAlign, wrapsText } from './format';

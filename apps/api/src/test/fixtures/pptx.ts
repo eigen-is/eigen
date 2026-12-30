@@ -1,8 +1,13 @@
 import type { XmlElement } from '../../lib/core/xml';
 import { writeZip } from '../../lib/core/zip';
+import { parseOoxml } from '../../lib/ooxml/ooxml';
+import { present } from '../wait-test-helpers';
 
 // Hand-built .pptx packages for the pptx import: every part the reader reads is visible in the test that uses it.
 // 16:9 at 12,192,000 × 6,858,000 EMU by default, which is 6,350 EMU a frame px, so 635,000 EMU is 100 px.
+
+// One element as the importer reads it, from the XML a test writes.
+export const elementOf = (xml: string): XmlElement => present(parseOoxml(xml), `the element of ${xml}`);
 
 export const PX = 6350;
 

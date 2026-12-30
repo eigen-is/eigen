@@ -174,7 +174,7 @@ export function BackupSection({ ownerId, ownerName }: BackupSectionProps) {
                 }
                 jobs={jobs.slice(0, 1)}
                 jobsFailed={jobsFailed}
-                count={data && artifacts.length + safetyCopies.length}
+                names={data && [...artifacts, ...safetyCopies].map(({ name }) => name)}
                 error={error}
             >
                 {artifacts.length > 0 && (

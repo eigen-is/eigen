@@ -2,11 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
 import { Styles } from '../../../../lib/import/doc/docx/styles';
 import { parseOoxml, W_NS } from '../../../../lib/ooxml/ooxml';
-import { importDocxBody, marksOfType, nodesOfType } from '../../../fixtures/golden-docx';
+import { importDocxBody, marksOfType, nodesOfType, run } from '../../../fixtures/golden-docx';
 
 // What a paragraph style means: roles come from style names along the basedOn chain, which Word keeps English.
 
-const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const styled = (style: string, text: string) => `<w:p><w:pPr><w:pStyle w:val="${style}"/></w:pPr>${run(text)}</w:p>`;
 const style = (id: string, name: string, extra = '') =>
     `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/>${extra}</w:style>`;

@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import * as Y from 'yjs';
-
 import type { CollabDocument } from '../../lib/collab/collab-document';
 import { getHome } from '../../lib/home';
 import { syncUpdateMessage } from '../collab-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,

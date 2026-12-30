@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import { getHome } from '../../lib/home';
 import { parseIcs } from '../../lib/ical';
@@ -8,7 +9,6 @@ import { makeSyntheticUser } from '../../lib/user';
 import { ctagOf, drawnFrom, makeCalendar, receiveMailed, storedEvents } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { vcal } from '../ics-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, getTestContext } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';

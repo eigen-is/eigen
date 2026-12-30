@@ -4,12 +4,14 @@
 // refuses, show their reasons under their fields, until the name or the place changes. A host that moves the place
 // keeps what was typed, and a pick alone closes on Esc at once. In folder mode, as Move to uses it, Cmd+Enter confirms,
 // once there is a folder. Enter in the New folder dialog over the picker makes that folder and confirms nothing.
+
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import type { DriveLocationValue } from '@workspace/lib/types/drive-view';
 import type { ReactNode } from 'react';
 import { closingDialog, holdClosingDialogs } from '../../closing-dialog';
 import { expectFormContract, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
+import { nextTask } from '../../pointer-press';
 import { pressEnter } from '../../press-enter';
 import { renderInDocument } from '../../render-in-document';
 
@@ -107,7 +109,6 @@ const click = (label: string) =>
         if (!button) throw new Error(`no ${label} button`);
         button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
 const fieldError = () => document.querySelector('[role="dialog"] [data-slot="field-error"]')?.textContent;
 
 test('New folder keeps the dialog contract', async () => {
@@ -127,7 +128,7 @@ test('Create hands on the folder and the trimmed name', async () => {
     await open('create');
     await type('Folder name', ' Plans ');
     await click('Create');
-    await settle();
+    await nextTask();
     expect(onConfirm.mock.calls).toEqual([
         [{ ownerId: 'owner-1', mountId: 'default', folderId: 'folder', name: 'Plans' }],
     ]);
@@ -142,7 +143,7 @@ test.each([403, 422])('a %i from the server keeps the picker open with the typed
     onConfirm.mockImplementation(() => Promise.reject(failure));
     await type('Folder name', 'Plans');
     await click('Create');
-    await settle();
+    await nextTask();
     expect(onConfirm).toHaveBeenCalledTimes(1);
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(nameField().value).toBe('Plans');
@@ -156,7 +157,7 @@ test('a name the folder has already shows the reason under the field until the n
     );
     await type('Folder name', 'Plans');
     await click('Create');
-    await settle();
+    await nextTask();
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(fieldError()).toBe(taken);
     expect(nameField().getAttribute('aria-invalid')).toBe('true');
@@ -178,7 +179,7 @@ test('a name the folder has already loses its reason once another folder is pick
         );
         await type('Folder name', 'Plans');
         await click('Create');
-        await settle();
+        await nextTask();
         expect(fieldError()).toBe(taken);
         await act(async () => move());
         expect(fieldError()).toBeUndefined();
@@ -198,21 +199,21 @@ test('a host that moves the place keeps the typed name and shows the new place',
 test('a folder the host refuses is named under the location until another is picked', async () => {
     await open('folder', (location) => (location.folderId === 'folder' ? 'Pick another folder' : undefined));
     await click('Move here');
-    await settle();
+    await nextTask();
     expect(onConfirm).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(field.error).toBe('Pick another folder');
     await act(async () => field.pick({ ownerId: 'owner-1', mountId: 'default', folderId: 'other' }));
     expect(field.error).toBeUndefined();
     await click('Move here');
-    await settle();
+    await nextTask();
     expect(onConfirm.mock.calls).toEqual([[{ ownerId: 'owner-1', mountId: 'default', folderId: 'other' }]]);
 });
 
 test('a folder the host refused loses its reason once the host moves the picker', async () => {
     await open('folder', (location) => (location.folderId === 'folder' ? 'Pick another folder' : undefined));
     await click('Move here');
-    await settle();
+    await nextTask();
     expect(field.error).toBe('Pick another folder');
     await act(async () => moveTo('team-folder'));
     expect(field.error).toBeUndefined();
@@ -224,7 +225,7 @@ test('Cmd+Enter in a folder picker confirms the folder shown', async () => {
     await act(async () => {
         footer?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
     });
-    await settle();
+    await nextTask();
     expect(onConfirm.mock.calls).toEqual([[{ ownerId: 'owner-1', mountId: 'default', folderId: 'folder' }]]);
 });
 
@@ -236,7 +237,7 @@ test('Cmd+Enter confirms nothing while no folder is picked, and its button is of
     await act(async () => {
         submit?.form?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }));
     });
-    await settle();
+    await nextTask();
     expect(onConfirm).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
 });
@@ -255,7 +256,7 @@ test('Enter in New folder makes the folder and leaves the picker open', async ()
     await open('folder');
     await type('Folder name', 'Plans');
     await act(async () => pressEnter(nameField()));
-    await settle();
+    await nextTask();
     expect(onSave.mock.calls).toEqual([['Plans']]);
     expect(closeNewFolder.mock.calls).toEqual([[false]]);
     expect(onConfirm).not.toHaveBeenCalled();
@@ -268,10 +269,10 @@ test('a second Enter while the picker fades out confirms nothing more, as a seco
         await open('create');
         await type('Folder name', 'Plans');
         await act(async () => pressEnter(nameField()));
-        await settle();
+        await nextTask();
         expect(closingDialog()).not.toBeNull();
         await act(async () => pressEnter(nameField()));
-        await settle();
+        await nextTask();
         expect(onConfirm).toHaveBeenCalledTimes(1);
     } finally {
         letGo();

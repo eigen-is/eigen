@@ -5,7 +5,7 @@ import type { Mount } from '../../lib/mount/mount';
 import type { UploadQueue } from '../../lib/mount/upload-queue';
 import type { FaultStorage } from '../fault-storage-helpers';
 import { createFaultMount, passPutDeadline, pendingUploadCount } from '../fault-storage-helpers';
-import { overwriteFile, seedFile } from '../mount-test-helpers';
+import { overwriteFile, seedFile, sha256 } from '../mount-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 import { eventually } from '../wait-test-helpers';
 
@@ -27,8 +27,6 @@ afterEach(async () => {
     opened.length = 0;
 });
 afterAll(() => rmSync(TEST_DIR, { recursive: true, force: true }));
-
-const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
 
 async function openMount(id: string): Promise<{ mount: Mount; fault: FaultStorage; queue: UploadQueue }> {
     const { mount, fault } = await createFaultMount(OWNER_ID, TEST_DIR, id);

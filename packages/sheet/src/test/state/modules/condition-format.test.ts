@@ -7,20 +7,18 @@ import type { RuleAsk } from '../../../engine/book/book-worker';
 import type { Context } from '../../../state/context';
 import { handleCopy } from '../../../state/events/copy';
 import { consumePendingCopy } from '../../../state/modules/clipboard';
-import { askRules, conditionalStyles } from '../../../state/modules/condition-format';
+import { askRules } from '../../../state/modules/condition-format';
 import { getFilterColumnColors } from '../../../state/modules/filter-menu';
 import { paintedFrom } from '../../../state/render/overflow';
 import { RuleAnswers } from '../../../state/rule-answers';
 import { settleView } from '../../../state/view';
 import { workbookOf } from '../../book';
-import { byCell } from '../../cell-styles';
+import { stylesIn } from '../../cell-styles';
 import { bookContext } from '../factories/book-context';
 import type { SheetsContext } from '../factories/context';
 import { workbookContextFactory } from '../factories/context';
 import { bookOf } from '../factories/old-book';
 import { formatsOf } from '../factories/validations';
-
-const stylesIn = (...args: Parameters<typeof conditionalStyles>) => byCell(conditionalStyles(...args));
 
 // The book as a commit rebuilds it from the sheets the writers wrote.
 function commit(ctx: SheetsContext) {

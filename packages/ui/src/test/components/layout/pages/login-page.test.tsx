@@ -4,9 +4,11 @@
 // words show above the form until the next try. A guest's address goes
 // as typed, trimmed, and a work email in the form its account has. A config read that fails says so in the card, with a
 // way to read it again.
+
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ReactElement } from 'react';
+import { messageUnder } from '../../../form-contract';
 import { installHappyDom } from '../../../happy-dom';
 import { pressEnter } from '../../../press-enter';
 import { renderInDocument } from '../../../render-in-document';
@@ -666,12 +668,6 @@ function theTab(label: string): HTMLElement {
     const tab = [...document.querySelectorAll('[role="tab"]')].find((element) => element.textContent === label);
     if (!(tab instanceof HTMLElement)) throw new Error(`no ${label} tab`);
     return tab;
-}
-
-function messageUnder(label: string): string | undefined {
-    const id = field(label).getAttribute('aria-describedby')?.split(' ').at(-1);
-    const message = id ? document.getElementById(id) : null;
-    return message?.dataset.slot === 'field-error' ? (message.textContent ?? undefined) : undefined;
 }
 
 function buttonOrNull(label: string): HTMLButtonElement | null {

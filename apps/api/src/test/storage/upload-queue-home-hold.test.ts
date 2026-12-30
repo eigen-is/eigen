@@ -1,13 +1,15 @@
 import { afterEach, beforeAll, describe, expect, jest, test } from 'bun:test';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { DatabaseConfig } from '../../lib/core';
+import { eventLoopTurn } from '../../lib/core';
 import type { Home } from '../../lib/home';
 import { getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import { getSyntheticTeamUser, TeamHome } from '../../lib/home/team-home';
 import type { Mount } from '../../lib/mount/mount';
+import { UPLOAD_PUT_TIMEOUT_MS } from '../../lib/storage';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import {
     countBackingRows,
@@ -16,6 +18,7 @@ import {
     docSchema,
     holdUploadRetries,
     passPutDeadline,
+    pendingUploadCount,
     registerFaultMount,
     SETTLE_BOUND_MS,
     STALL_BOUND_MS,
@@ -23,7 +26,7 @@ import {
 } from '../fault-storage-helpers';
 import { createTestUser, getTestContext } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
-import { eventually } from '../wait-test-helpers';
+import { eventually, present } from '../wait-test-helpers';
 
 // An upload on its way is a user of its Home, so the upload queue holds the Home while a PUT is on the
 // wire. An idle close then never meets a PUT and never waits for one. An eviction, such as for a
@@ -197,5 +200,35 @@ describe('an upload on its way holds its Home', () => {
         } finally {
             await fault.landAllRemaining();
         }
+    });
+
+    // A request may hang for good, so the queue stops holding the Home for it one PUT timeout after it timed out.
+    test('a PUT that never answers lets go of the Home after two timeouts', async () => {
+        const { home, mount, fault } = await homeWithS3Mount('uq-hold-silent');
+        const queue = present(mount.uploadQueue, 'the upload queue');
+        const stage = (bytes: string) => queue.stage('silent.txt', false, (path) => writeFileSync(path, bytes));
+        jest.useFakeTimers();
+        try {
+            fault.parkWrites = true;
+            stage('older');
+            while (fault.parkedCount === 0) await eventLoopTurn();
+            home.touch();
+            jest.advanceTimersByTime(UPLOAD_PUT_TIMEOUT_MS);
+            await queue.drain();
+            // The retry lands, so the PUT that hangs is the only one that can still hold the Home.
+            fault.parkWrites = false;
+            await queue.drain({ flushNow: true });
+            expect(pendingUploadCount(mount)).toBe(0);
+
+            jest.setSystemTime(Date.now() + USER_IDLE_MS);
+            jest.advanceTimersByTime(UPLOAD_PUT_TIMEOUT_MS - 1);
+            expect(home.closing).toBe(false);
+            jest.advanceTimersByTime(2);
+            expect(home.closing).toBe(true);
+        } finally {
+            jest.useRealTimers();
+            await fault.landAllRemaining();
+        }
+        await home.close();
     });
 });

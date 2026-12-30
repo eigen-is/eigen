@@ -1,14 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { CALC, NUM } from '../../index';
 import { evaluate } from '../recalc/support';
-
-function random(seed: number): () => number {
-    let state = seed;
-    return () => {
-        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-        return state / 2 ** 32;
-    };
-}
+import { random } from '../store/support';
 
 // What SUM(start, value, value, …) is, `times` values, by the rules Excel was seen to follow: one addition at a
 // time from 0, and a result of the last addition that lies 49 bits or more under the sum before it is 0.

@@ -77,6 +77,8 @@ export function installHappyDom(options: HappyDomOptions = {}): Window {
             [Symbol.iterator]: () => [][Symbol.iterator](),
         },
     });
+    // happy-dom has no pointer capture, which a drag of a grip or a picture asks for.
+    Object.assign(window.HTMLElement.prototype, { setPointerCapture: () => {} });
     // A query the component fires fails here instead of reaching whatever listens on the origin, such
     // as a dev server answering with its SPA page. A test may stub fetch over this; afterAll restores it.
     borrow('fetch', () => Promise.reject(new TypeError('A component test has no network')));

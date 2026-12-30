@@ -99,7 +99,7 @@ describe('container database readers', () => {
         const { mount, path, dataDbId } = await dataDbOf(chat.id);
         jest.useFakeTimers();
 
-        expect(await readChatContent(mount, path, 10_000)).toContain('read me once');
+        expect(await readChatContent(mount, path)).toContain('read me once');
         await passIdleWindow(mount, dataDbId);
         expect(mount.documentDbs.get(dataDbId)?.db ?? null).toBeNull();
     });

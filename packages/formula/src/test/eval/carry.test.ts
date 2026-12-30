@@ -11,6 +11,7 @@ import { DIV0, NA, REF } from '../../values/errors';
 import type { Reference, Scalar } from '../../values/value';
 import { ValueType } from '../../values/value';
 import { valuesWith } from '../recalc/support';
+import { dice } from '../text/support';
 
 // A range that grows by a row per formula is worked out from what the formula above it found: the work of a block
 // follows its rows, not their square, and every value is the one each formula has on its own.
@@ -139,16 +140,6 @@ describe('the work of a block of a growing range follows its rows', () => {
     });
 });
 
-function random(seed: number): () => number {
-    let a = seed | 0;
-    return () => {
-        a = (a + 0x6d2b79f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
 // Values that test the order of additions, the snap next to zero, the kinds each family counts and the errors.
 const VALUES: readonly (Literal | null)[] = [
     null,
@@ -270,7 +261,7 @@ describe('every value of a block that carries is the one its formula has alone',
 
     test(`random blocks of growing ranges, edits and rows out over ${SEEDS} seeds`, () => {
         for (let seed = 1; seed <= SEEDS; seed += 1) {
-            const next = random(seed * 7919 + 3);
+            const next = dice(seed * 7919 + 3).random;
             const pick = (n: number) => Math.floor(next() * n);
             const rows = 8 + pick(20);
             const law: Law = { cells: [], fixed: [], blocks: [], hidden: [], filtered: [] };

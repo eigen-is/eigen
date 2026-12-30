@@ -1,9 +1,9 @@
 // Assign to is a choice: a submenu of Me, Unassigned and the members, the assignee checked.
 import { afterEach, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Reference } from '@workspace/lib/types/owner';
 import { installHappyDom } from '../../happy-dom';
 import { checkRows, clickRow, menuRows, openSubmenu, renderOpenMenu } from '../../menu-rows';
-import { testRef } from '../../reference';
 
 installHappyDom();
 

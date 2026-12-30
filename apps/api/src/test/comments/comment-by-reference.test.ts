@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isReference } from '@workspace/lib/types/drive-access';
@@ -9,17 +10,15 @@ import { updateServerSettings } from '../../lib/config/server-settings';
 import { propagateAssignment } from '../../lib/drive/assignment-propagation';
 import { getHome } from '../../lib/home';
 import * as homeRelay from '../../lib/home/home-relay';
-import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { getUserById } from '../../lib/user/user';
 import { lyingReferences } from '../lying-references';
 import { mailing } from '../mail-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
+    annaAndHerSuccessor,
     assertJson,
     call,
     createTestGuest,
-    createTestUser,
     driveGet,
     drivePost,
     firstMountId,
@@ -95,18 +94,6 @@ async function cardNoticesFor(user: TestUser): Promise<Notification[]> {
     await homeRelay.drainHomeDeliveries();
     const all = await assertJson<Notification[]>(await call(user, 'GET', `/notifications/${user.id}`));
     return all.filter((notification) => notification.type !== 'share');
-}
-
-async function annaAndHerSuccessor(): Promise<{ oldAnna: TestUser; newAnna: () => Promise<TestUser> }> {
-    const email = `anna-${crypto.randomUUID()}@test.eigen.is`;
-    const oldAnna = await createTestUser(email, 'testpassword123', 'Anna Jansen');
-    return {
-        oldAnna,
-        newAnna: async () => {
-            await deleteUserCompletely(oldAnna.id);
-            return createTestUser(email, 'testpassword123', 'Anna Bakker');
-        },
-    };
 }
 
 describe('New Anna gets nothing of old Anna on a card', () => {

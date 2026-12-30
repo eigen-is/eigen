@@ -155,6 +155,7 @@ describe('the import of forged xlsx bytes', () => {
                 entries: [],
             };
             let loaded = 0;
+            let inserts = 0;
             let refused = 0;
             for (let seed = first; seed <= last; seed += 1) {
                 const bytes = toTransferableBuffer(file(random(seed)));
@@ -172,9 +173,11 @@ describe('the import of forged xlsx bytes', () => {
                 expect(batch).not.toBeNull();
                 const book = loadBook(workbook.snapshot, [batch]);
                 expect(typeof book !== 'string' && book.sheets.size).toBeGreaterThan(1);
+                inserts += 1;
             }
-            // The draw makes both outcomes, so the law reads each.
-            expect(loaded).toBeGreaterThan(SEEDS / 10);
+            // The draw makes both outcomes, so the law reads each, and a file that loads as a book is inserted too.
+            expect(loaded).toBeGreaterThan(SEEDS * 0.4);
+            expect(inserts).toBe(loaded);
             expect(refused).toBeGreaterThan(0);
         },
     );

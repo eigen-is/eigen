@@ -5,6 +5,7 @@ import { afterEach, expect, mock, test } from 'bun:test';
 import type { SsoProvider } from '@workspace/lib/types/sso';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
+import { pressListKey } from '../../press-list-key';
 
 installHappyDom();
 
@@ -78,6 +79,13 @@ test('Issuer sorts A to Z by host, and Status puts the unverified first', async 
     expect(domains(table)).toEqual(['zeta.test', 'acme.com', 'acme.org']);
     await sortBy(table, 'Status');
     expect(domains(table)[0]).toBe('acme.org');
+});
+
+test('the arrow keys open the next provider', async () => {
+    const onRowClick = mock((_providerId: string) => {});
+    const table = await renderTable('', onRowClick);
+    await pressListKey(table, 'ArrowDown');
+    expect(onRowClick.mock.calls).toEqual([['sso-1']]);
 });
 
 test('a search matches a domain or an issuer host, in any case', async () => {

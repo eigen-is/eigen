@@ -14,7 +14,7 @@ import {
     SETTLE_BOUND_MS,
     settlesWithin,
 } from '../fault-storage-helpers';
-import { createTestMountConfig, overwriteFile, seedFile } from '../mount-test-helpers';
+import { createTestMountConfig, overwriteFile, seedFile, sha256 } from '../mount-test-helpers';
 import { rejectionOf, statusOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 
@@ -145,10 +145,6 @@ class ProbeMount extends Mount {
 }
 
 const createdMounts: Mount[] = [];
-
-function sha256(content: string): string {
-    return new Bun.CryptoHasher('sha256').update(content).digest('hex');
-}
 
 async function fileInFolder(id: string) {
     const storage = new GatedLocalStorage(join(TEST_DIR, 'mounts', id));

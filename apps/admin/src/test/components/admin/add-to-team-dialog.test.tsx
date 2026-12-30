@@ -1,10 +1,11 @@
-// Add to team: the teams load when the dialog opens, and a click on a team hands the selected users to
-// one add, which closes the dialog once every user has settled. While it runs, that team's row is busy and
-// the other rows wait. Teams that failed to load say so, not that there are none.
+// Add to team loads the teams when it opens, and a pick hands the selected users to one add, which closes the dialog
+// once it has settled. While it runs its row is busy and a pick does nothing.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
+import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
+import type { Add } from '../../add-team-members';
 
 // Team ids as the server makes them, so each team's owner id is a reference.
 const ACME = 'team0'.padEnd(32, '0');
@@ -13,31 +14,25 @@ const SALES = 'team2'.padEnd(32, '0');
 
 installHappyDom();
 
-// The dialog's two hooks, stubbed: their own test covers the calls to better-auth and the toast of a
-// refused add. Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts
-// the originals back.
+// The dialog's two hooks, stubbed: their own test covers the calls to better-auth and the toast of a refused add. Copies,
+// because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
+const { useStubbedAdd } = await import('../../add-team-members');
 const teamLoads: string[] = [];
-type Add = { teamId: string; userIds: string[] };
-const added: Add[] = [];
-// The add that is running, if any.
-let running: Add | undefined;
-const orgTeams = [
+const addMembers = mock(async (_add: Add) => {});
+const ORG_TEAMS = [
     { id: ACME, name: 'Acme', createdAt: new Date('2026-09-01') },
     { id: DESIGN, name: 'Design', createdAt: new Date('2026-10-01') },
+    { id: SALES, name: 'Équipe', createdAt: new Date('2026-10-02') },
 ];
-const teams: { data: typeof orgTeams | undefined; error: Error | null } = { data: orgTeams, error: null };
-const mutate = (variables: Add, options: { onSettled: () => void }) => {
-    added.push(variables);
-    options.onSettled();
-};
+const teams: { data: typeof ORG_TEAMS | undefined; error: Error | null } = { data: ORG_TEAMS, error: null };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useTeams: (organizationId: string) => {
         teamLoads.push(organizationId);
         return teams;
     },
-    useAddTeamMembers: () => ({ isPending: running !== undefined, variables: running, mutate }),
+    useAddTeamMembers: () => useStubbedAdd(addMembers),
 }));
 // The public config names the default team, which the picker never offers.
 const realPublic = { ...(await import('@workspace/lib/public')) };
@@ -57,8 +52,9 @@ const { AddToTeamDialog } = await import('../../../components/admin/add-to-team-
 let unmount = async () => {};
 afterEach(() => unmount());
 beforeEach(() => {
-    running = undefined;
-    Object.assign(teams, { data: orgTeams, error: null });
+    teamLoads.length = 0;
+    addMembers.mockClear();
+    Object.assign(teams, { data: ORG_TEAMS, error: null });
 });
 
 const user = (id: string, teams: AdminUserRow['teams'] = []): AdminUserRow => ({
@@ -74,8 +70,6 @@ const user = (id: string, teams: AdminUserRow['teams'] = []): AdminUserRow => ({
 });
 
 async function renderDialog(open: boolean, onOpenChange: (open: boolean) => void = () => {}) {
-    teamLoads.length = 0;
-    added.length = 0;
     ({ unmount } = await renderInDocument(
         createElement(
             AuthProvider,
@@ -89,6 +83,9 @@ async function renderDialog(open: boolean, onOpenChange: (open: boolean) => void
     ));
 }
 
+const teamRow = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((row) => row.textContent?.includes(name));
+
 test('a closed dialog loads no teams', async () => {
     await renderDialog(false);
     expect(teamLoads).toEqual([]);
@@ -98,32 +95,39 @@ test('a team click adds the selected users not yet in it in one go, then closes 
     const closes: boolean[] = [];
     await renderDialog(true, (open) => closes.push(open));
     expect(teamLoads).toContain('org-1');
-
-    const team = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Design'));
-    if (!team) throw new Error('the Design team is not listed');
-    await act(async () => team.click());
-
-    expect(added).toEqual([{ teamId: DESIGN, userIds: ['u1', 'u3'] }]);
+    await act(async () => teamRow('Design')?.click());
+    expect(addMembers.mock.calls).toEqual([[{ teamId: DESIGN, userIds: ['u1', 'u3'] }]]);
     expect(closes).toEqual([false]);
 });
 
 test('the default team every user joins is not offered', async () => {
     await renderDialog(true);
-    const names = [...document.querySelectorAll('button')].map((b) => b.textContent);
+    const names = [...document.querySelectorAll('[role="option"]')].map((b) => b.textContent);
     expect(names).toContain('Design');
     expect(names).not.toContain('Acme');
 });
 
-test('while an add runs its team row is busy, a click adds nothing more, and the other rows wait', async () => {
-    orgTeams.push({ id: SALES, name: 'Sales', createdAt: new Date('2026-10-02') });
-    running = { teamId: DESIGN, userIds: ['u1', 'u3'] };
+test('the search ignores accents, and Enter picks the first team it finds', async () => {
     await renderDialog(true);
-    orgTeams.pop();
-    const row = (name: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(name));
-    expect(row('Design')?.getAttribute('aria-busy')).toBe('true');
-    expect(row('Sales')?.disabled).toBe(true);
-    await act(async () => row('Design')?.click());
-    expect(added).toEqual([]);
+    const search = document.querySelector('[role="dialog"] input');
+    if (!(search instanceof HTMLInputElement)) throw new Error('no search field');
+    await type(search, 'equipe');
+    await act(async () =>
+        search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })),
+    );
+    expect(addMembers.mock.calls).toEqual([[{ teamId: SALES, userIds: ['u1', 'u2', 'u3'] }]]);
+});
+
+test('while an add runs its team row shows a spinner, and no row adds anything more', async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    addMembers.mockImplementationOnce(() => promise);
+    await renderDialog(true);
+    await act(async () => teamRow('Design')?.click());
+    expect(teamRow('Design')?.querySelector('.eigen-late')).not.toBeNull();
+    expect(teamRow('Équipe')?.querySelector('.eigen-late')).toBeNull();
+    for (const name of ['Design', 'Équipe']) await act(async () => teamRow(name)?.click());
+    await act(async () => resolve());
+    expect(addMembers).toHaveBeenCalledTimes(1);
 });
 
 test('teams that fail to load say so, not that there are none', async () => {
@@ -135,5 +139,5 @@ test('teams that fail to load say so, not that there are none', async () => {
 
 test('the search field has the focus as the dialog opens', async () => {
     await renderDialog(true);
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Search teams');
+    expect(document.activeElement?.getAttribute('placeholder')).toBe('Search teams...');
 });

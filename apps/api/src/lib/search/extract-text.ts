@@ -4,6 +4,7 @@
 
 import { isSearchableTextFile } from '@workspace/lib/constants';
 import { VCARD_MAX_BYTES } from '@workspace/lib/constants/contact';
+import { stripTagsServer } from '@workspace/lib/html';
 import { contactFullName } from '@workspace/lib/types/contact';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_CHAT, isDocumentType } from '@workspace/lib/types/drive';
@@ -17,7 +18,8 @@ import { readStickiesContent } from '../document/stickies';
 import { runFileTransformToText, runTransformToExtractedText } from '../document/transform/run-transform';
 import type { Mount } from '../mount';
 import { parseVCardPreview } from '../preview/vcard-preview';
-import { CONTENT_INDEX_MAX_BYTES } from './limits';
+import type { CappedText } from './limits';
+import { appendCapped, CONTENT_INDEX_MAX_BYTES } from './limits';
 
 // Nobody waits on a reindex, so the heavy extracts run at background priority. A failed one leaves the row dirty
 // for a later drain; there is no main-thread fallback.
@@ -26,10 +28,7 @@ export async function extractText(mount: Mount, path: DrivePath): Promise<string
     // eigen mime would fail its loader on every drain.
     const containerMime = isDocumentType(path.type) ? path.mimeType : '';
     const documentType = COLLAB_DOCUMENT_TYPES.get(containerMime);
-    if (documentType === 'eigenstickies') {
-        const content = await readStickiesContent(mount, path);
-        return collectStickiesText(content, CONTENT_INDEX_MAX_BYTES);
-    }
+    if (documentType === 'eigenstickies') return collectStickiesText(await readStickiesContent(mount, path));
     if (documentType) {
         // A document too large for the transform's memory indexes as nothing, as a vCard the decoder refuses does.
         try {
@@ -44,7 +43,7 @@ export async function extractText(mount: Mount, path: DrivePath): Promise<string
             throw err;
         }
     }
-    if (containerMime === DRIVE_MIME_CHAT) return readChatContent(mount, path, CONTENT_INDEX_MAX_BYTES);
+    if (containerMime === DRIVE_MIME_CHAT) return readChatContent(mount, path);
     if (!isSearchableTextFile(path.mimeType, path.name)) return '';
     if (isVCardFile(path.mimeType, path.name)) return extractVCardText(mount, path);
     const bytes = await mount.readBytes(path.id, CONTENT_INDEX_MAX_BYTES);
@@ -52,21 +51,14 @@ export async function extractText(mount: Mount, path: DrivePath): Promise<string
     return bytes ? new TextDecoder().decode(bytes, { stream: true }) : '';
 }
 
-export function collectStickiesText(content: StickiesContent, cap: number): string {
-    const parts: string[] = [];
-    let total = 0;
-    const push = (s?: string) => {
-        if (s && total < cap) {
-            parts.push(s);
-            total += s.length;
-        }
-    };
+export function collectStickiesText(content: StickiesContent): string {
+    const out: CappedText = { parts: [], bytes: 0 };
+    const push = (text: string) => text === '' || appendCapped(out, text);
     for (const column of content.columns) push(column.title);
     for (const task of content.tasks) {
-        push(task.title);
-        push(task.description);
+        if (!push(task.title) || !push(stripTagsServer(task.description))) break;
     }
-    return parts.join(' ');
+    return out.parts.join(' ');
 }
 
 // A .vcf's raw body is mostly base64 photo, so it indexes by its cards. One too large or unreadable indexes as
@@ -88,15 +80,12 @@ async function extractVCardText(mount: Mount, path: DrivePath): Promise<string> 
     }
     if (!body) return '';
 
-    const parts: string[] = [];
-    let total = 0;
+    const out: CappedText = { parts: [], bytes: 0 };
     for (const { contact } of parseVCardPreview(body).cards) {
-        if (total >= CONTENT_INDEX_MAX_BYTES) break;
         const line = [contactFullName(contact), ...contact.email.map(cleanAddress), contact.company, contact.jobTitle]
             .filter(Boolean)
             .join(' ');
-        parts.push(line);
-        total += line.length;
+        if (!appendCapped(out, line)) break;
     }
-    return parts.join(' ');
+    return out.parts.join(' ');
 }

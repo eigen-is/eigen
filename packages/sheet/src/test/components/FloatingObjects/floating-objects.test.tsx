@@ -125,16 +125,20 @@ async function mount({
         });
     const written = () => batches().flatMap((ops) => ops.flatMap(({ set }) => Object.keys(set ?? {})));
     const undo = () => act(async () => workbook.current?.undo());
+    const peer = (op: RecordOp) =>
+        act(async () => doc.peers(doc.log.length, { g: 0, now: 45_000, seed: 1, ops: [op] }));
     const insert = (...images: ImageInsert[]) => {
         const grid = workbook.current;
         return grid?.insertImages(images, grid.imagePlace());
     };
-    return { container, frame, content, order, record, batches, written, undo, reported, workbook, insert };
+    return { container, frame, content, order, record, batches, written, undo, peer, reported, workbook, insert };
 }
 
 const fire = (target: EventTarget, type: string, init: PointerEventInit = {}) =>
     act(async () => {
-        target.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, ...init }));
+        target.dispatchEvent(
+            new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, ...init }),
+        );
     });
 
 const key = (target: EventTarget, init: KeyboardEventInit) =>
@@ -146,6 +150,18 @@ async function click(el: HTMLElement, pointerType = 'mouse') {
     await fire(el, 'pointerdown', { pointerType });
     await fire(el, 'pointerup', { pointerType });
     await act(async () => el.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+}
+
+// Radix listens for the press outside from a timer after the menu opens.
+async function openMenu(el: HTMLElement) {
+    await rightClick(el);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+}
+
+async function longPress(el: Element) {
+    await fire(el, 'pointerdown', { pointerType: 'touch', clientX: 5, clientY: 5 });
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
+    await fire(el, 'pointerup', { pointerType: 'touch' });
 }
 
 async function openSub(label: string) {
@@ -246,6 +262,59 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         expect(record(id)).toEqual(object);
     });
 
+    test("a move and a turn write only what they changed, so a peer's edit meanwhile stays", async () => {
+        const { container, content, record, peer } = await mount();
+        await fire(content(id), 'pointerdown', { clientX: 10, clientY: 10 });
+        await fire(document, 'pointermove', { clientX: 60, clientY: 10 });
+        await peer({ kind: 'record', sheet: 's1', type: kind, id, set: { y: 200 } });
+        await fire(document, 'pointerup', { clientX: 60, clientY: 10 });
+        expect(record(id)).toMatchObject({ x: object.x + 50, y: 200 });
+        const grip = container.querySelector('.cursor-grab');
+        if (!grip) throw new Error('no rotate grip');
+        await fire(grip, 'pointerdown', { clientX: 0, clientY: -10 });
+        await fire(document, 'pointermove', { clientX: 10, clientY: 0 });
+        await peer({ kind: 'record', sheet: 's1', type: kind, id, set: { x: 300, width: 250 } });
+        await fire(document, 'pointerup', { clientX: 10, clientY: 0 });
+        expect(record(id)).toMatchObject({ x: 300, y: 200, width: 250, angle: 90 });
+    });
+
+    test('a window that loses the focus in a move lands it there, and the bare mouse then moves nothing', async () => {
+        const { content, record, batches } = await mount();
+        await fire(content(id), 'pointerdown', { clientX: 10, clientY: 10 });
+        await fire(document, 'pointermove', { clientX: 60, clientY: 20 });
+        await act(async () => window.dispatchEvent(new Event('blur')));
+        expect(record(id)).toMatchObject({ x: object.x + 50, y: object.y + 10 });
+        await fire(document, 'pointermove', { clientX: 200, clientY: 200 });
+        await fire(document, 'pointerup', { clientX: 200, clientY: 200 });
+        expect(record(id)).toMatchObject({ x: object.x + 50, y: object.y + 10 });
+        expect(batches()).toHaveLength(1);
+    });
+
+    test('Escape in a move puts it back and keeps it selected', async () => {
+        const { frame, content, batches } = await mount();
+        await fire(content(id), 'pointerdown', { clientX: 10, clientY: 10 });
+        await fire(document, 'pointermove', { clientX: 60, clientY: 20 });
+        expect(frame(id)?.style.left).toBe(`${object.x + 50}px`);
+        await key(document.activeElement ?? document.body, { key: 'Escape' });
+        expect(frame(id)?.style.left).toBe(`${object.x}px`);
+        await fire(document, 'pointerup', { clientX: 60, clientY: 20 });
+        expect(batches()).toEqual([]);
+        expect(frame(id)?.getAttribute('data-active')).toBe('true');
+    });
+
+    test('a second finger neither steers a move nor ends it', async () => {
+        const { content, record, batches } = await mount();
+        await click(content(id));
+        await fire(content(id), 'pointerdown', { pointerType: 'touch', clientX: 10, clientY: 10 });
+        await fire(document, 'pointermove', { pointerType: 'touch', clientX: 60, clientY: 20 });
+        await fire(content(id), 'pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 100, clientY: 100 });
+        await fire(document, 'pointermove', { pointerType: 'touch', pointerId: 2, clientX: 300, clientY: 300 });
+        await fire(document, 'pointerup', { pointerType: 'touch', pointerId: 2, clientX: 300, clientY: 300 });
+        expect(batches()).toEqual([]);
+        await fire(document, 'pointerup', { pointerType: 'touch', clientX: 60, clientY: 20 });
+        expect(record(id)).toMatchObject({ x: object.x + 50, y: object.y + 10 });
+    });
+
     test('a finger on it unselected pans the grid; a tap selects it, and a drag then moves it', async () => {
         const { frame, content, record } = await mount();
         await fire(content(id), 'pointerdown', { pointerType: 'touch', clientX: 10, clientY: 10 });
@@ -290,7 +359,6 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
             await click(content(id));
             const corner = container.querySelectorAll('.eigen-selection-handle')[3];
             if (!corner) throw new Error('no grip');
-            Object.defineProperty(corner, 'setPointerCapture', { value: () => {} });
             await fire(corner, 'pointerdown', { clientX: 0, clientY: 0 });
             await fire(document, 'pointermove', { clientX: 100, clientY: 0, shiftKey });
             await fire(document, 'pointerup', { clientX: 100, clientY: 0, shiftKey });
@@ -313,7 +381,6 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         await click(content(id));
         const grip = container.querySelector('.cursor-grab');
         if (!grip) throw new Error('no rotate grip');
-        Object.defineProperty(grip, 'setPointerCapture', { value: () => {} });
         // happy-dom lays nothing out, so the pivot is (0, 0): from straight above to the right is 90°.
         await fire(grip, 'pointerdown', { clientX: 0, clientY: -10 });
         await fire(document, 'pointermove', { clientX: 10, clientY: 0 });
@@ -417,25 +484,42 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
 
     test('a press on it closes an open grid menu, from a mouse and from a finger', async () => {
         for (const pointerType of ['mouse', 'touch']) {
-            const { container, content } = await mount({ allowEdit: false });
+            const { container, content } = await mount();
             const cellArea = container.querySelector<HTMLElement>('.sheet-cell-area');
             if (!cellArea) throw new Error('no cell area');
-            await rightClick(cellArea);
-            // Radix listens for the press outside from a timer after the menu opens.
-            await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+            await openMenu(cellArea);
             expect(menuRows()).toContain('Copy');
             await click(content(id), pointerType);
             expect(document.querySelector('[role="menu"]')).toBeNull();
         }
     });
 
+    test('a press on a grip closes its open menu and resizes it', async () => {
+        const { container, content, record } = await mount();
+        await openMenu(content(id));
+        expect(menuRows()).toEqual(rows);
+        const southEast = container.querySelectorAll('.eigen-selection-handle')[3];
+        await fire(southEast, 'pointerdown', { clientX: 10, clientY: 10 });
+        expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
+        await fire(document, 'pointermove', { clientX: 60, clientY: 10, shiftKey: true });
+        await fire(document, 'pointerup', { clientX: 60, clientY: 10 });
+        expect(record(id)?.width).toBeGreaterThan(object.width);
+    });
+
     test('a long press on it opens its own menu alone, not the cell’s', async () => {
         const { content } = await mount();
-        await fire(content(id), 'pointerdown', { pointerType: 'touch', clientX: 5, clientY: 5 });
-        await act(async () => new Promise((resolve) => setTimeout(resolve, 600)));
-        await fire(content(id), 'pointerup', { pointerType: 'touch' });
+        await longPress(content(id));
         expect(document.querySelectorAll('[role="menu"]').length).toBe(1);
         expect(menuRows()).toEqual(rows);
+    });
+
+    test('a long press on a grip opens no menu, though the grip lies over a cell', async () => {
+        const { container, content } = await mount();
+        await click(content(id));
+        const grip = container.querySelector('.eigen-selection-handle');
+        if (!grip) throw new Error('no grip');
+        await longPress(grip);
+        expect(document.querySelectorAll('[role="menu"]').length).toBe(0);
     });
 
     test('Edit › Copy copies it, not the cells behind it', async () => {

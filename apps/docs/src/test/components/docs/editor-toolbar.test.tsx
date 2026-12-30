@@ -1889,13 +1889,16 @@ const footnoteItem = () =>
 // editor keeps the focus Radix would hand the trigger.
 test('Insert › Page elements › Footnote ends the submenu and inserts once the menu has closed', async () => {
     editor.commands.setContent(ONE_PARAGRAPH);
-    const onInsertFootnote = mock(() => {});
+    const menuOpenAtInsert: boolean[] = [];
+    const onInsertFootnote = mock(() => {
+        menuOpenAtInsert.push(document.querySelector('[role="menu"]') !== null);
+    });
     await render(1920, true, { onInsertFootnote });
     await openMenu('Insert');
     await openSubmenu('Page elements');
     expect(openMenuEntries().at(-1)?.startsWith('Footnote')).toBe(true);
     await withBrowserFrames(() => act(async () => footnoteItem()?.click()));
-    expect(onInsertFootnote).toHaveBeenCalledTimes(1);
+    expect(menuOpenAtInsert).toEqual([false]);
 });
 
 // A code block's is pinned with insertNote, in footnote.test.ts: this editor's schema has none.

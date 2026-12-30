@@ -3,12 +3,11 @@ import type { JSONContent } from '@tiptap/core';
 import { DEFAULT_NORMAL_STYLE, DEFAULT_PAGE_SETUP, tocPreset } from '@workspace/lib/docs/eigendoc';
 import { writeDocx } from '../../../../lib/export/doc/docx/to-docx';
 import { docxToPmJson } from '../../../../lib/import/doc/docx/from-docx';
-import { importDocxBody, nodesOfType } from '../../../fixtures/golden-docx';
+import { importDocxBody, nodesOfType, run } from '../../../fixtures/golden-docx';
 
 // A Word table of contents is a TOC field whose result holds Word's saved entries. The import reads it as one node,
 // whose entries the doc derives from its headings again.
 
-const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const paragraph = (inner: string, style?: string, pPr = '') =>
     `<w:p>${style || pPr ? `<w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ''}${pPr}</w:pPr>` : ''}${inner}</w:p>`;
 const heading = (text: string) => paragraph(run(text), 'Heading1');

@@ -22,7 +22,8 @@ function Harness({ options, onRender }: { options: Options; onRender: (v: Viewpo
     onRender(viewport);
     const pointer = createElement(CollabPointer, { color: '#112233', name: 'Anna' });
     const chrome = createElement('div', { ref: viewport.chromeRef }, pointer);
-    return createElement('div', { ref: viewport.containerRef }, chrome);
+    const zoomText = createElement('span', { ref: viewport.zoomTextRef });
+    return createElement('div', { ref: viewport.containerRef }, chrome, zoomText);
 }
 
 function mount(options: Options, size: { width: number; height: number }) {
@@ -179,6 +180,18 @@ describe('useViewport on the infinite canvas', () => {
         // Another render lays the chrome out at the live zoom, as the end of the gesture does.
         act(() => h.state.centerOn(0, 0));
         expect([layerScale(), arrowScale()]).toEqual([1, 1]);
+        h.unmount();
+    });
+
+    test('the zoom percentage follows a zoom in its next frame, before the zoom is published', async () => {
+        const h = mount({}, { width: 1600, height: 1000 });
+        const readout = h.el.querySelector('span:last-child');
+        expect(readout?.textContent).toBe('100%');
+        h.wheel({ deltaY: -10, ctrlKey: true, clientX: 800, clientY: 500 });
+        await act(() => new Promise((resolve) => requestAnimationFrame(resolve)));
+        expect([readout?.textContent, h.state.zoom]).toEqual(['110%', 1]);
+        act(() => h.state.resetZoom());
+        expect(readout?.textContent).toBe('100%');
         h.unmount();
     });
 

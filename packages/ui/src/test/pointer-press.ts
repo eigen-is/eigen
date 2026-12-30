@@ -1,6 +1,8 @@
 // A press on a select's or a bar menu's trigger as a browser handles it and happy-dom doesn't: the press focuses the
 // button it lands on unless a handler prevents that, and a finger or a pen then clicks it. Radix opens a select on the
-// mouse's press and on any other pointer's click. Call `installHappyDom()` first.
+// mouse's press and on any other pointer's click. The plain click, the whole mouse click and the key press that tests
+// of a dialog or a page share live here too. Call `installHappyDom()` first.
+import { present } from '@workspace/lib/test/present';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 
 type PointerType = 'mouse' | 'touch' | 'pen';
@@ -52,6 +54,24 @@ export async function pickOption(
     await act(async () => option(label).click());
     await waitUntil(() => !document.querySelector('[role="listbox"]'), 'the list to close');
     await nextTask();
+}
+
+// Clicks a control the way code does, without the press before it.
+export async function click(target: Element | null | undefined): Promise<void> {
+    if (!(target instanceof HTMLElement)) throw new Error('nothing to click');
+    const { act } = await import('react');
+    await act(async () => target.click());
+}
+
+// A whole left click with the mouse: the press, the release and the click, for a control that acts on any of them.
+export async function pointerClick(target: Element | null | undefined): Promise<void> {
+    const control = present(target, 'something to click');
+    const { act } = await import('react');
+    await act(async () => {
+        control.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+        control.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+        control.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
 }
 
 // A key pressed wherever the focus is.

@@ -1,18 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { parseCommand } from '../../core/chat/commands';
-import type { Reference } from '../../types/owner';
-import { parseReference } from '../../types/owner';
 import { formatMention, validateCommand } from '../../validation';
-
-function ref(value: string): Reference {
-    const parsed = parseReference(value);
-    if (!parsed) throw new Error(`${value} is not a reference`);
-    return parsed.ref;
-}
+import { testRef } from '../reference';
 
 // The message box writes the person a whisper or an emote names as a token.
-const ANNA = ref('Anna0123456789abcdefABCDEFghijkl');
-const JAN = ref('jan@other.org');
+const ANNA = testRef('Anna0123456789abcdefABCDEFghijkl');
+const JAN = testRef('jan@other.org');
 const anna = formatMention(ANNA);
 const jan = formatMention(JAN);
 
@@ -216,7 +209,7 @@ describe('Command Validation', () => {
         test('handles a guest token with a complex address', () => {
             expect(validateCommand('/whisper <@user.name+tag@sub.domain.co.uk> message')).toEqual({
                 kind: 'whisper',
-                target: ref('user.name+tag@sub.domain.co.uk'),
+                target: testRef('user.name+tag@sub.domain.co.uk'),
                 content: 'message',
             });
         });

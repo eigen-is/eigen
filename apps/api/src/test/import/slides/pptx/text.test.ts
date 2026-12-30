@@ -6,10 +6,9 @@ import type { Lost } from '../../../../lib/document/transform/protocol';
 import { readPptx } from '../../../../lib/import/slides/pptx/from-pptx';
 import type { SlideTheme } from '../../../../lib/import/slides/pptx/inherit';
 import { richTextOf } from '../../../../lib/import/slides/pptx/text';
-import { A_NS, parseOoxml } from '../../../../lib/ooxml/ooxml';
+import { A_NS } from '../../../../lib/ooxml/ooxml';
 import type { Relationship } from '../../../../lib/ooxml/opc';
-import { box, buildPptx, countVisits, NS, para, REL, rel, run, sp } from '../../../fixtures/pptx';
-import { present } from '../../../wait-test-helpers';
+import { box, buildPptx, countVisits, elementOf, NS, para, REL, rel, run, sp } from '../../../fixtures/pptx';
 
 // A text body as one rich-text box: its paragraphs as HTML, the box styled by the run most of its text is in, every
 // property inherited down the chain from the run to the master's text styles.
@@ -38,10 +37,8 @@ const UNCOUNTED = () => {};
 // PowerPoint's widescreen, 13.33 in: 6,350 EMU a px, and a point is 2 px.
 const WIDE_DECK = { scale: 1 / 6350, slideWidth: 960 };
 
-const parse = (xml: string) => present(parseOoxml(xml), `the element of ${xml}`);
-
 const txBody = (paragraphs: string, bodyPr = '', lstStyle = '') =>
-    parse(`<p:txBody ${NS}><a:bodyPr${bodyPr}/><a:lstStyle>${lstStyle}</a:lstStyle>${paragraphs}</p:txBody>`);
+    elementOf(`<p:txBody ${NS}><a:bodyPr${bodyPr}/><a:lstStyle>${lstStyle}</a:lstStyle>${paragraphs}</p:txBody>`);
 
 // A placeholder's body as its part reads it.
 const inheritedOf = (body: XmlElement) => ({
@@ -67,8 +64,8 @@ function textOf(paragraphs: string, source: Source = {}, lost: Lost = UNCOUNTED)
             listStyle:
                 source.listStyle === undefined
                     ? undefined
-                    : parse(`<p:bodyStyle ${NS}>${source.listStyle}</p:bodyStyle>`),
-            style: source.style === undefined ? undefined : parse(`<p:style ${NS}>${source.style}</p:style>`),
+                    : elementOf(`<p:bodyStyle ${NS}>${source.listStyle}</p:bodyStyle>`),
+            style: source.style === undefined ? undefined : elementOf(`<p:style ${NS}>${source.style}</p:style>`),
             rels: source.rels ?? new Map(),
         },
         THEME,
@@ -436,7 +433,9 @@ describe('the body', () => {
     test("normAutofit's fontScale shrinks the text and lnSpcReduction its lines", () => {
         const autofit = '<a:normAutofit fontScale="50000" lnSpcReduction="20000"/>';
         const body = (bodyPr: string) =>
-            parse(`<p:txBody ${NS}><a:bodyPr>${bodyPr}</a:bodyPr><a:lstStyle/>${para('t', ' sz="2400"')}</p:txBody>`);
+            elementOf(
+                `<p:txBody ${NS}><a:bodyPr>${bodyPr}</a:bodyPr><a:lstStyle/>${para('t', ' sz="2400"')}</p:txBody>`,
+            );
         const found = richTextOf(
             { body: body(autofit), inherited: [], listStyle: undefined, style: undefined, rels: new Map() },
             THEME,
@@ -533,7 +532,7 @@ describe('a placeholder on a slide', () => {
 describe('a text style every paragraph inherits', () => {
     test('is looked into once, its levels, run defaults and their fill too, however many paragraphs and runs take it', () => {
         const junk = '<a:x/>'.repeat(100);
-        const listStyle = parse(
+        const listStyle = elementOf(
             `<p:bodyStyle ${NS}>${junk}${level(1, '', `${junk}<a:buChar char="•"/>${defRPr(' sz="1000"', `${junk}<a:solidFill>${junk}<a:schemeClr val="accent2"/></a:solidFill>`)}`)}</p:bodyStyle>`,
         );
         const lvl1pPr = xmlChild(listStyle, A_NS, 'lvl1pPr');

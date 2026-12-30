@@ -230,7 +230,7 @@ function buildDecorations(doc: Node, { resolvedIds, colorMap, openId }: CommentC
         decorations.push(
             Decoration.inline(pos, end, {
                 class: cn(target && 'comment-highlight', open && 'comment-open', color && 'comment-colored'),
-                style: color && `background-color:${softHighlight(color)}`,
+                style: color && `--comment-fill:${softHighlight(color)}`,
                 [SHOWN_CARD_ATTRIBUTE]: target,
             }),
         );

@@ -117,8 +117,9 @@ export const EIGEN_DOC_TYPE_INFO = {
         mime: DRIVE_MIME_SLIDES,
         urlSlug: 'application-eigenslides',
         extension: '.eigenslides',
-        label: 'Slide',
+        label: 'Slides',
         labelPlural: 'Slides',
+        noun: 'presentation',
         colorVar: '--app-slides-color',
         softColorVar: '--app-slides-color-soft',
         appName: 'slides',
@@ -163,6 +164,11 @@ export const EIGEN_DOC_TYPE_INFO = {
         exportFormats: ['pdf'],
     },
 } as const satisfies Record<EigenDocType, EigenDocTypeInfo>;
+
+// What makes a new document of this type is called, on every button, menu row and dialog that does.
+export function newDocumentLabel(type: EigenDocType): string {
+    return `New ${EIGEN_DOC_TYPE_INFO[type].label.toLowerCase()}`;
+}
 
 export function exportFormatsFor(type: DrivePathType): readonly ExportFormat[] {
     return getEigenDocInfoByType(type)?.exportFormats ?? [];
