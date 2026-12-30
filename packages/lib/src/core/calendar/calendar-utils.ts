@@ -245,7 +245,7 @@ export function wallClockRule(rrule: string, tz: string | null): Partial<Options
     return options;
 }
 
-// The days a rule can count together, 0 being Monday.
+// The sets of days with a name of their own, 0 being Monday.
 const DAY_GROUPS = new Map([
     ['0,1,2,3,4', 'weekday'],
     ['5,6', 'weekend day'],
