@@ -2,14 +2,14 @@
 // the ones a filter has unchecked, and the cell and text colors to filter by. The menu reads them as it opens and
 // again on Apply, since a peer may have moved the rows meanwhile.
 
-import { formatKind, numberDisplay } from '@workspace/formula/format';
+import { formatKind, isError, numberDisplay } from '@workspace/formula/format';
 import type { FilterColumnRecord, Span } from '@workspace/lib/sheets/ops';
 import { runsOutside } from '../../engine/book/block-ops';
-import type { Sheet } from '../../engine/book/handle';
+import type { Literal, Sheet } from '../../engine/book/handle';
 import { withRuleLook } from '../../engine/conditional-format';
 import { parseCellInput, textColor } from '../../engine/format';
 import type { Cell } from '../../engine/types';
-import { isRealNull, isRealNum } from '../../engine/validation';
+import { isRealNull } from '../../engine/validation';
 import type { Context, RuleView } from '../context';
 import type { FilterConditionName } from '../types';
 import { rgbToHex } from '../utils';
@@ -65,39 +65,22 @@ export function conditionHiddenRows(
     return hidden;
 }
 
-// A condition's operand: its text in lower case, and what a cell would hold with it typed in, such as €5 or 15 June.
-type Operand = { text: string; value: string | number | boolean; fa?: string };
-
-// Numeric when both sides read as numbers, a text compare that ignores case otherwise.
-function compareFilterValues(cellValue: string, { text, value }: Operand): number {
-    const numeric = typeof value === 'number' && isRealNum(cellValue);
-    const a = numeric ? Number(cellValue) : cellValue.toLowerCase();
-    const b = numeric ? value : text;
-    return a < b ? -1 : a > b ? 1 : 0;
-}
-
-// A blank cell matches only isEmpty and the negative conditions, as each negative is its positive's complement. A
-// condition with an operand missing or a date that does not read, and a name this build does not know, hide nothing.
+// Tells of a cell whether it passes the condition, by Google Sheets' rules. A condition with an operand missing or a
+// date that does not read, and a name this build does not know, hide nothing.
 function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['condition']>) {
     const known = FILTER_CONDITION_ITEMS.find((item) => item.name === name);
     if (!known) return () => true;
-    for (let i = 0; i < known.arity; i += 1) {
-        if (isRealNull(values[i])) return () => true;
-    }
-    const year = new Date().getFullYear();
-    const [first, second] = values.map(
-        (typed): Operand => ({
-            text: typed.toLowerCase(),
-            ...parseCellInput(typed, year),
-        }),
-    );
+    const typed = values.slice(0, known.arity);
+    if (typed.length < known.arity || typed.some(isRealNull)) return () => true;
+    const inputs = typed.map((text) => parseCellInput(text, new Date().getFullYear()));
 
     if (name === 'dateEqual' || name === 'dateBefore' || name === 'dateAfter') {
-        if (typeof first.value !== 'number' || formatKind(first.fa ?? 'General') !== 'date') return () => true;
-        const day = Math.floor(first.value);
+        const [{ value: date, fa = 'General' }] = inputs;
+        if (typeof date !== 'number' || formatKind(fa) !== 'date') return () => true;
+        const day = Math.floor(date);
         return (sheet: Sheet, r: number, c: number) => {
-            const value = sheet.date(r, c);
-            if (value == null) return false;
+            const value = sheet.value(r, c);
+            if (typeof value !== 'number') return false;
             const cellDay = Math.floor(value);
             if (name === 'dateEqual') return cellDay === day;
             if (name === 'dateBefore') return cellDay < day;
@@ -105,9 +88,15 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
         };
     }
 
+    const texts = typed.map((text) => text.toLowerCase());
+    const numbers = inputs.map(({ value }) => value).filter((value) => typeof value === 'number');
+    // One text among the operands makes the whole condition compare as text.
+    const [first, second] = numbers.length === inputs.length ? numbers : texts;
+    const [text] = texts;
+
     return (sheet: Sheet, r: number, c: number) => {
-        const raw = scalarText(sheet, r, c);
-        const blank = isRealNull(raw);
+        const value = sheet.value(r, c);
+        const blank = isRealNull(value);
         const display = blank ? '' : sheet.display(r, c).toLowerCase();
         switch (known.name) {
             case 'isEmpty':
@@ -115,37 +104,48 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
             case 'isNotEmpty':
                 return !blank;
             case 'textContains':
-                return !blank && display.includes(first.text);
+                return !blank && display.includes(text);
             case 'textNotContains':
-                return blank || !display.includes(first.text);
+                return blank || !display.includes(text);
             case 'textStartsWith':
-                return !blank && display.startsWith(first.text);
+                return !blank && display.startsWith(text);
             case 'textEndsWith':
-                return !blank && display.endsWith(first.text);
+                return !blank && display.endsWith(text);
             case 'textEquals':
-                return !blank && display === first.text;
+                return !blank && display === text;
+        }
+        if (blank) return name === 'notEqual';
+        if (isError(value)) return false;
+        const order = compareToOperand(value, first);
+        switch (known.name) {
             case 'greaterThan':
-                return !blank && compareFilterValues(raw, first) > 0;
+                return order > 0;
             case 'greaterThanOrEqual':
-                return !blank && compareFilterValues(raw, first) >= 0;
+                return order >= 0;
             case 'lessThan':
-                return !blank && compareFilterValues(raw, first) < 0;
+                return order < 0;
             case 'lessThanOrEqual':
-                return !blank && compareFilterValues(raw, first) <= 0;
+                return order <= 0;
             case 'equal':
-                return !blank && compareFilterValues(raw, first) === 0;
+                return order === 0;
             case 'notEqual':
-                return blank || compareFilterValues(raw, first) !== 0;
+                return order !== 0;
             default: {
-                if (blank) return name === 'notBetween';
                 // Both ways round, so reversed bounds work without a min and max over numbers and texts.
-                const lo = compareFilterValues(raw, first);
-                const hi = compareFilterValues(raw, second);
-                const within = (lo >= 0 && hi <= 0) || (hi >= 0 && lo <= 0);
+                const other = compareToOperand(value, second);
+                const within = (order >= 0 && other <= 0) || (other >= 0 && order <= 0);
                 return name === 'between' ? within : !within;
             }
         }
     };
+}
+
+// A cell's value beside an operand: below 0, 0 or above 0 as it comes before, equals or follows it. Beside a number a
+// text or a boolean is NaN, which equals and orders with nothing.
+function compareToOperand(value: Literal | null, operand: string | number): number {
+    if (typeof operand === 'number') return typeof value === 'number' ? value - operand : Number.NaN;
+    const text = String(value).toLowerCase();
+    return text < operand ? -1 : text > operand ? 1 : 0;
 }
 
 export type FilterDate = {
