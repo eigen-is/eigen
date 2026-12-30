@@ -16,9 +16,10 @@ import { ApiError, isGone } from '../core';
 import { rotateHomeDataEpoch } from '../home/data-epoch';
 import { clearHomeRestoring, evictHome, markHomeRestoring } from '../home/get-home';
 import { kickAddress, kickTeam } from '../mail/dovecot';
+import { reconcileShares } from '../share';
 import { addRegistryEntry, storedTarget } from '../share/registry';
 import { getTeamExists } from '../team/team';
-import { getOwnerExists, getUserById } from '../user/user';
+import { getMemberships, getOwnerExists, getUserById } from '../user/user';
 import { readUnpackedHome } from './archive';
 import { requireArtifact, unpackArtifact } from './artifacts';
 import { authRowsToRestore, restoreAuthRows } from './auth-rows';
@@ -139,6 +140,12 @@ export async function restoreHome(
     // missing, so a failure here fails the job with the home restored, and a retry finishes it.
     if (identity.authRows) restoreAuthRows(ownerId, identity.authRows);
     for (const target of identity.shares) await addRegistryEntry(ownerId, target);
+    // The restored team rows passed no auth hook, so what the teams were given since the backup is fetched here.
+    const restored = identity.authRows && (await getUserById(ownerId));
+    if (restored) {
+        const { teamIds } = await getMemberships(ownerId);
+        for (const teamId of teamIds) await reconcileShares(restored, teamId);
+    }
     onProgress?.('done', 1, 1);
 }
 

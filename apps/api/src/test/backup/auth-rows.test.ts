@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BackupManifest } from '@workspace/lib/types/backup';
+import { teamOwnerId } from '@workspace/lib/types/owner';
 import { eq } from 'drizzle-orm';
 import {
     account as accountScheme,
@@ -24,7 +25,19 @@ import { getHome } from '../../lib/home/get-home';
 import { getMemberships, getUserById } from '../../lib/user';
 import { refusal } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
-import { addMember, authedRequest, createTeam, createTestUser, getTestContext, sendJson, signsIn } from '../setup';
+import {
+    addMember,
+    authedRequest,
+    createTeam,
+    createTestUser,
+    driveGet,
+    drivePost,
+    drivePut,
+    firstMountId,
+    getTestContext,
+    sendJson,
+    signsIn,
+} from '../setup';
 import { setDeactivatedAt } from '../sso-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 import { present } from '../wait-test-helpers';
@@ -200,6 +213,32 @@ describe('Backup restore of the identity an archive carries', () => {
         rmSync(join(getBackupsDir(), artifact), { force: true });
 
         expect((await readMounts()).status).toBe(401);
+    });
+
+    test('what a team was given since the backup reaches a restored member of it', async () => {
+        const ctx = await getTestContext();
+        const { id: aliceId } = ctx.alice.user;
+        const member = await createTestUser(emailOf('teammate'), PASSWORD, 'Auth Rows Teammate');
+        await authedRequest(member.sessionToken, `/drive/${member.id}/mounts`);
+        const teamId = await createTeam(ctx, orgId, 'Auth Rows Teammates');
+        await addMember(ctx, teamId, member.id);
+        const artifact = await backupWithAuthRows(member.id, new Date());
+        expect((await authedRequest(admin, `/settings/user/${member.id}`, { method: 'DELETE' })).status).toBe(200);
+
+        const mountId = await firstMountId(admin, aliceId);
+        const root = await driveGet(admin, aliceId, mountId, 'root');
+        const folder = await drivePost(admin, aliceId, mountId, `folder/${root.id}`, {
+            folderName: 'Since the backup',
+        });
+        await drivePut(admin, aliceId, mountId, `path/${folder.id}/acl`, {
+            add: [{ id: teamOwnerId(teamId), read: true, write: false }],
+        });
+
+        await restoreHome(artifact, member.id, `auth-rows-teammate-${crypto.randomUUID()}`);
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+
+        const shared = await (await getHome(member.id)).drive.getSharedPathsWithMe();
+        expect(shared.map((path) => path.id)).toEqual([folder.id]);
     });
 
     test("another user's API key in the archive is dropped, so no key is planted for them", async () => {

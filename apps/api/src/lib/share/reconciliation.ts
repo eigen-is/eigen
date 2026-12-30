@@ -1,7 +1,7 @@
-// Reconciliation: when a guest signs in or someone joins a team, it reads the share registry for that address or team
-// and asks each listed owner what it currently shares with the user, such as shared paths and calendars, for the
-// user's home. A member's account waits for nothing: a share names a member by id. An owner's current shares decide
-// what arrives, so an entry left by a revoked share delivers nothing.
+// Reconciliation: when a guest signs in or someone joins a team, such as by a restore, it reads the share registry for
+// that address or team and asks each listed owner what it currently shares with the user, such as shared paths and
+// calendars, for the user's home. A member's account waits for nothing: a share names a member by id. An owner's
+// current shares decide what arrives, so an entry left by a revoked share delivers nothing.
 
 import { parseOwnerId, teamOwnerId } from '@workspace/lib/types';
 import { homeFolderExists } from '../config/paths';
