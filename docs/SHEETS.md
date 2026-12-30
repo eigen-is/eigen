@@ -197,14 +197,15 @@ A copy carries every row and column of the range, hidden ones included, as Excel
 
 ## A menu row saves the open text first
 
-A text being typed is only in the page until it is committed. A menu row, a row that opens a dialog or a panel and a tab's menu act through `saveThen` of `WorkbookContext` (`saveEditThen`, `state/writers/typing.ts`): it saves the open text in a step of its own and then runs the row. A text its cell refuses stays open with its warning, and the row does nothing, so Hide on a tab can't drop it. So a new row takes `saveThen`, not `setContext`, with these exceptions:
+A text being typed is only in the page until it is committed. A menu row, a row that opens a dialog or a panel and a tab's menu act through `saveThen` of `WorkbookContext` (`saveEditThen`, `state/writers/typing.ts`): it saves the open text in a step of its own and then runs the row. A text its cell refuses stays open with its warning, and the row does nothing, so Hide on a tab can't drop it. A half-typed formula such as =SUM( is stored as it stands, as Enter stores it. A new row takes `saveThen`, not `setContext`, with these exceptions:
 
 - **The Format menu and the icon row** leave the text open, apart from Merge cells and Conditional formatting. Bold and its siblings style the letters selected in it, and a number format decides how the text is read: 007 saved before its cell is Plain text would be the number 7.
-- **Undo** belongs to the grid's history, and **Auto SUM** and **Insert function** put their formula in the open cell, in place of its text.
+- **Undo** belongs to the grid's history, and **Auto SUM** and **Insert function** type their formula into the open cell, in place of its text.
+- **A picture's or chart's own menu** changes that object alone, and Cut and Copy take it while one is selected.
 - **Rename** on a tab and **View comment** touch no cell.
 - **Select all and a click on a tab** call `saveEdit` within their own writer, as the corner, a link and the find bar use it too.
 
-Keys and presses on the grid keep their own rules, since a press can pick a cell for a formula. A dialog that `saveThen` opened finds no open text, so its Apply is a plain `setContext`. `packages/sheet/src/test/components/SheetOverlay/open-text-menus.test.tsx` pins the rows.
+Keys and presses on the grid keep their own rules, since a press can pick a cell for a formula. A dialog that `saveThen` opened finds no open text, so its Apply is a plain `setContext`. The recipe runs within a step, so it may set React state, as `showDialog` and the host's hooks do, but starts no step of its own, which the outer one would overwrite. `packages/sheet/src/test/components/SheetOverlay/open-text-menus.test.tsx` pins the rows.
 
 ## A right press while a text is open
 

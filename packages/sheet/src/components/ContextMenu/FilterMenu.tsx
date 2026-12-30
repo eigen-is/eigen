@@ -260,12 +260,11 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
 
     // A condition picked wins over the ticked values: one way of filtering a column, as in Google Sheets. The rows of
     // the values and colors are read again here, as a peer may have moved them since the menu opened.
-    const applyFilter = () =>
-        setContext((ctx, apply) => {
+    const applyFilter = () => {
+        saveThen((ctx, apply) => {
             const menu = ctx.filterContextMenu;
             const sheet = ctx.book.sheet(ctx.currentSheetId);
             const rect = shownFilterRect(ctx);
-            ctx.filterContextMenu = undefined;
             if (!menu || !sheet || !rect) return;
             const [top, , bottom] = rect;
             if (conditionName === 'none') {
@@ -287,12 +286,13 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
                 );
             }
         });
+        close();
+    };
 
-    const applyColors = () =>
-        setContext((ctx, apply) => {
+    const applyColors = () => {
+        saveThen((ctx, apply) => {
             const menu = ctx.filterContextMenu;
             const rect = shownFilterRect(ctx);
-            ctx.filterContextMenu = undefined;
             if (!menu || !rect) return;
             const now = getFilterColumnColors(ctx, menu.col, rect[0], rect[2]);
             const hidden = (['bgColors', 'fcColors'] as const).flatMap((kind) => {
@@ -301,6 +301,8 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
             });
             filterColumn(ctx, apply, menu.col, hidden);
         });
+        close();
+    };
 
     useEffect(() => {
         setSearchText('');
@@ -534,7 +536,14 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
                 </div>
                 <div className="h-px my-1 bg-border" />
                 <div className="flex items-center justify-between px-1 py-1">
-                    <Button variant="outline" size="sm" onClick={() => setContext(clearFilter)}>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                            saveThen(clearFilter);
+                            close();
+                        }}
+                    >
                         Clear filter
                     </Button>
                     <div className="flex items-center gap-2">
