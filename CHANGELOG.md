@@ -12,6 +12,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 ### Fixed
 
 - **Pictures while others edit** — in Docs and Sheets, resizing a picture or chart no longer undoes what someone else changed on it meanwhile, and in Sheets neither does moving one
+- **Tables in Docs** — a table no longer fills up with empty columns when several people add rows, columns and text at the same moment
 - **Names with accents** — in address fields, chat mentions, comments and Admin, typing zoe also finds Zoë
 
 ## [0.6.0] - 2026-12-29
