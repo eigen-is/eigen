@@ -29,7 +29,7 @@ const sizeOf = (homeDataMB: number, driveMB: number): HomeSizeResponse => ({
     total: { used: (homeDataMB + driveMB) * MB },
 });
 const FULL_DRIVE = sizeOf(5, 500);
-const FULL_HOME_DATA = sizeOf(94, 10);
+const NEARLY_FULL_HOME_DATA = sizeOf(86, 10);
 
 const barsOf = (container: HTMLElement) =>
     [...container.querySelectorAll('[role="progressbar"]')].map((bar) => ({
@@ -59,8 +59,8 @@ test("storage that didn't load has no percentage", async () => {
 describe.each([
     ['a full Drive', FULL_DRIVE, 'drive', '100%', '500.00 MB / 500.00 MB', 'red'],
     ['a full Drive', FULL_DRIVE, 'homeData', '5%', '5.00 MB / 100.00 MB', null],
-    ['a full mailbox', FULL_HOME_DATA, 'homeData', '94%', '94.00 MB / 100.00 MB', 'red'],
-    ['a full mailbox', FULL_HOME_DATA, 'drive', '2%', '10.00 MB / 500.00 MB', null],
+    ['a nearly full mailbox', NEARLY_FULL_HOME_DATA, 'homeData', '86%', '86.00 MB / 100.00 MB', 'red'],
+    ['a nearly full mailbox', NEARLY_FULL_HOME_DATA, 'drive', '2%', '10.00 MB / 500.00 MB', null],
     ['a Drive over a lowered limit', sizeOf(5, 600), 'drive', '100%', '600.00 MB / 500.00 MB', 'red'],
     ['a mailbox at 70%', sizeOf(70, 10), 'homeData', '70%', '70.00 MB / 100.00 MB', 'amber'],
 ] as const)('%s', (_what, stored, budget, percentage, numbers, color) => {

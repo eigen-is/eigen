@@ -114,9 +114,11 @@ for (const { app, path, row } of CASES) {
 // its selected one, and the CSS order would pick the winner.
 test('the selected row carries only the selected text color, and the others only the idle one', async () => {
     await renderSidebar('', '/trash');
-    const selected = document.querySelector('a[data-status="active"]');
-    const idle = [...document.querySelectorAll('a')].find((row) => row.textContent === 'Watched');
-    if (!selected || !idle) throw new Error('the sidebar has no Trash or Watched row');
+    const selected = present(document.querySelector('a[data-status="active"]'), 'the selected row');
+    const idle = present(
+        [...document.querySelectorAll('a')].find((row) => row.textContent === 'Watched'),
+        'the Watched row',
+    );
     expect([...selected.classList]).toContain('text-primary');
     expect([...selected.classList]).not.toContain('text-muted-foreground');
     expect([...idle.classList]).toContain('text-muted-foreground');

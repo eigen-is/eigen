@@ -35,34 +35,24 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
     return (
         <SidebarBody>
             <SidebarSection condensed={condensed}>
-                <SidebarItem
-                    icon={<UserRound className="h-4 w-4" />}
-                    label="Home"
-                    condensed={condensed}
-                    to="/"
-                    params={{}}
-                    exact
-                />
+                <SidebarItem icon={<UserRound className="h-4 w-4" />} label="Home" condensed={condensed} to="/" exact />
                 <SidebarItem
                     icon={<BookUser className="h-4 w-4" />}
                     label="Personal info"
                     condensed={condensed}
                     to="/user"
-                    params={{}}
                 />
                 <SidebarItem
                     icon={<SlidersHorizontal className="h-4 w-4" />}
                     label="Preferences"
                     condensed={condensed}
                     to="/preferences"
-                    params={{}}
                 />
                 <SidebarItem
                     icon={<MonitorSmartphone className="h-4 w-4" />}
                     label="Integrations"
                     condensed={condensed}
                     to="/services"
-                    params={{}}
                 />
             </SidebarSection>
 
@@ -75,14 +65,12 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
                                 label="Change password"
                                 condensed={condensed}
                                 to="/security/password"
-                                params={{}}
                             />
                             <SidebarItem
                                 icon={<KeySquare className="h-4 w-4" />}
                                 label="Two-factor authentication"
                                 condensed={condensed}
                                 to="/security/2fa"
-                                params={{}}
                             />
                         </>
                     )}
@@ -92,7 +80,6 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
                             label="Signed-in browsers"
                             condensed={condensed}
                             to="/security/browsers"
-                            params={{}}
                         />
                     )}
                 </SidebarSection>
@@ -100,13 +87,7 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
 
             {hasMailAccount && (
                 <SidebarSection condensed={condensed} title={condensed ? undefined : 'App settings'}>
-                    <SidebarItem
-                        icon={<Mail className="h-4 w-4" />}
-                        label="Mail"
-                        condensed={condensed}
-                        to="/email"
-                        params={{}}
-                    />
+                    <SidebarItem icon={<Mail className="h-4 w-4" />} label="Mail" condensed={condensed} to="/email" />
                 </SidebarSection>
             )}
 
@@ -121,7 +102,7 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
                 </SidebarSection>
             )}
 
-            <StorageUsage budget="drive" className="mt-auto" condensed={condensed} />
+            <StorageUsage budget="drive" condensed={condensed} />
         </SidebarBody>
     );
 }

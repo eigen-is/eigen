@@ -13,7 +13,7 @@ const IDLE_TEXT_CLASS = 'text-muted-foreground';
 
 export type SidebarItemProps = {
     icon: ReactNode;
-    label?: string;
+    label: string;
     to?: string;
     href?: string;
     params?: Record<string, string>;
@@ -43,7 +43,7 @@ export function SidebarItem({
 }: SidebarItemProps) {
     const { setSidebarOpen } = useLayout();
     const baseStyles = cn(
-        // Relative keeps the label only a screen reader reads inside the sidebar's scroll, or it scrolls the page.
+        // Without relative, the hidden label escapes the sidebar's scroll and scrolls the page.
         'relative flex items-center rounded-md px-2.5 py-1.5 text-sm font-normal select-none eigen-ket-end hover:bg-muted hover:text-foreground',
         // A Button centers its content. A list of labels reads better from the left edge, as links do.
         condensed ? 'justify-center' : 'justify-start gap-2.5 text-left',
@@ -58,7 +58,7 @@ export function SidebarItem({
                 </span>
             )}
             {icon}
-            {label && <span className={condensed ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{label}</span>}
+            <span className={condensed ? 'sr-only' : 'min-w-0 flex-1 truncate'}>{label}</span>
             {children}
         </>
     );

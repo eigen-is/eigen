@@ -257,7 +257,7 @@ export type HomeSizeResponse = {
     // The Home's one data budget: mail, contacts and calendar bytes against the ceiling they share.
     homeData: { used: number; max: number };
     drive: { default: { used: number; max: number } };
-    // Both together. It has no max, since each budget is full on its own.
+    // Both together. No limit covers the sum.
     total: { used: number };
 };
 

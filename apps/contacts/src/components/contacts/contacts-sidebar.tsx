@@ -57,7 +57,7 @@ export function ContactsSidebar({ condensed = false, onAssignLabel }: ContactsSi
                 )}
             </div>
 
-            <StorageUsage budget="homeData" className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
+            <StorageUsage budget="homeData" condensed={condensed} onlyWhenNearlyFull />
         </SidebarBody>
     );
 }

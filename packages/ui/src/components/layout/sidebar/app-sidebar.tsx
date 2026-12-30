@@ -180,7 +180,7 @@ function UserAppSidebar({ user, condensed, newButton }: { user: AuthUser; conden
                 </SidebarSection>
             )}
 
-            <StorageUsage budget="drive" className="mt-auto" condensed={condensed} />
+            <StorageUsage budget="drive" condensed={condensed} />
         </SidebarBody>
     );
 }

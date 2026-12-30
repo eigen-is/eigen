@@ -132,7 +132,7 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
 
             {/* It shows the user's own storage, which a team's mail doesn't fill. */}
             {parseOwnerId(ownerId).type !== 'team' && (
-                <StorageUsage budget="homeData" className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
+                <StorageUsage budget="homeData" condensed={condensed} onlyWhenNearlyFull />
             )}
 
             {folderDialog.value !== undefined && (

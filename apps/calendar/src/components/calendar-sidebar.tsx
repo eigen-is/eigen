@@ -243,7 +243,7 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
                     )}
                 </div>
 
-                <StorageUsage budget="homeData" className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
+                <StorageUsage budget="homeData" condensed={condensed} onlyWhenNearlyFull />
             </SidebarBody>
 
             <CalendarConfigDialog

@@ -9,12 +9,10 @@ import { useHomeDataLabel } from '@workspace/lib/public';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@workspace/ui/components/collapsible';
 import { Progress } from '@workspace/ui/components/progress';
-import { cn } from '@workspace/ui/lib/utils';
 import { EigenLoader } from '../braket/eigen-loader';
 
 type StorageUsageProps = {
     budget: 'homeData' | 'drive';
-    className?: string;
     condensed?: boolean;
     onlyWhenNearlyFull?: boolean;
 };
@@ -23,7 +21,7 @@ type Usage = HomeSizeResponse['homeData'];
 
 const NEARLY_FULL = 0.85;
 
-export function StorageUsage({ budget, className, condensed = false, onlyWhenNearlyFull = false }: StorageUsageProps) {
+export function StorageUsage({ budget, condensed = false, onlyWhenNearlyFull = false }: StorageUsageProps) {
     const { data: storageData, isLoading: storageLoading } = useHomeSize();
     const homeDataLabel = useHomeDataLabel();
 
@@ -41,10 +39,10 @@ export function StorageUsage({ budget, className, condensed = false, onlyWhenNea
             className="h-1.5"
         />
     );
-    if (condensed) return <div className={cn('py-3', className)}>{bar}</div>;
+    if (condensed) return <div className="mt-auto py-3">{bar}</div>;
 
     return (
-        <Collapsible className={cn('pb-1', className)}>
+        <Collapsible className="mt-auto pb-1">
             <CollapsibleTrigger className="block w-full select-none pt-3 pb-2 text-left">
                 <div className="flex justify-between items-center mb-1">
                     <span className="text-xs font-normal text-muted-foreground">Storage</span>
@@ -112,14 +110,13 @@ function formatUsage({ used, max }: Usage) {
     return `${formatFileSize(used)} / ${formatFileSize(max)}`;
 }
 
-// The fill bar turns amber past 65% of the quota and red once it is nearly full.
 function getStorageUsageColor(ratio: number) {
     if (ratio > NEARLY_FULL) return 'bg-destructive';
     if (ratio > 0.65) return 'bg-warning';
     return '';
 }
 
-// A lowered quota leaves usage above it, and Progress must not pass 100%. No quota reads as empty.
+// A lowered budget leaves usage above it, and Progress must not pass 100%. No budget reads as empty.
 function usageRatio({ used, max }: Usage) {
     return max > 0 ? Math.min(used / max, 1) : 0;
 }
