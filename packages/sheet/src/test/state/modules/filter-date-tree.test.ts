@@ -56,29 +56,7 @@ function leaf(text: string): LabelTree {
     return { text, children: [] };
 }
 
-// Header on row 0, then one dated row per entry of `isos`.
-function columnOf(isos: string[]): Context {
-    return contextFactory({
-        sheets: [
-            {
-                name: 'sheet',
-                id: 'id_1',
-                data: [[text('When')], ...isos.map((iso) => [date(iso)])],
-                order: 0,
-                row: 10,
-                column: 1,
-            },
-        ],
-    }) as SheetsContext;
-}
-
 describe('getFilterColumnValues date tree', () => {
-    test('the search list holds every distinct day once, not one per year', () => {
-        const ctx = columnOf(['2023-03-15', '2023-03-16', '2023-04-24', '2023-03-16', '2024-07-27']);
-        const { flattenValues } = getFilterColumnValues(ctx, 0, 0, 5);
-        expect(flattenValues).toEqual(['2023-03-15', '2023-03-16', '2023-04-24', '2024-07-27']);
-    });
-
     test('labels read as year > full month name > bare day', () => {
         const { dates } = getFilterColumnValues(dateContext(), 0, 0, 4);
         expect(dates.map(labels)).toEqual([

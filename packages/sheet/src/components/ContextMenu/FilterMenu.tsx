@@ -2,6 +2,7 @@
 // column by color, by a condition or by its values, with a tree of dates for a date column. Apply hides the rows the
 // choice leaves out, read from what the grid shows at Apply, and Clear filter takes the filter away.
 
+import { useDebouncedValue } from '@workspace/lib/use-debounced-value';
 import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Input } from '@workspace/ui/components/input';
@@ -11,7 +12,7 @@ import { cn } from '@workspace/ui/lib/utils';
 // `difference` from the bare entry, not /compat: the compat one spreads its second array into call arguments, which
 // passes V8's argument limit on a date with many rows.
 import { difference } from 'es-toolkit';
-import { debounce, omit, union, xor } from 'es-toolkit/compat';
+import { omit, union, xor } from 'es-toolkit/compat';
 import { ChevronDown, ChevronRight, Filter as FilterIcon } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -29,6 +30,8 @@ import {
 } from '../../state';
 import { clearFilter, filterColumn, sortRange } from '../../state/writers/data';
 import { saveEditThen } from '../../state/writers/typing';
+
+const SEARCH_DELAY_MS = 300;
 
 type ColorKind = 'bgColors' | 'fcColors';
 
@@ -170,19 +173,17 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
         dateRowMap: Record<string, number[]>;
         values: FilterValue[];
         valueRowMap: Record<string, number[]>;
-        flattenValues: string[];
     }>({
         dates: [],
         dateRowMap: {},
         values: [],
         valueRowMap: {},
-        flattenValues: [],
     });
     const [datesUncheck, setDatesUncheck] = useState<string[]>([]);
     const [valuesUncheck, setValuesUncheck] = useState<string[]>([]);
     const dateTreeExpandState = useRef<Record<string, boolean>>({});
-    const [showValues, setShowValues] = useState<string[]>([]);
     const [searchText, setSearchText] = useState('');
+    const query = useDebouncedValue(searchText, SEARCH_DELAY_MS).toLowerCase();
     const [filterColors, setFilterColors] = useState<{
         bgColors: FilterColor[];
         fcColors: FilterColor[];
@@ -228,19 +229,6 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
     // Set-based membership: includes() per rendered value item turns large
     // distinct-value columns quadratic on every toggle or search keystroke.
     const valuesUncheckSet = useMemo(() => new Set(valuesUncheck), [valuesUncheck]);
-    const showValuesSet = useMemo(() => new Set(showValues), [showValues]);
-
-    const searchValues = useMemo(
-        () =>
-            debounce((text: string) => {
-                setShowValues(data.flattenValues.filter((v) => v.toLowerCase().includes(text.toLowerCase())));
-            }, 300),
-        [data.flattenValues],
-    );
-
-    // Cancel a pending search when the column (and thus this debounce) changes or on
-    // unmount, so a stale column's timer can't overwrite the new column's values.
-    useEffect(() => searchValues.cancel, [searchValues]);
 
     const selectAll = useCallback(() => {
         setDatesUncheck([]);
@@ -333,7 +321,6 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
         setData(omit(listed, ['datesUncheck', 'valuesUncheck']));
         setDatesUncheck(listed.datesUncheck);
         setValuesUncheck(listed.valuesUncheck);
-        setShowValues(listed.flattenValues);
         const savedCondition = saved?.condition;
         setConditionName(conditionNamed(savedCondition?.name));
         setConditionValues([savedCondition?.values[0] ?? '', savedCondition?.values[1] ?? '']);
@@ -519,10 +506,7 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
                         placeholder="Filter by values"
                         className="h-7 mb-1.5"
                         value={searchText}
-                        onChange={(e) => {
-                            setSearchText(e.target.value);
-                            searchValues(e.target.value);
-                        }}
+                        onChange={(e) => setSearchText(e.target.value)}
                     />
                     <div className="min-h-0 overflow-y-auto">
                         <DateSelectTree
@@ -535,10 +519,7 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
                                     checked ? difference(prev, item.dateValues) : union(prev, item.dateValues),
                                 )
                             }
-                            isItemVisible={(item) =>
-                                showValues.length === data.flattenValues.length ||
-                                showValues.some((shown) => shown.startsWith(item.key))
-                            }
+                            isItemVisible={(item) => item.dateValues.some((day) => day.includes(query))}
                         />
                         {data.values.map((v) => (
                             <FilterValueItem
@@ -550,9 +531,7 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
                                         checked ? prev.filter((v) => v !== item.key) : [...prev, item.key],
                                     )
                                 }
-                                isItemVisible={(item) =>
-                                    showValues.length === data.flattenValues.length || showValuesSet.has(item.text)
-                                }
+                                isItemVisible={(item) => item.text.toLowerCase().includes(query)}
                             />
                         ))}
                     </div>

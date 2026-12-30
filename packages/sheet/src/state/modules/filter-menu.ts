@@ -173,7 +173,6 @@ export function getFilterColumnValues(
     endRow: number,
 ) {
     const visibleRows: number[] = [];
-    const flattenValues: string[] = [];
     const dates: FilterDate[] = [];
     const datesUncheck = new Set<string>();
     const dateRowMap: Record<string, number[]> = {};
@@ -192,7 +191,6 @@ export function getFilterColumnValues(
             valuesUncheck: [],
             valueRowMap,
             visibleRows,
-            flattenValues,
         };
     }
 
@@ -251,7 +249,6 @@ export function getFilterColumnValues(
                     dateValues: [],
                 };
                 monthValue.children.push(dayValue);
-                flattenValues.push(dateStr);
             }
 
             yearValue.rows.push(r);
@@ -276,7 +273,6 @@ export function getFilterColumnValues(
             if (!shown) {
                 if (sameValue) sameValue.push(entry);
                 else valuesMap.set(`${value}`, [entry]);
-                flattenValues.push(text);
             }
             entry.rows.push(r);
 
@@ -292,7 +288,6 @@ export function getFilterColumnValues(
         valuesUncheck: [...valuesUncheck],
         valueRowMap,
         visibleRows,
-        flattenValues,
     };
 }
 

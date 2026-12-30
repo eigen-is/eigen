@@ -43,12 +43,11 @@ describe('the filter menu reads the book', () => {
                 records: { filter: { f: { rect: [0, 0, 3, 0] } } },
             }),
         );
-        const { values, flattenValues } = getFilterColumnValues(ctx, 0, 0, 3);
+        const { values } = getFilterColumnValues(ctx, 0, 0, 3);
         expect(values.map(({ text, rows }) => [text, rows])).toEqual([
             ['0.5', [1, 3]],
             ['50%', [2]],
         ]);
-        expect(flattenValues).toEqual(['0.5', '50%']);
     });
 
     test('unchecking a shown value hides every row that shows it, the number and the text alike', () => {
