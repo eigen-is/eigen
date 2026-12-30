@@ -391,6 +391,17 @@ describe('splitText', () => {
         splitText(ctx, apply, ',', 2);
         expect([batches, ctx.warning]).toEqual([[], 'This edit would cut merged cells in two.']);
     });
+
+    test('a cell without the separator keeps its number and formula while cells to its right are emptied', () => {
+        const { ctx, apply, sheet } = writerGrid({
+            cells: { A1: 'Ada,Lovelace', A2: 123456789012, B2: 'old', A3: '=1/3' },
+        });
+        select(ctx, 'A1:A3');
+        splitText(ctx, apply, ',', 2);
+        expect([sheet().value(0, 0), sheet().value(0, 1)]).toEqual(['Ada', 'Lovelace']);
+        expect([sheet().value(1, 0), sheet().value(1, 1)]).toEqual([123456789012, null]);
+        expect(sheet().hasFormula(2, 0)).toBe(true);
+    });
 });
 
 describe('replaceCells', () => {
