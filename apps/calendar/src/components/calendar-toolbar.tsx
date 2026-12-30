@@ -53,7 +53,7 @@ export function CalendarToolbar({ mode, focus, onCreateEvent }: CalendarToolbarP
                         Today
                     </Button>
                 )}
-                <ToolbarTitle>{viewTitle(mode, focus)}</ToolbarTitle>
+                <ToolbarTitle>{viewTitle(mode, focus, isMobile)}</ToolbarTitle>
             </div>
 
             <div className={cn('flex shrink-0 items-center', isMobile ? 'gap-1' : 'gap-2')}>
