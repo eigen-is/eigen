@@ -2,7 +2,7 @@
 // buttons where they apply, and the kebab with the shared contact menu. A team member's card is built on the fly,
 // so it has no Edit, Delete or Export, and nobody deletes their own card.
 
-import { Link, useNavigate } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { useAuth } from '@workspace/lib/auth';
 import type { Contact } from '@workspace/lib/types/contact';
 import type { Label } from '@workspace/lib/types/label';
@@ -33,7 +33,6 @@ export function PersonDetailToolbar({
     const { user } = useAuth();
     const contactMenu = useContactMenu();
 
-    const showEdit = !!editSearch;
     const showDelete = !!onDeleteClick && !isOwnCard(contact, user);
 
     const onEdit = editSearch
@@ -49,18 +48,10 @@ export function PersonDetailToolbar({
         <>
             <Toolbar>
                 <div className="flex items-center gap-1 ml-auto">
-                    {editSearch && (
-                        <Link
-                            to="/edit/$filterType/$filterId"
-                            params={{ filterType: editSearch.filterType, filterId: editSearch.filterId }}
-                            search={{ contactId: editSearch.contactId }}
-                        >
-                            <TooltipButton icon={Pencil} tooltipText="Edit" className="h-8 w-8" />
-                        </Link>
-                    )}
+                    {onEdit && <TooltipButton icon={Pencil} tooltipText="Edit" onClick={onEdit} />}
                     {showDelete && <TooltipButton icon={Trash2} tooltipText="Delete" onClick={onDeleteClick} />}
 
-                    {(showEdit || showDelete) && <Separator orientation="vertical" className="h-6 mx-1" />}
+                    {(!!onEdit || showDelete) && <Separator orientation="vertical" className="h-6 mx-1" />}
 
                     <DropdownMenu>
                         <KebabTrigger />
