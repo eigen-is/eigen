@@ -21,7 +21,7 @@ The first readers of the public repository are self-hosters trying an install. N
 The help-center row goes last, so its articles cover what the rows before it built.
 
 - **Download a document and upload it again** ([proposal](proposals/PROPOSAL_PORTABLE_DOCUMENTS.md)) (M, freezes each type's stored shape): One zip per document with its content, media and comments. `streamZip` (`apps/api/src/lib/core/zip.ts`) writes the zip and `openStorageFile` (`apps/api/src/lib/storage/deadline.ts`) reads the media, as they do for a folder's download ([STORAGE.md](STORAGE.md#a-streamed-zip-compresses-nothing-and-avoids-what-older-readers-refuse)). No release offers the download before the upload works.
-- **Help center: article gaps** ([HELP-CENTER.md](HELP-CENTER.md)) (S): Missing are the shortcuts of Docs, Sheets and Drive, a guide to working together, and links from the apps to the right article.
+- **Help center: article gaps** ([HELP-CENTER.md](HELP-CENTER.md)) (S): Missing are the shortcuts of Docs and Sheets, a guide to working together, and links from the apps to the right article.
 
 ## P0: Data-trust foundation for 1.0
 
