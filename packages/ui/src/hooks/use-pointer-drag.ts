@@ -12,7 +12,8 @@ import { useEffect, useRef } from 'react';
 export type DragPoint = Pick<PointerEvent, 'clientX' | 'clientY' | 'altKey' | 'shiftKey' | 'ctrlKey' | 'metaKey'>;
 
 type PointerDragOptions = {
-    // Client px the pointer travels before the drag goes live; below it the press is a click.
+    // Client px the pointer travels before the drag goes live; below it the press is a click. A handle passes 0. The
+    // travel still counts from the press, so a drag can go out and come back to land a pixel away.
     threshold?: number;
     move: (at: DragPoint) => void;
     // Once per gesture. One that landed without travelling is a click, which must not write; the caller's own draft says

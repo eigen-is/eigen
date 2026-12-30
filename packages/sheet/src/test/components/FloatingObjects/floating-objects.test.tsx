@@ -1,6 +1,6 @@
 // Images and charts on a mounted Workbook go through one frame: each case runs for both kinds. A click selects and
-// focuses, a drag moves in one write, a finger pans until a tap selects, Escape lets go, Delete or Backspace removes, the grips
-// resize and rotate, the right-click menu and ⌘[ ⌘] reorder, a viewer only downloads, a press on one closes an open
+// focuses, a drag moves in one write, a finger pans until a tap selects, Escape lets go, Delete
+// or Backspace removes, the grips resize and rotate, the right-click menu and ⌘[ ⌘] reorder, a viewer only downloads, a press on one closes an open
 // grid menu, and Cut and Copy reach the clipboard from the keys, the object's menu and Edit. Both kinds draw in one
 // paint order. Each edit is one batch in the document's log and one undo step.
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
@@ -131,7 +131,20 @@ async function mount({
         const grid = workbook.current;
         return grid?.insertImages(images, grid.imagePlace());
     };
-    return { container, frame, content, order, record, batches, written, undo, peer, reported, workbook, insert };
+    return {
+        container,
+        frame,
+        content,
+        order,
+        record,
+        batches,
+        written,
+        undo,
+        peer,
+        reported,
+        workbook,
+        insert,
+    };
 }
 
 const fire = (target: EventTarget, type: string, init: PointerEventInit = {}) =>
@@ -260,6 +273,29 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         expect(written()).toEqual(['x', 'y']);
         await undo();
         expect(record(id)).toEqual(object);
+    });
+
+    test('a press that shakes 3 px selects it and writes nothing, and a grip dragged 1 px resizes', async () => {
+        const { container, frame, content, record, batches } = await mount();
+        await fire(content(id), 'pointerdown', { clientX: 10, clientY: 10 });
+        await fire(document, 'pointermove', { clientX: 13, clientY: 10 });
+        expect(frame(id)?.style.left).toBe(`${object.x}px`);
+        await fire(document, 'pointerup', { clientX: 13, clientY: 10 });
+        expect(frame(id)?.getAttribute('data-active')).toBe('true');
+        expect(batches()).toEqual([]);
+        await fire(container.querySelectorAll('.eigen-selection-handle')[7], 'pointerdown');
+        await fire(document, 'pointermove', { clientX: 1 });
+        await fire(document, 'pointerup', { clientX: 1 });
+        expect(record(id)).toEqual({ ...object, width: object.width + 1 });
+    });
+
+    test('a drag past 5 px that comes back lands 1 px from where it was', async () => {
+        const { content, record } = await mount();
+        await fire(content(id), 'pointerdown', { clientX: 10, clientY: 10 });
+        await fire(document, 'pointermove', { clientX: 16, clientY: 10 });
+        await fire(document, 'pointermove', { clientX: 11, clientY: 10 });
+        await fire(document, 'pointerup', { clientX: 11, clientY: 10 });
+        expect(record(id)).toEqual({ ...object, x: object.x + 1 });
     });
 
     test("a move and a turn write only what they changed, so a peer's edit meanwhile stays", async () => {

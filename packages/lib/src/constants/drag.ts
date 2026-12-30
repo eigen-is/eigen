@@ -1,7 +1,7 @@
 // When a press becomes a drag. A mouse drags once it has traveled the threshold, one distance for the drags that read
-// it, such as reordering slides or stickies with dnd-kit, swiping a sideways scroller and placing or resizing on a
-// surface with usePointerDrag. A canvas handle that goes live sooner passes its own. A finger on a list that scrolls,
-// such as the slide rail or a Stickies board, drags only after a still hold.
+// it, such as reordering slides or stickies with dnd-kit, swiping a sideways scroller and moving a picture or a shape, so
+// a shaky click moves nothing. A handle, such as a resize grip, works from its first pixel instead. A finger on a list
+// that scrolls, such as the slide rail or a Stickies board, drags only after a still hold.
 
 export const DRAG_THRESHOLD_PX = 5;
 

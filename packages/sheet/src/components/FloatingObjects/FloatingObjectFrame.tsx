@@ -85,7 +85,6 @@ export function FloatingObjectFrame({
         if (!getContext().allowEdit) return;
         let latest: Box = stored;
         startDrag(e, {
-            threshold: 0,
             move: (at) => {
                 latest = {
                     ...stored,
