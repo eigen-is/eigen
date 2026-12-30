@@ -290,7 +290,7 @@ describe('rruleToText', () => {
             'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-2;UNTIL=20301231',
             'Every February on the second to last day until 31 December 2030',
         ],
-        ['FREQ=MONTHLY;BYMONTHDAY=-6', 'Every month on the 6th last day'],
+        ['FREQ=MONTHLY;BYMONTHDAY=-6', 'Every month on the 6th to last day'],
         ['FREQ=MONTHLY;BYDAY=2TU', 'Every month on the second Tuesday'],
         ['FREQ=MONTHLY;BYDAY=-2TH', 'Every month on the second to last Thursday'],
         ['FREQ=YEARLY;BYDAY=20MO', 'Every year on the 20th Monday'],
