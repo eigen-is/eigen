@@ -9,10 +9,7 @@ import { Input } from '@workspace/ui/components/input';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Popover, PopoverAnchor, PopoverContent } from '@workspace/ui/components/popover';
 import { cn } from '@workspace/ui/lib/utils';
-// `difference` from the bare entry, not /compat: the compat one spreads its second array into call arguments, which
-// passes V8's argument limit on a date with many rows.
-import { difference } from 'es-toolkit';
-import { omit, union, xor } from 'es-toolkit/compat';
+import { difference, union, xor } from 'es-toolkit';
 import { ChevronDown, ChevronRight, Filter as FilterIcon } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -318,7 +315,7 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
         if (!rect) return;
         const saved = [...(sheet?.records('filterColumn').values() ?? [])].find(({ column }) => column === menu.col);
         const listed = getFilterColumnValues(opened, menu.col, rect[0], rect[2]);
-        setData(omit(listed, ['datesUncheck', 'valuesUncheck']));
+        setData(listed);
         setDatesUncheck(listed.datesUncheck);
         setValuesUncheck(listed.valuesUncheck);
         const savedCondition = saved?.condition;

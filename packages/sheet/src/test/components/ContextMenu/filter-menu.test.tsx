@@ -34,7 +34,7 @@ const DAYS: SheetSpec = {
     records: { filter: { f: { rect: [0, 0, 2, 0] } } },
 };
 
-// 15 March 2023 twice, 16 March, 24 April and 27 July 2024 beside a text and a number, under a filter on A1:A8.
+// 15 March (twice), 16 March and 24 April 2023 and 27 July 2024 beside a text and a number, under a filter on A1:A8.
 const SEARCHED: SheetSpec = {
     cells: { A1: 'Day', A2: 45_000, A3: 45_001, A4: 45_040, A5: 45_000, A6: 45_500, A7: 'Plan 2023-04', A8: 16 },
     looks: [['A2:A6', { fa: 'yyyy-mm-dd' }]],
@@ -189,7 +189,7 @@ const ALL = ['2023', 'March', '15', '16', 'April', '24', '2024', 'July', '27', '
 
 test.each([
     ['2023-04', ['2023', 'April', '24', 'Plan 2023-04']],
-    ['2023-03-16', ['2023', 'March', '16']],
+    ['03-16', ['2023', 'March', '16']],
     ['PLAN', ['Plan 2023-04']],
     ['1999', []],
 ])('a search for %s lists every value and day it matches, and an empty one lists all', async (typed, found) => {
