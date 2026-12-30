@@ -28,8 +28,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@workspace/
 import { StorageUsage } from '@workspace/ui/components/home';
 import { useLayout } from '@workspace/ui/components/layout/app';
 import { SidebarBody, SidebarItem, SidebarSection } from '@workspace/ui/components/layout/sidebar';
-import { SidebarPrimaryButton } from '@workspace/ui/components/layout/sidebar/sidebar-primary-button';
 import { KebabTrigger, TooltipButton } from '@workspace/ui/components/layout/toolbar';
+import { PrimaryActionButton } from '@workspace/ui/components/primary-action-button';
 import { cn, SOFT_HOVER_REVEAL_CLASS } from '@workspace/ui/lib/utils';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -123,7 +123,7 @@ export function CalendarSidebar({ condensed = false }: CalendarSidebarProps) {
     return (
         <>
             <SidebarBody>
-                <SidebarPrimaryButton
+                <PrimaryActionButton
                     label="Create event"
                     condensed={condensed}
                     onClick={() => setCreateEventOpen(true)}

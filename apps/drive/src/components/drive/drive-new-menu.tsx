@@ -16,7 +16,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@workspace/ui/components/dropdown-menu';
-import { SidebarPrimaryButton } from '@workspace/ui/components/layout/sidebar/sidebar-primary-button';
+import { PrimaryActionButton } from '@workspace/ui/components/primary-action-button';
 import { useState } from 'react';
 
 type DriveNewMenuProps = {
@@ -73,7 +73,7 @@ export function DriveNewMenu({ rootPath, condensed = false }: DriveNewMenuProps)
         <>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                    <SidebarPrimaryButton label="New" condensed={condensed} disabled={canWrite === false} />
+                    <PrimaryActionButton label="New" condensed={condensed} disabled={canWrite === false} />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align={condensed ? 'center' : 'start'}>
                     {createItems.map(({ kind, icon: Icon, label, onSelect }) => (

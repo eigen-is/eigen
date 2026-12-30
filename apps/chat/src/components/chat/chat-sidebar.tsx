@@ -10,7 +10,7 @@ import { stripEigenExtension } from '@workspace/lib/types/drive';
 import { ChatCreateWizard } from '@workspace/ui/components/chat';
 import { StorageUsage } from '@workspace/ui/components/home';
 import { SidebarBody, SidebarItem, SidebarSection } from '@workspace/ui/components/layout/sidebar';
-import { SidebarPrimaryButton } from '@workspace/ui/components/layout/sidebar/sidebar-primary-button';
+import { PrimaryActionButton } from '@workspace/ui/components/primary-action-button';
 import { UnreadDot } from '@workspace/ui/components/unread-dot';
 import { AvatarStack, UserAvatar } from '@workspace/ui/components/user';
 import { MessageSquare } from 'lucide-react';
@@ -36,7 +36,7 @@ export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
         <>
             <SidebarBody>
                 {!isGuest && (
-                    <SidebarPrimaryButton
+                    <PrimaryActionButton
                         label="New chat"
                         condensed={condensed}
                         onClick={() => setCreateChatOpen(true)}

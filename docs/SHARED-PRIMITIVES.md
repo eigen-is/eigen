@@ -244,7 +244,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `EditableSidebarItem` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/editable-sidebar-item.tsx |
 | `SidebarBody` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/sidebar-body.tsx |
 | `SidebarItem` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/sidebar-item.tsx |
-| `SidebarPrimaryButton` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/sidebar-primary-button.tsx |
 | `SidebarSection` | `@workspace/ui/components/layout/sidebar` | packages/ui/src/components/layout/sidebar/sidebar-section.tsx |
 | `AppBarMenu` | `@workspace/ui/components/layout/toolbar` | packages/ui/src/components/layout/toolbar/app-bar-menu.tsx |
 | `BackButton` | `@workspace/ui/components/layout/toolbar` | packages/ui/src/components/layout/toolbar/back-button.tsx |
@@ -292,6 +291,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `PopoverContent` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
 | `PopoverTrigger` | `@workspace/ui/components/popover` | packages/ui/src/components/popover.tsx |
 | `PreviewLightbox` | `@workspace/ui/components/preview-lightbox` | packages/ui/src/components/preview-lightbox.tsx |
+| `PrimaryActionButton` | `@workspace/ui/components/primary-action-button` | packages/ui/src/components/primary-action-button.tsx |
 | `Progress` | `@workspace/ui/components/progress` | packages/ui/src/components/progress.tsx |
 | `AlignmentPicker` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/alignment-picker.tsx |
 | `AlignSection` | `@workspace/ui/components/properties-panel` | packages/ui/src/components/properties-panel/align-section.tsx |

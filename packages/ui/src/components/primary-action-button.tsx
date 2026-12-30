@@ -1,25 +1,25 @@
-// The brand-colored button at the top of an app's sidebar that starts its main action, such as Compose or Create
-// event, with the same plus in every app. Condensed, it shows the plus alone. renderTrigger draws the plus and label
-// inside the caller's own element, such as a link.
+// The brand-colored button that starts an app's main action, such as Compose or Create event, with the same plus in
+// every app. It stands at the top of an app's sidebar with its label. Condensed, it shows the plus alone. renderTrigger
+// draws the plus and label inside the caller's own element, such as a link.
 
 import { cn } from '@workspace/ui/lib/utils';
 import { Plus } from 'lucide-react';
 import type { ComponentProps, ReactNode } from 'react';
-import { Button } from '../../button';
+import { Button } from './button';
 
-type SidebarPrimaryButtonProps = ComponentProps<typeof Button> & {
+type PrimaryActionButtonProps = ComponentProps<typeof Button> & {
     label: string;
     condensed?: boolean;
     renderTrigger?: (content: ReactNode) => ReactNode;
 };
 
-export function SidebarPrimaryButton({
+export function PrimaryActionButton({
     label,
     condensed = false,
     renderTrigger,
     className,
     ...props
-}: SidebarPrimaryButtonProps) {
+}: PrimaryActionButtonProps) {
     const content = (
         <>
             <Plus className="h-4 w-4" />

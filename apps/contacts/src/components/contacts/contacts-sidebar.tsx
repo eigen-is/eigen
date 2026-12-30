@@ -8,7 +8,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import { StorageUsage } from '@workspace/ui/components/home';
 import { LabelManager } from '@workspace/ui/components/labels';
 import { SidebarBody, SidebarItem, SidebarSection } from '@workspace/ui/components/layout/sidebar';
-import { SidebarPrimaryButton } from '@workspace/ui/components/layout/sidebar/sidebar-primary-button';
+import { PrimaryActionButton } from '@workspace/ui/components/primary-action-button';
 import { UserAvatar } from '@workspace/ui/components/user';
 import { UsersRound } from 'lucide-react';
 
@@ -23,7 +23,7 @@ export function ContactsSidebar({ condensed = false, onAssignLabel }: ContactsSi
 
     return (
         <SidebarBody>
-            <SidebarPrimaryButton
+            <PrimaryActionButton
                 label="Create contact"
                 condensed={condensed}
                 renderTrigger={(content) => <Link to="/new">{content}</Link>}
