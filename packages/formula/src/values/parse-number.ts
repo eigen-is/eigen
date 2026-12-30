@@ -30,7 +30,9 @@ const LOWER_P = 112;
 const ARABIC_ZERO = 1632;
 const POUND = 163;
 const YEN = 165;
-// Unicode's block of currency signs, the euro among them.
+const TAKA = 0x09f3;
+const BAHT = 0x0e3f;
+// Unicode's block of currency signs, the euro among them. The baht and the taka stand with their own scripts.
 const FIRST_CURRENCY = 0x20a0;
 const LAST_CURRENCY = 0x20cf;
 
@@ -344,7 +346,8 @@ function digitOf(code: number): number {
 }
 
 function isCurrency(code: number): boolean {
-    return code === DOLLAR || code === POUND || code === YEN || (code >= FIRST_CURRENCY && code <= LAST_CURRENCY);
+    if (code >= FIRST_CURRENCY) return code <= LAST_CURRENCY;
+    return code === DOLLAR || code === POUND || code === YEN || code === TAKA || code === BAHT;
 }
 
 // Past spaces and one percent sign, or `from` when no percent sign follows.
