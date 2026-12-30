@@ -3,7 +3,7 @@
 // range read's events, and invitations.
 
 import type { Options } from 'rrule';
-import { RRule } from 'rrule';
+import { RRule, Weekday } from 'rrule';
 import { DEFAULT_CALENDAR_COLOR, LONGEST_REPEAT_GAP_YEARS } from '../../constants/calendar';
 import type {
     Attendee,
@@ -245,16 +245,38 @@ export function wallClockRule(rrule: string, tz: string | null): Partial<Options
     return options;
 }
 
+// The sets of days with a name of their own, 0 being Monday.
+const DAY_GROUPS = new Map([
+    ['0,1,2,3,4', 'weekday'],
+    ['5,6', 'weekend day'],
+    ['0,1,2,3,4,5,6', 'day'],
+]);
+
+// The day a BYSETPOS counts in a month, as the counted weekday rrule has words for. A group of days counts as Mondays.
+function countedDay(options: Partial<Options>): { day: Weekday; group?: string } | undefined {
+    const { freq, bymonth, byweekday, bymonthday, byyearday, byweekno, bysetpos } = options;
+    const inOneMonth = freq === RRule.MONTHLY || (freq === RRule.YEARLY && typeof bymonth === 'number');
+    if (!inOneMonth || typeof bysetpos !== 'number' || bymonthday || byyearday || byweekno) return undefined;
+    const days = [byweekday ?? []].flat().filter((day) => day instanceof Weekday);
+    const group = DAY_GROUPS.get(String(days.map(({ weekday }) => weekday).sort()));
+    if (days.some(({ n }) => n) || (days.length !== 1 && !group)) return undefined;
+    return { day: (group ? RRule.MO : days[0]).nth(bysetpos), group };
+}
+
 // A file's RRULE is untrusted input, so a rule rrule cannot read is printed verbatim rather than swallowed.
 export function rruleToText(rrule: string | null | undefined, timezone: string | null | undefined): string | null {
     if (!rrule) return null;
     try {
-        const text = new RRule(wallClockRule(rrule, normalizeTimezone(timezone)))
+        const options = wallClockRule(rrule, normalizeTimezone(timezone));
+        const counted = countedDay(options);
+        const text = new RRule(counted ? { ...options, byweekday: counted.day } : options)
             .toText(undefined, undefined, (year, month, day) => `${day} ${month} ${year}`)
+            .replace('Monday', (day) => counted?.group ?? day)
             .replace(ORDINAL_IN_TEXT, (_, digits: string) => `${digits}${ordinalSuffix(Number(digits))}`)
-            // rrule leaves out a word: "every 2 years December on the 24th" and "every 2 weeks days".
+            // rrule leaves out a word: "every 2 years December on the 24th", "every 2 weeks days", "every month on the last".
             .replace(/(\d years) (?=[A-Z])/, '$1 in ')
-            .replace(/(\d weeks) days/, '$1 on every day');
+            .replace(/(\d weeks) days/, '$1 on every day')
+            .replace(/last(?= until| for|$)/, 'last day');
         return text[0].toUpperCase() + text.slice(1);
     } catch {
         return rrule;
