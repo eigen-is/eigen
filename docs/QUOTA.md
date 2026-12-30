@@ -2,7 +2,7 @@
 
 > **TLDR:** Every user has two kinds of budget: one for their home data, and one per Drive mount. `apps/api/src/lib/config/quota.ts` resolves the limits and `enforcement.ts` holds every check, without reservation. Not obvious from the code: a team override only raises a limit, and only the owner's teams count, never those of the user writing. A user's default mount cap is stamped the first time their home opens, usually at first sign-in, and the server default joins the max beside it, so a raised default reaches every user and a lowered one shrinks no one. A full home-data budget still lets its owner shrink, delete and make small edits. A 507 means a full budget, but a streamed upload that outgrows what is left is cut with a 413.
 
-Quotas keep one user from filling the server's disk or bucket. The owner sets the server defaults and the per-file cap in the Admin app ([SERVER-SETTINGS.md](SERVER-SETTINGS.md)), an org admin can raise them for a team's members on the team's page, and the app sidebars show each user their usage.
+Quotas keep one user from filling the server's disk or bucket. The owner sets the server defaults and the per-file cap in the Admin app ([SERVER-SETTINGS.md](SERVER-SETTINGS.md)), an org admin can raise them for a team's members on the team's page, and each app's sidebar shows a user the budget that app fills.
 
 The two budgets follow what a Home holds. A Home is the data folder of one user or team ([STORAGE.md § A Home is loaded on demand](STORAGE.md#a-home-is-loaded-on-demand-and-dropped-when-idle)). Its mail, contacts and calendar databases share the home-data budget, and each Drive mount, one drive with its own storage backend, has a budget of its own ([STORAGE.md § A mount is a paths table](STORAGE.md#a-mount-is-a-paths-table-over-one-of-three-backends)). The checks in `enforcement.ts` sit on the writes a person starts: an upload, copy or save into a mount, the images a docx import extracts, a contact card or photo, a calendar resource, an imported message and an attachment staged for a draft, from the web apps, WebDAV, CalDAV and CardDAV alike. Mail that arrives, drafts, sent copies, messages an IMAP client appends, and edits to a collab document or a chat room are counted but never refused. The one idea is that a limit is soft: it refuses growth and never deletes, and writes at the same moment may overshoot it a little ([§ Over quota](#over-quota-keeps-the-data-and-refuses-growth)).
 
@@ -13,7 +13,7 @@ The two budgets follow what a Home holds. A Home is the data folder of one user 
 | Home data | Mail, contacts and calendar of one Home, together | `quotas.homeDataMaxMB` |
 | Drive mount | One mount; each mount has its own | `quotas.defaultMountMaxSizeMB` |
 
-An email-heavy user is not blocked from uploading files, and a file-heavy user can still receive mail. Code, stored settings and wire alike say `homeData`: the server's `quotas.homeDataMaxMB`, a team's `memberOverrides.homeDataMaxMB` and `HomeSizeResponse.homeData`. The settings themselves are in [SERVER-SETTINGS.md](SERVER-SETTINGS.md).
+An email-heavy user is not blocked from uploading files, and a file-heavy user can still receive mail. Code, stored settings and wire alike say `homeData`: the server's `quotas.homeDataMaxMB`, a team's `memberOverrides.homeDataMaxMB` and `HomeSizeResponse.homeData`. The size answer gives each budget its own `used` and `max`, while `HomeSizeResponse.total` holds only `used`, for Admin's Disk column: a sum of the maximums is a limit nothing enforces. The settings themselves are in [SERVER-SETTINGS.md](SERVER-SETTINGS.md).
 
 ## Teams can only raise a limit
 
@@ -98,9 +98,13 @@ Accepted: what counts is written twice for a drive and for a mailbox, in the liv
 
 ## Over quota keeps the data and refuses growth
 
-When the owner lowers a server quota or an admin a team override below what a user has, or the user leaves the team that raised it, nothing is deleted. New writes answer 507 until the user deletes enough. The usage bar (`packages/ui/src/components/home/usage.tsx`) clamps at full and turns red above 85%. Drive, the document apps and Space always show it in the sidebar; Mail, Calendar, Contacts and Chat show it only above 85%, so it warns there before a write is refused without taking their sidebars' room otherwise.
+When the owner lowers a server quota or an admin a team override below what a user has, or the user leaves the team that raised it, nothing is deleted. New writes answer 507 until the user deletes enough.
 
 The limits are soft. Every check reads usage and writes after, with no reservation, so concurrent uploads and several files in one request can each pass and together overshoot. That is by design: the overage is small, and the next write sees it.
+
+## The storage bar shows one budget, never the sum
+
+The storage bar in a sidebar (`packages/ui/src/components/home/usage.tsx`) measures the one budget its app fills, never the sum: a full Drive beside an empty mailbox would read far from full while every upload answers 507. Mail, Calendar and Contacts show home data; Drive, the document apps, Space and Chat show the user's `default` mount. It is always the signed-in user's own, also in a team's drive. The bar clamps at full and turns red above 85%. Drive, the document apps and Space always show it; the others show it only above 85%, so it warns before a write is refused without taking their sidebars' room otherwise. A click on it lists both budgets, and Admin's page of a user draws a bar for each.
 
 ## See also
 

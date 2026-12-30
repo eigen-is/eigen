@@ -1,7 +1,7 @@
 // Space's nav. The account's own pages come first, such as Personal info and Preferences, then Security. That section
 // waits until the account's logins say whether it has a password, as only an account with one gets the password pages,
 // and it leaves out Signed-in browsers on a demo server, which refuses it. Mail's settings follow for a user with a
-// mailbox here, their own or a team's, then Admin for an admin, and the storage meter.
+// mailbox here, their own or a team's, then Admin for an admin, and Drive's storage bar.
 
 import { useIsAdmin } from '@workspace/lib/admin';
 import { getAdminAppUrl } from '@workspace/lib/api';
@@ -121,7 +121,7 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
                 </SidebarSection>
             )}
 
-            <StorageUsage className="mt-auto" condensed={condensed} />
+            <StorageUsage budget="drive" className="mt-auto" condensed={condensed} />
         </SidebarBody>
     );
 }

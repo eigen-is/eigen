@@ -21,6 +21,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Restoring an account from a backup** — a deleted member who is restored can't sign in until an admin clicks **Reactivate**, and **Shared with me** in Drive also lists what your teams were given since the backup. Thanks to [Tobias Sattler](https://github.com/seitsu)
 - **Dates in a Sheets filter** — type `2023-04` or `2023-03-16` in the **Filter by values** box, and every matching day shows. Before, only the first date of each year did. Thanks to [Jay](https://github.com/jay23606)
 - **Split text in Sheets** — a cell without the separator stays as it is, so a long number keeps all its digits and a formula stays a formula. Thanks to [Jeba Kishore J](https://github.com/jebakishore509-sys)
+- **Storage bar** — Mail, Calendar and Contacts show how full the limit they share is, and the other apps show Drive's. Before, the bar added both up, so a full Drive seemed to have room and a full mailbox gave no warning
 - **Progress bars** — a screen reader says what a bar measures and how full it is, such as an upload in Drive. Thanks to [Shreyansh Verma](https://github.com/shreyanshverma7)
 
 ## [0.6.0] - 2026-12-29

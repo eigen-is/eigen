@@ -6,7 +6,7 @@ category: Troubleshooting
 tags: [mail, sending, attachments, errors, troubleshooting]
 related: [mail/compose-and-send, mail/attach-files]
 order: 200
-updated: 2026-12-17
+updated: 2026-12-30
 ---
 
 When a message doesn't go, Mail tells you why, under a field or in a short message at the bottom of the window. A message that fails to send stays in your **Drafts** folder, so you can fix the problem and try again.
@@ -47,4 +47,4 @@ If you see **Failed to send email**, the server couldn't take the message at all
 
 ## Your mail storage is full
 
-**Adding an attachment fails** with **Not enough storage left**. Sent and received mail count toward your storage. Empty your **Trash** and **Spam** folders, or delete old messages with large attachments, then try again.
+**Adding an attachment fails** with **Not enough storage left**. Your mail, contacts, and calendar share one storage limit. When it is nearly full, a **Storage** bar at the bottom of the sidebar in Mail shows how much you have used. Empty your **Trash** and **Spam** folders, or delete old messages with large attachments, then try again.

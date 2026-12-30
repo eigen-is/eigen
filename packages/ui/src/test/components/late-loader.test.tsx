@@ -48,7 +48,7 @@ test.each([
     ['an app that opens', <LoadingScreen key="screen" />],
     ['a pending button', <Button key="button" pending />],
     ['a loading sidebar section', <SidebarSection key="section" title="Labels" loading />],
-    ['the storage bar', <StorageUsage key="usage" />],
+    ['the storage bar', <StorageUsage key="usage" budget="drive" />],
     ["a person's row", <UserItem key="person" />],
     ['an image on its way', <ImagePlaceholder key="image" missing={false} />],
 ])('%s shows no loader for a short wait', async (_what, element) => {

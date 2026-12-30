@@ -76,7 +76,9 @@ export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
                 )}
 
                 {/* A guest has no storage of their own. */}
-                {!isGuest && <StorageUsage className="mt-auto" condensed={condensed} onlyWhenNearlyFull />}
+                {!isGuest && (
+                    <StorageUsage budget="drive" className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
+                )}
             </SidebarBody>
 
             {!isGuest && (

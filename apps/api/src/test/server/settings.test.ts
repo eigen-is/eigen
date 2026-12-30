@@ -1345,7 +1345,6 @@ describe('GET /settings/users/usage', () => {
             homeData: { max: homeDataMaxMB * 1024 * 1024 },
             drive: { default: { used: 0, max: defaultMountMaxSizeMB * 1024 * 1024 } },
         });
-        expect(usage[member.id]?.total.max).toBeGreaterThan(0);
     });
 
     test('sizes a home without booting it', async () => {
@@ -1364,7 +1363,8 @@ describe('GET /settings/users/usage', () => {
         const res = await authedRequest(ctx.alice.user.sessionToken, '/settings/users/usage');
         const usage = await assertJson<Record<string, HomeSizeResponse>>(res);
         expect(usage[id]?.total.used).toBe(0);
-        expect(usage[id]?.total.max).toBeGreaterThan(0);
+        expect(usage[id]?.homeData.max).toBeGreaterThan(0);
+        expect(usage[id]?.drive.default.max).toBeGreaterThan(0);
         expect(atHome(id)).toBe(false);
         expect(fs.existsSync(getUserHomePath(id))).toBe(false);
         await db.delete(user).where(eq(user.id, id));

@@ -1,7 +1,7 @@
 // Mail's sidebar for the account on screen: the account switcher, the compose button, the special mailboxes such as
 // Inbox and Sent with their unread counts, and the folders made here or in another mail client, which the + and each
 // folder's pencil make, rename and delete. A mailbox row takes a dragged message as a move into it. With the user's own
-// account it also warns when their storage is nearly full.
+// account it also warns when the storage their mail, contacts and calendar share is nearly full.
 
 import {
     mailboxDisplayName,
@@ -130,9 +130,9 @@ export function EmailSidebar({ condensed }: { condensed: boolean }) {
                 ))}
             </SidebarSection>
 
-            {/* It tells the user's own storage, which a team's mail doesn't fill. */}
+            {/* It shows the user's own storage, which a team's mail doesn't fill. */}
             {parseOwnerId(ownerId).type !== 'team' && (
-                <StorageUsage className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
+                <StorageUsage budget="homeData" className="mt-auto" condensed={condensed} onlyWhenNearlyFull />
             )}
 
             {folderDialog.value !== undefined && (

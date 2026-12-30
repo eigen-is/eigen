@@ -1,4 +1,4 @@
-// Jobs the server runs on one home's folder: sizing a home against its quotas, for the storage meter and the admin
+// Jobs the server runs on one home's folder: sizing a home against its quotas, for the storage bar and the admin
 // Users page, and capturing a home for a backup. No other home is the caller, so they are not relay calls, and each
 // assumes the home's folder is on this disk. Callers such as the home routes and the backup jobs use them.
 
@@ -79,6 +79,6 @@ function homeSize(
     return {
         homeData: { used: dataUsed, max: quotas.homeDataMax },
         drive: { default: { used: driveUsed, max: quotas.mountMax } },
-        total: { used: dataUsed + driveUsed, max: quotas.homeDataMax + quotas.mountMax },
+        total: { used: dataUsed + driveUsed },
     };
 }

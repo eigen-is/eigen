@@ -44,7 +44,7 @@ const linus = user({ id: U3, name: 'Linus', email: 'torvalds@test.eigen.is', rol
 const used = (bytes: number): HomeSizeResponse => ({
     homeData: { used: 0, max: 0 },
     drive: { default: { used: bytes, max: 0 } },
-    total: { used: bytes, max: 0 },
+    total: { used: bytes },
 });
 const usage = { [U1]: used(10), [U2]: used(3000), [U3]: used(500) };
 
