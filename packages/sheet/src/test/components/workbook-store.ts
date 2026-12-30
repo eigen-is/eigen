@@ -8,6 +8,7 @@ import { createElement, useMemo } from 'react';
 import { WorkbookContext } from '../../context';
 import type { Context } from '../../state';
 import type { Apply, Derive, Listener, Recipe } from '../../state/session';
+import { saveEditThen } from '../../state/writers/typing';
 
 // A recipe over the test's own kind of Context, such as one that keeps its old sheets beside it.
 type StoreRecipe<C> = (ctx: C, apply: Apply, derive: Derive) => void;
@@ -59,6 +60,7 @@ export function WorkbookStore({
             subscribe,
             getContext,
             setContext,
+            saveThen: (recipe: Recipe) => saveEditThen(setContext, recipe),
             refs: getContext().getRefs(),
             handleUndo: () => {},
             handleRedo: () => {},

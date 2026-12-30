@@ -26,7 +26,6 @@ import {
     shownFilterRect,
 } from '../../state';
 import { clearFilter, filterColumn, sortRange } from '../../state/writers/data';
-import { saveEditThen } from '../../state/writers/typing';
 
 const SEARCH_DELAY_MS = 300;
 
@@ -157,7 +156,7 @@ export const FilterMenu: React.FC = () => {
 };
 
 function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<Context['filterContextMenu']> }) {
-    const { getContext, setContext } = useContext(WorkbookContext);
+    const { getContext, setContext, saveThen } = useContext(WorkbookContext);
     const refocusCellEditor = useCellEditorRefocus();
     const { col } = filterContextMenu;
     const book = useWorkbook((c) => c.book);
@@ -251,7 +250,7 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
 
     // The rows below the header sort, by this column.
     const sortData = (ascending: boolean) => {
-        saveEditThen(setContext, (ctx, _, derive) => {
+        saveThen((ctx, _, derive) => {
             const menu = ctx.filterContextMenu;
             const rect = shownFilterRect(ctx);
             if (menu && rect) sortRange(ctx, derive, rect, [{ column: menu.col, ascending }], true);
@@ -261,12 +260,11 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
 
     // A condition picked wins over the ticked values: one way of filtering a column, as in Google Sheets. The rows of
     // the values and colors are read again here, as a peer may have moved them since the menu opened.
-    const applyFilter = () =>
-        setContext((ctx, apply) => {
+    const applyFilter = () => {
+        saveThen((ctx, apply) => {
             const menu = ctx.filterContextMenu;
             const sheet = ctx.book.sheet(ctx.currentSheetId);
             const rect = shownFilterRect(ctx);
-            ctx.filterContextMenu = undefined;
             if (!menu || !sheet || !rect) return;
             const [top, , bottom] = rect;
             if (conditionName === 'none') {
@@ -288,12 +286,13 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
                 );
             }
         });
+        close();
+    };
 
-    const applyColors = () =>
-        setContext((ctx, apply) => {
+    const applyColors = () => {
+        saveThen((ctx, apply) => {
             const menu = ctx.filterContextMenu;
             const rect = shownFilterRect(ctx);
-            ctx.filterContextMenu = undefined;
             if (!menu || !rect) return;
             const now = getFilterColumnColors(ctx, menu.col, rect[0], rect[2]);
             const hidden = (['bgColors', 'fcColors'] as const).flatMap((kind) => {
@@ -302,6 +301,8 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
             });
             filterColumn(ctx, apply, menu.col, hidden);
         });
+        close();
+    };
 
     useEffect(() => {
         setSearchText('');
@@ -535,7 +536,14 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
                 </div>
                 <div className="h-px my-1 bg-border" />
                 <div className="flex items-center justify-between px-1 py-1">
-                    <Button variant="outline" size="sm" onClick={() => setContext(clearFilter)}>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                            saveThen(clearFilter);
+                            close();
+                        }}
+                    >
                         Clear filter
                     </Button>
                     <div className="flex items-center gap-2">

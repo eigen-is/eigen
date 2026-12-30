@@ -160,6 +160,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
         const getContext = session.context;
 
         const setContext = session.step;
+        const saveThen = useCallback((recipe: Recipe) => saveEditThen(session.step, recipe), [session]);
         const handleUndo = useCallback(() => session.undo(false), [session]);
         const handleRedo = useCallback(() => session.undo(true), [session]);
 
@@ -170,7 +171,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 if (!getContext().allowEdit) return;
                 const hooks = hooksRef.current;
                 const toCells = (cells: DataTransfer) =>
-                    saveEditThen(setContext, (ctx, apply, derive) =>
+                    saveThen((ctx, apply, derive) =>
                         pasteCells(ctx, apply, derive, cells, valuesOnly, hooks.onPasteImageFile),
                     );
 
@@ -230,7 +231,7 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
 
                 toCells(clipboardData);
             },
-            [getContext, setContext, refs],
+            [getContext, setContext, saveThen, refs],
         );
 
         const providerValue = useMemo(
@@ -238,13 +239,14 @@ export const Workbook = React.forwardRef<WorkbookInstance, Settings & Additional
                 subscribe,
                 getContext,
                 setContext,
+                saveThen,
                 handleUndo,
                 handleRedo,
                 beginGesture,
                 pasteClipboard,
                 refs,
             }),
-            [subscribe, getContext, handleUndo, handleRedo, beginGesture, pasteClipboard, refs, setContext],
+            [subscribe, getContext, handleUndo, handleRedo, beginGesture, pasteClipboard, refs, setContext, saveThen],
         );
 
         const onKeyDown = useCallback(

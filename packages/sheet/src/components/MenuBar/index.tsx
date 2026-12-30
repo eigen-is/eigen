@@ -23,7 +23,6 @@ import { copyActiveObject, flushPendingCopy, handleCopy, handleCut, handleFormat
 import { clearCells } from '../../state/writers/cells';
 import { selectWholeSheet } from '../../state/writers/layout';
 import { deleteLines } from '../../state/writers/lines';
-import { saveEditThen } from '../../state/writers/typing';
 import { DataMenu } from './data-menu';
 import { FormatMenu } from './format-menu';
 import { FormatToolbar } from './format-toolbar';
@@ -39,7 +38,7 @@ type WorkbookMenuBarProps = {
 // The bar is a size container, so the icon row folds by the bar's own width.
 // Below 512px the menus get less padding, so they fit beside the share buttons.
 export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarProps) {
-    const { getContext, setContext, handleUndo, handleRedo, pasteClipboard } = useContext(WorkbookContext);
+    const { getContext, setContext, saveThen, handleUndo, handleRedo, pasteClipboard } = useContext(WorkbookContext);
     const allowEdit = useWorkbook((c) => c.allowEdit);
     const canUndo = useWorkbook((c) => c.steps[0] > 0);
     const canRedo = useWorkbook((c) => c.steps[1] > 0);
@@ -49,15 +48,14 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
     // A selected chart or image cuts and copies itself, through the clipboard event the Workbook listens to.
     const cutOrCopy = (cut: boolean) => {
         if (getContext().activeObject) return copyActiveObject(cut);
-        saveEditThen(setContext, (draftCtx) => {
+        saveThen((draftCtx) => {
             if (cut) handleCut(draftCtx);
             else handleCopy(draftCtx);
             flushPendingCopy();
         });
     };
 
-    const deleteSelected = (rows: boolean) =>
-        saveEditThen(setContext, (draftCtx, apply) => deleteLines(draftCtx, apply, rows));
+    const deleteSelected = (rows: boolean) => saveThen((draftCtx, apply) => deleteLines(draftCtx, apply, rows));
 
     return (
         <div ref={ref} className="app-toolbar @container bg-background">
@@ -88,7 +86,7 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                                     />
                                     {allowEdit && (
                                         <>
-                                            <DropdownMenuItem onClick={() => setContext(handleFormatPainter)}>
+                                            <DropdownMenuItem onClick={() => saveThen(handleFormatPainter)}>
                                                 <PaintRoller className="h-4 w-4" /> Paint format
                                             </DropdownMenuItem>
                                             <DropdownMenuSeparator />
@@ -97,9 +95,7 @@ export function WorkbookMenuBar({ leftItems, rightItems, ref }: WorkbookMenuBarP
                                                     <Trash2 className="h-4 w-4" /> Delete
                                                 </DropdownMenuSubTrigger>
                                                 <DropdownMenuSubContent>
-                                                    <DropdownMenuItem
-                                                        onClick={() => saveEditThen(setContext, clearCells)}
-                                                    >
+                                                    <DropdownMenuItem onClick={() => saveThen(clearCells)}>
                                                         Clear contents
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem onClick={() => deleteSelected(true)}>

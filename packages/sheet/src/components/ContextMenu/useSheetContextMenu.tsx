@@ -49,7 +49,6 @@ import { createFilter, sortSelection } from '../../state/writers/data';
 import { hideLines, showLines } from '../../state/writers/layout';
 import { deleteLines, insertLines } from '../../state/writers/lines';
 import { insertTickBox } from '../../state/writers/rules';
-import { saveEditThen } from '../../state/writers/typing';
 import { ResizeDialog } from '../ResizeDialog';
 
 // One menu per area, reused for every right click in it. The onContextMenu it returns selects what was clicked and
@@ -219,21 +218,21 @@ function CornerMenu() {
 
 // The shared clipboard rows on the grid's own clipboard handlers. A read-only grid keeps only Copy.
 function ClipboardItems() {
-    const { setContext, pasteClipboard } = useContext(WorkbookContext);
+    const { saveThen, pasteClipboard } = useContext(WorkbookContext);
     const allowEdit = useWorkbook((c) => c.allowEdit);
     return (
         <ClipboardMenuItems
             onCut={
                 allowEdit
                     ? () =>
-                          saveEditThen(setContext, (d) => {
+                          saveThen((d) => {
                               handleCut(d);
                               flushPendingCopy();
                           })
                     : undefined
             }
             onCopy={() =>
-                saveEditThen(setContext, (d) => {
+                saveThen((d) => {
                     if ((d.selections?.length ?? 0) > 1) {
                         d.warning =
                             'Cannot perform this operation on multiple selection areas, please select a single area';
@@ -250,11 +249,9 @@ function ClipboardItems() {
 }
 
 function InsertItem({ axis, before, label }: { axis: Axis; before: boolean; label: string }) {
-    const { setContext } = useContext(WorkbookContext);
+    const { saveThen } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem
-            onClick={() => saveEditThen(setContext, (d, apply) => insertLines(d, apply, axis === 'row', before))}
-        >
+        <DropdownMenuItem onClick={() => saveThen((d, apply) => insertLines(d, apply, axis === 'row', before))}>
             <Plus className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -262,11 +259,11 @@ function InsertItem({ axis, before, label }: { axis: Axis; before: boolean; labe
 }
 
 function DeleteItem({ axis, label }: { axis: Axis; label: string }) {
-    const { setContext } = useContext(WorkbookContext);
+    const { saveThen } = useContext(WorkbookContext);
     return (
         <DropdownMenuItem
             variant="destructive"
-            onClick={() => saveEditThen(setContext, (d, apply) => deleteLines(d, apply, axis === 'row'))}
+            onClick={() => saveThen((d, apply) => deleteLines(d, apply, axis === 'row'))}
         >
             <Trash2 className="size-4" />
             {label}
@@ -275,9 +272,9 @@ function DeleteItem({ axis, label }: { axis: Axis; label: string }) {
 }
 
 function ClearItem({ label }: { label: string }) {
-    const { setContext } = useContext(WorkbookContext);
+    const { saveThen } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => saveEditThen(setContext, clearCells)}>
+        <DropdownMenuItem onClick={() => saveThen(clearCells)}>
             <X className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -285,9 +282,9 @@ function ClearItem({ label }: { label: string }) {
 }
 
 function HideItem({ axis, label }: { axis: Axis; label: string }) {
-    const { setContext } = useContext(WorkbookContext);
+    const { saveThen } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext((d, apply) => hideLines(d, apply, axis === 'row'))}>
+        <DropdownMenuItem onClick={() => saveThen((d, apply) => hideLines(d, apply, axis === 'row'))}>
             <EyeOff className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -295,9 +292,9 @@ function HideItem({ axis, label }: { axis: Axis; label: string }) {
 }
 
 function ShowHiddenItem({ axis, label }: { axis: Axis; label: string }) {
-    const { setContext } = useContext(WorkbookContext);
+    const { saveThen } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext((d, apply) => showLines(d, apply, axis === 'row'))}>
+        <DropdownMenuItem onClick={() => saveThen((d, apply) => showLines(d, apply, axis === 'row'))}>
             <Eye className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -305,10 +302,11 @@ function ShowHiddenItem({ axis, label }: { axis: Axis; label: string }) {
 }
 
 function ResizeItem({ axis, label }: { axis: Axis; label: string }) {
+    const { saveThen } = useContext(WorkbookContext);
     const { showDialog } = useDialog();
     const Icon = axis === 'row' ? MoveVertical : MoveHorizontal;
     return (
-        <DropdownMenuItem onClick={() => showDialog(<ResizeDialog mode={axis} />)}>
+        <DropdownMenuItem onClick={() => saveThen(() => showDialog(<ResizeDialog mode={axis} />))}>
             <Icon className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -316,9 +314,9 @@ function ResizeItem({ axis, label }: { axis: Axis; label: string }) {
 }
 
 function CreateFilterItem() {
-    const { setContext } = useContext(WorkbookContext);
+    const { saveThen } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => setContext(createFilter)}>
+        <DropdownMenuItem onClick={() => saveThen(createFilter)}>
             <Filter className="size-4" />
             Create a filter
         </DropdownMenuItem>
@@ -326,12 +324,10 @@ function CreateFilterItem() {
 }
 
 function SortItem({ ascending, label }: { ascending: boolean; label: string }) {
-    const { setContext } = useContext(WorkbookContext);
+    const { saveThen } = useContext(WorkbookContext);
     const Icon = ascending ? ArrowDownAZ : ArrowDownZA;
     return (
-        <DropdownMenuItem
-            onClick={() => saveEditThen(setContext, (d, _, derive) => sortSelection(d, derive, ascending))}
-        >
+        <DropdownMenuItem onClick={() => saveThen((d, _, derive) => sortSelection(d, derive, ascending))}>
             <Icon className="size-4" />
             {label}
         </DropdownMenuItem>
@@ -339,9 +335,9 @@ function SortItem({ ascending, label }: { ascending: boolean; label: string }) {
 }
 
 function LinkItem() {
-    const { setContext } = useContext(WorkbookContext);
+    const { saveThen } = useContext(WorkbookContext);
     return (
-        <DropdownMenuItem onClick={() => saveEditThen(setContext, handleLink)}>
+        <DropdownMenuItem onClick={() => saveThen(handleLink)}>
             <Link className="size-4" />
             Insert link
         </DropdownMenuItem>
@@ -349,11 +345,11 @@ function LinkItem() {
 }
 
 function ImageItem() {
-    const { refs } = useContext(WorkbookContext);
+    const { saveThen, refs } = useContext(WorkbookContext);
     const { hooks } = refs;
     if (!hooks.current.onInsertImage) return null;
     return (
-        <DropdownMenuItem onClick={() => hooks.current.onInsertImage?.()}>
+        <DropdownMenuItem onClick={() => saveThen(() => hooks.current.onInsertImage?.())}>
             <ImageIcon className="size-4" />
             Insert image
         </DropdownMenuItem>
@@ -362,10 +358,10 @@ function ImageItem() {
 
 // Insert › Tick box again, as a person with a column of TRUE and FALSE looks for it in the cell's own menu.
 function TickBoxItem() {
-    const { setContext } = useContext(WorkbookContext);
+    const { saveThen } = useContext(WorkbookContext);
     const selected = useWorkbook((c) => c.selections?.[0] != null);
     return (
-        <DropdownMenuItem disabled={!selected} onClick={() => saveEditThen(setContext, insertTickBox)}>
+        <DropdownMenuItem disabled={!selected} onClick={() => saveThen(insertTickBox)}>
             <SquareCheck className="size-4" />
             Tick box
         </DropdownMenuItem>
@@ -373,7 +369,7 @@ function TickBoxItem() {
 }
 
 function CommentItems({ part }: { part: 'rows' | 'delete' }) {
-    const { refs } = useContext(WorkbookContext);
+    const { saveThen, refs } = useContext(WorkbookContext);
     const { hooks } = refs;
     const { getCommentInfo, onAddComment, commentLifecycle } = hooks.current;
     const row = useWorkbook((c) => activeCell(c)?.row ?? 0);
@@ -391,7 +387,7 @@ function CommentItems({ part }: { part: 'rows' | 'delete' }) {
             lifecycle={commentLifecycle}
             item={item}
             canWrite={allowEdit}
-            onAddComment={onAddComment && (() => hooks.current.onAddComment?.(row, col))}
+            onAddComment={onAddComment && (() => saveThen(() => hooks.current.onAddComment?.(row, col)))}
             part={part}
         />
     );
