@@ -100,8 +100,8 @@ export function moveCells(ctx: Context, apply: Apply, id: string, from: Rect, to
 }
 
 // Split text: each text of the first selected column cut at the pattern, its pieces written across `width` columns, a
-// short row's rest emptied. A row whose cell is empty is left as it is, as Excel leaves it, and a cell with only one
-// piece is left untouched while the cells to its right are still emptied.
+// short row's rest emptied. A cell of one piece is not written, as the text it shows can be a rounded number or a
+// formula's result. A row whose cell is empty is left as it is, as Excel leaves it.
 export function splitText(ctx: Context, apply: Apply, pattern: string, width: number): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const selection = ctx.selections?.[0];
