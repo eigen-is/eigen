@@ -165,10 +165,10 @@ So a Full + S3 member restores any home, and a Full member a home without `s3` m
 
 - Only this owner's rows. A row that names anybody else is dropped and logged, a `user` row of another id included. Exactly one `user` row must carry this home's id and the manifest's email, or nothing is inserted.
 - No privilege. The restored user is a plain user of this server's organization, whatever the archive says, with no sign-in provider's login and no mark that would let one link the account (`emailVerified`). An admin before the restore is made one again by hand.
-- No teams this server lacks. A membership of a team that is not on this server is dropped.
-- No way in. A deleted member comes back deactivated, so the password and app passwords in the archive open nothing until an admin clicks **Reactivate** ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#deactivate-closes-every-way-in-and-keeps-everything)). The archive can be older than a password reset or the end of a team membership, and Reactivate lets the member in as the archive had them. An admin who doesn't want the old password, app passwords or teams back first resets the password and takes the member out of those teams. A member who still exists keeps their own rows, deactivated or not.
+- No teams this server lacks. A membership of a team that is not on this server is dropped, so a member from another server's archive is in no team, the default one included, until an admin adds them.
+- No way in. A deleted member comes back deactivated, so the password and app passwords in the archive open nothing until an admin clicks **Reactivate** ([SERVER-SETTINGS.md](SERVER-SETTINGS.md#deactivate-closes-every-way-in-and-keeps-everything)). The archive can be older than a password reset or the end of a team membership, and Reactivate gives back the password, app passwords, 2FA and teams it holds. An admin who doesn't want the old password, app passwords or teams back first resets the password and takes the member out of those teams. A member who signed in only by SSO also needs **Allow SSO** again. Any session of the member goes too, since a sign-in that ran during the delete can leave one, and only a new sign-in is checked.
 
-A restore that brings a deleted member back also removes them from the former members (`former_member` in `users3.db`), since the inserts pass no auth hook.
+A restore that brings a deleted member back also removes them from the former members (`former_member` in `users3.db`) and fetches what their teams were given since the backup ([ACL.md](ACL.md#reconciliation)), since the inserts pass no auth hook.
 
 ## The home is offline during a restore, and every tab reloads after
 
