@@ -9,7 +9,7 @@ import type ICAL from 'ical.js';
 import { ApiError } from '../core';
 import { copyResource } from '../ical';
 import type { EventPatch, VEventEdit, WriteContext } from '../ical/ical-component';
-import { isExpandableRrule, MAX_RECURRENCE_START } from '../ical/recurrence-limits';
+import { MAX_RECURRENCE_START } from '../ical/recurrence-limits';
 import {
     computeOccurrenceTimes,
     DAY_MS,
@@ -221,18 +221,17 @@ function seriesEdits(
         if (typedDays && !editedKey && day !== occurrenceDateToString(move.to)) {
             throw new ApiError(400, 'This event repeats on fixed days. To move them, change how it repeats.');
         }
-        const goesAlong = day !== opened;
-        const rrule = picked || (goesAlong || isRetimed ? kept.rrule : master.rrule);
+        const rrule = picked || (day !== opened || isRetimed ? kept.rrule : master.rrule);
         const placed = startingOn(kept.start.getTime(), rrule);
         // An imported start its rule leaves out stays where it is until the user moves the series or picks a rule.
-        after = picked || goesAlong ? settleRule(placed, kept.start) : placed;
+        after = picked ? settleRule(placed, kept.start) : placed;
         if (isSeriesMove(master, after)) moves = seriesMoves(series, yields, after, opened, kept.along);
     } else {
         after = startingOn(held.day + typedDays, null);
     }
     // A picked end may not take away the date the user opened.
     const shows = (rrule: string | null) => !!day && ruleYields(rrule, after.startTime, after.timezone, [day])(day);
-    if (picked && !shows(after.rrule) && shows(withoutEnd(picked)) && isExpandableRrule(picked, after.startTime)) {
+    if (picked && !shows(after.rrule) && shows(withoutEnd(picked))) {
         throw new ApiError(400, 'This schedule ends before the date you opened. Choose a later end.');
     }
 

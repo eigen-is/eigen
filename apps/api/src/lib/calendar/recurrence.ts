@@ -129,8 +129,8 @@ export function withoutEnd(rrule: string): string {
     return parts.toSorted().join(';');
 }
 
-// The start moves to the first day the rule names, since Eigen would hide a start other clients show, and an UNTIL
-// takes the form its event needs. An interval counts from `counted`, a date the rule keeps, never before that start.
+// A rule the user picked, made to fit its event. The start moves to the first day it names, since Eigen would hide a
+// start other clients show. An interval counts from `counted`, a date the rule keeps, never before that start.
 export function settleRule<T extends Schedule>(event: T, counted?: Date): T {
     const { rrule, startTime, allDay } = event;
     if (!rrule) return event;
@@ -144,9 +144,12 @@ export function settleRule<T extends Schedule>(event: T, counted?: Date): T {
     const isDate = !/UNTIL=\d{8}T/i.test(rrule);
     const settled = options.until && isDate !== allDay ? endBefore(options, daysAfter(options.until, 1), event) : rrule;
     const { until } = wallClockRule(settled, zone);
+    const wall = zone ? wallClockDate(start, zone) : start;
     // A rule that yields no date would leave the event on no day at all.
-    if (until && until < (zone ? wallClockDate(start, zone) : start)) {
-        throw new ApiError(400, "The event can't stop repeating before it starts");
+    if (until && until < wall) throw new ApiError(400, "The event can't stop repeating before it starts");
+    // The index would keep the event without such a rule, so it would stop repeating without a word.
+    if (!isExpandableRrule(settled, wall)) {
+        throw new ApiError(400, "This event can't repeat like that. Repeat it fewer times or on other days.");
     }
     return { ...event, startTime: start, endTime: end, rrule: settled };
 }

@@ -2,11 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, RecurrenceScope } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
+import { editSeries } from '../../lib/calendar/series-edit';
 import type { CreateEventRequest, EventPatchRequest } from '../../lib/calendar/types';
+import { buildResource } from '../../lib/ical/ical-component';
 import { recurrenceKeyIn } from '../../lib/ical/wall-clock';
 import type { User } from '../../lib/user';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { refusal, statusOf } from '../rejection-test-helpers';
+import { seriesMaster } from '../series-test-helpers';
 import { findOrFail } from '../wait-test-helpers';
 
 const TZ = 'Europe/Amsterdam';
@@ -1184,12 +1187,33 @@ describe('A rule picked on one date of a series', () => {
         expect((await days(o)).slice(-3)).toEqual(['2027-01-07', '2027-01-09', '2027-01-11']);
     });
 
-    // The calendar shows no repeats of a rule with this many dates, so it has no end to refuse.
-    test('a rule with more dates than a series may have is no refusal', async () => {
+    test.each<[string, string, RecurrenceScope]>([
+        ['that takes too many days to count', 'FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=3000', 'all'],
+        ['that names no day', 'FREQ=WEEKLY;BYDAY=TH;BYSETPOS=2', 'this-and-following'],
+        ['with the same days, too many times', 'FREQ=WEEKLY;BYDAY=MO;COUNT=3651', 'all'],
+    ])('a rule %s is refused and writes nothing', async (_, rrule, scope) => {
         const o = await organizer();
-        const { id } = await series(o);
-        const saved = await update(o, id, { scope: 'all', occurrence: '2027-01-18', rrule: 'FREQ=DAILY;COUNT=5000' });
-        expect(saved.rrule).toBeNull();
+        const { id, etag } = await series(o);
+        expect(await refusal(update(o, id, { scope, occurrence: '2027-01-18', rrule }))).toEqual({
+            status: 400,
+            message: "This event can't repeat like that. Repeat it fewer times or on other days.",
+        });
+        expect(storedEvents(o.calendar, o.calendarId).map((row) => row.etag)).toEqual([etag]);
+    });
+
+    // No write stores such a series any more, so it is handed to the edit as its row reads.
+    test('a rule an older version stored past the limits still takes a new time', () => {
+        const old = seriesMaster({
+            startTime: new Date('2027-01-04T09:00:00Z'),
+            endTime: new Date('2027-01-04T10:00:00Z'),
+            allDay: false,
+            rrule: 'FREQ=DAILY;COUNT=5000',
+            timezone: TZ,
+        });
+        const typed = { startTime: new Date('2027-01-04T10:00:00Z'), rrule: old.rrule };
+        const ctx = { now: new Date(0), actorIsOrganizer: true };
+        const { edits } = editSeries(buildResource([old]), { master: old, dates: [] }, 'all', null, typed, ctx);
+        expect(edits?.get(null)).toMatchObject({ patch: { startTime: typed.startTime } });
     });
 
     // Daily since 1995 is more dates than an edit works out, so it may count only those near the edited ones.

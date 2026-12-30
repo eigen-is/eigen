@@ -24,7 +24,7 @@ export function validateEventInput(input: { rrule?: string | null; startTime: Da
     if (rrule) {
         // The file is written through ical.js, which refuses values rrule reads, such as a 40th day of the month.
         try {
-            RRule.parseString(rrule);
+            new RRule(RRule.parseString(rrule));
             ICAL.Recur.fromString(rrule);
         } catch {
             throw new ApiError(400, 'Invalid RRULE');

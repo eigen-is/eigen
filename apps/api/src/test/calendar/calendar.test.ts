@@ -830,6 +830,7 @@ describe('Calendar', () => {
     });
 
     describe('What a recurrence rule is refused for', () => {
+        const CANNOT_REPEAT = "This event can't repeat like that. Repeat it fewer times or on other days.";
         let calendarId: string;
 
         beforeAll(async () => {
@@ -863,6 +864,16 @@ describe('Calendar', () => {
         ])('a create with %s, which stores nothing', async (rrule) => {
             expect((await create({ rrule, title: rrule })).status).toBe(400);
             expect((await occurrencesIn(alice, calendarId, 1)).map((e) => e.title)).not.toContain(rrule);
+        });
+
+        test.each([
+            ['a date no year holds', 'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30', CANNOT_REPEAT],
+            ['too many days to count', 'FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=3000', CANNOT_REPEAT],
+            ['a position rrule refuses', 'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=0', 'Invalid RRULE'],
+        ])('a create with %s, which stores nothing', async (name, rrule, message) => {
+            const res = await create({ rrule, title: name });
+            expect([res.status, await res.text()]).toEqual([400, message]);
+            expect((await occurrencesIn(alice, calendarId, 1)).map((e) => e.title)).not.toContain(name);
         });
 
         test('a create or an update with a rule longer than any real one', async () => {
@@ -902,14 +913,6 @@ describe('Calendar', () => {
             const event = await newEvent(alice, calendarId, { title: 'Ancient single event', ...FAR_PAST });
             expect((await update(event.id, { rrule: 'FREQ=DAILY' })).status).toBe(400);
         });
-    });
-
-    test.each([
-        ['a date no year holds', 'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30'],
-        ['a position rrule refuses', 'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=0'],
-    ])('a create with %s keeps the event, without its repeats', async (_name, rrule) => {
-        const calendarId = (await newCalendar(alice, 'Never fires')).id;
-        expect((await newEvent(alice, calendarId, { title: 'Kept', rrule })).rrule).toBeNull();
     });
 
     describe('The date a scoped write names', () => {
