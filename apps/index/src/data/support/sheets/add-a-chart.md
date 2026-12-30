@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, charts, graphs]
 related: [sheets/get-started, sheets/export-spreadsheet]
 order: 147
-updated: 2026-12-28
+updated: 2026-12-30
 ---
 
 Turn a table of numbers into a chart that floats over the grid. The chart reads its cells, so it changes as soon as you change a value.
@@ -54,7 +54,7 @@ When the cells hold percentages, type **Min** and **Max** as fractions, such as 
 
 ## Move, resize, and remove a chart
 
-Click a chart to select it. Drag it to move it, and drag a corner or edge handle to resize it. Drag the round handle above the chart to rotate it. Press Delete to remove the selected chart.
+Click a chart to select it. Drag it to move it, or press an arrow key to move it 1 pixel and **Shift** with an arrow key to move it 5 pixels. Drag a corner or edge handle to resize it. Drag the round handle above the chart to rotate it. Press Delete to remove the selected chart.
 
 Right-click a chart for more:
 

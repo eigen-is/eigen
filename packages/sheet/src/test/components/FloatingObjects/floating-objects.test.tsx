@@ -1,5 +1,5 @@
 // Images and charts on a mounted Workbook go through one frame: each case runs for both kinds. A click selects and
-// focuses, a drag moves in one write, a finger pans until a tap selects, Escape lets go, Delete
+// focuses, a drag moves in one write and an arrow key by a pixel, a finger pans until a tap selects, Escape lets go, Delete
 // or Backspace removes, the grips resize and rotate, the right-click menu and ⌘[ ⌘] reorder, a viewer only downloads, a press on one closes an open
 // grid menu, and Cut and Copy reach the clipboard from the keys, the object's menu and Edit. Both kinds draw in one
 // paint order. Each edit is one batch in the document's log and one undo step.
@@ -131,6 +131,8 @@ async function mount({
         const grid = workbook.current;
         return grid?.insertImages(images, grid.imagePlace());
     };
+    // The corner of the selected cell, where an image would go in.
+    const selectedCell = () => workbook.current?.imagePlace();
     return {
         container,
         frame,
@@ -144,6 +146,7 @@ async function mount({
         reported,
         workbook,
         insert,
+        selectedCell,
     };
 }
 
@@ -158,6 +161,10 @@ const key = (target: EventTarget, init: KeyboardEventInit) =>
     act(async () => {
         target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init }));
     });
+
+// At what has the focus, as the browser sends a key.
+const press = (name: string, init: KeyboardEventInit = {}) =>
+    key(document.activeElement ?? document.body, { key: name, cancelable: true, ...init });
 
 async function click(el: HTMLElement, pointerType = 'mouse') {
     await fire(el, 'pointerdown', { pointerType });
@@ -296,6 +303,48 @@ describe.each(KINDS)('a floating $kind', ({ rows, download, ...item }) => {
         await fire(document, 'pointermove', { clientX: 11, clientY: 10 });
         await fire(document, 'pointerup', { clientX: 11, clientY: 10 });
         expect(record(id)).toEqual({ ...object, x: object.x + 1 });
+    });
+
+    test('arrow keys move it 1 px, 5 with Shift, in one undo step, and the selected cell stays', async () => {
+        const { content, record, undo, written, selectedCell } = await mount();
+        const cell = selectedCell();
+        await click(content(id));
+        await press('ArrowRight');
+        await press('ArrowRight');
+        expect(written()).toEqual(['x', 'x']);
+        await press('ArrowDown', { shiftKey: true });
+        await press('ArrowLeft');
+        expect(record(id)).toEqual({ ...object, x: object.x + 1, y: object.y + 5 });
+        expect(selectedCell()).toEqual(cell);
+        await press('z', { metaKey: true });
+        await undo();
+        expect(record(id)).toEqual(object);
+    });
+
+    test('an arrow key stops at the top of the sheet', async () => {
+        const { content, record, written } = await mount();
+        await click(content(id));
+        const steps = object.y / 5;
+        for (let i = 0; i < steps + 1; i++) await press('ArrowUp', { shiftKey: true });
+        expect(record(id)).toEqual({ ...object, y: 0 });
+        expect(written()).toHaveLength(steps);
+    });
+
+    test('an arrow key with ⌘, Ctrl or Alt is the grid’s, and so is a viewer’s', async () => {
+        for (const [allowEdit, init] of [
+            [true, { metaKey: true }],
+            [true, { ctrlKey: true }],
+            [true, { altKey: true }],
+            [false, {}],
+        ] as const) {
+            const { content, batches, selectedCell } = await mount({ allowEdit });
+            const cell = selectedCell();
+            await click(content(id));
+            await press('ArrowRight', init);
+            expect(batches()).toEqual([]);
+            expect(selectedCell()).not.toEqual(cell);
+            await cleanups.pop()?.();
+        }
     });
 
     test("a move and a turn write only what they changed, so a peer's edit meanwhile stays", async () => {
