@@ -317,6 +317,7 @@ describe('rruleToText', () => {
 
     test.each([
         ['FREQ=WEEKLY;BYDAY=MO', 'Every week on Monday'],
+        ['FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=1', 'Every weekday'],
         ['FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR', 'Every month on weekdays'],
     ])('%s keeps its words', (rrule, text) => {
         expect(rruleToText(rrule, null)).toBe(text);
@@ -327,7 +328,7 @@ describe('rruleToText', () => {
         ['FREQ=MONTHLY;BYDAY=2TU;BYSETPOS=1', 'Every month'],
         ['FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1', 'Every month'],
         ['FREQ=MONTHLY;BYMONTHDAY=1,2;BYDAY=TU;BYSETPOS=1', 'Every month'],
-        ['FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;BYSETPOS=1;COUNT=5', 'Every 2 weeks for 5 times'],
+        ['FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;BYSETPOS=1;COUNT=5', 'Every 2 weeks for 5 times'],
         ['FREQ=YEARLY;BYDAY=SU;BYSETPOS=2', 'Every year'],
         ['FREQ=YEARLY;BYMONTH=5;BYYEARDAY=130,140;BYDAY=TU;BYSETPOS=1', 'Every May'],
         ['FREQ=YEARLY;BYMONTH=5;BYWEEKNO=20;BYDAY=TU;BYSETPOS=1', 'Every May'],

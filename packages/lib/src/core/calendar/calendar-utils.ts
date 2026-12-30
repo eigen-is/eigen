@@ -234,7 +234,7 @@ export function wallClockRule(rrule: string, tz: string | null): Partial<Options
     return options;
 }
 
-// A weekday's place in its month in words, counted from the end when negative.
+// A day's place in its month in words, counted from the end when negative.
 export const POSITIONS: ReadonlyMap<number, string> = new Map([
     [1, 'first'],
     [2, 'second'],
@@ -258,11 +258,11 @@ const DAY_GROUPS = new Map([
     ['0,1,2,3,4,5,6', 'day'],
 ]);
 
-// rrule's words leave BYSETPOS out, so the weekday it counts in a month becomes a counted weekday, and a group of days
-// a counted Monday to rename. Days counted any other way go, since without their position they would be wrong.
+// rrule's words leave BYSETPOS out, so a day it counts in a month becomes a counted weekday, a group a counted Monday to
+// rename. Other counted days go, being wrong without their position, but a daily rule's position picks a time.
 function sayablePositions(options: Partial<Options>): { options: Partial<Options>; group?: string } {
     const { freq, bymonth, byweekday, bymonthday, byyearday, byweekno, bysetpos } = options;
-    if (!bysetpos) return { options };
+    if (!bysetpos || freq === RRule.DAILY) return { options };
     const dayless = { ...options, byweekday: null, bymonthday: null, byyearday: null, byweekno: null };
     const inOneMonth = freq === RRule.MONTHLY || (freq === RRule.YEARLY && typeof bymonth === 'number');
     if (!inOneMonth || bymonthday || byyearday || byweekno) return { options: dayless };
@@ -285,7 +285,7 @@ export function rruleToText(rrule: string | null | undefined, timezone: string |
                 const position = last ? POSITIONS.get(-n) : weekday && POSITIONS.get(n);
                 return `${position || digits + ordinalSuffix(n) + last}${weekday}`;
             })
-            .replaceAll('Monday', (day) => group ?? day)
+            .replaceAll('Monday', group ?? 'Monday')
             // rrule leaves out a word: "every 2 years December on the 24th", "every 2 weeks days", "every month on the last".
             .replace(/(\d years) (?=[A-Z])/, '$1 in ')
             .replace(/(\d weeks) days/, '$1 on every day')
