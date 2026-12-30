@@ -23,6 +23,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Split text in Sheets** — a cell without the separator stays as it is, so a long number keeps all its digits and a formula stays a formula. Thanks to [Jeba Kishore J](https://github.com/jebakishore509-sys)
 - **Storage bar** — Mail, Calendar and Contacts show how full the limit they share is, and the other apps show Drive's. Before, the bar added both up, so a full Drive seemed to have room and a full mailbox gave no warning
 - **Progress bars** — a screen reader says what a bar measures and how full it is, such as an upload in Drive. Thanks to [Shreyansh Verma](https://github.com/shreyanshverma7)
+- **Sidebar on a tablet** — a screen reader reads the name of each icon in the sidebar, such as **Recent files** in Drive
 
 ## [0.6.0] - 2026-12-29
 
