@@ -13,21 +13,19 @@ import { useContext } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog } from '../../hooks/useDialog';
 import { clearFilter, createFilter, sortSelection } from '../../state/writers/data';
-import { saveEditThen } from '../../state/writers/typing';
 import { CustomSort } from '../CustomSort';
 import { SplitColumn } from '../SplitColumn';
 
 export function DataMenu() {
-    const { setContext, refs } = useContext(WorkbookContext);
+    const { saveThen, refs } = useContext(WorkbookContext);
     const { showDialog } = useDialog();
     const { hooks } = refs;
 
     const filterActive = useWorkbook((c) => (c.book.sheet(c.currentSheetId)?.records('filter').size ?? 0) > 0);
-    const sort = (ascending: boolean) => () =>
-        saveEditThen(setContext, (ctx, _, derive) => sortSelection(ctx, derive, ascending));
+    const sort = (ascending: boolean) => () => saveThen((ctx, _, derive) => sortSelection(ctx, derive, ascending));
     // A sort works on one selected range.
     const sortable = useWorkbook((c) => c.selections?.length === 1);
-    const customSort = () => saveEditThen(setContext, () => showDialog(<CustomSort />));
+    const customSort = () => saveThen(() => showDialog(<CustomSort />));
 
     return (
         <>
@@ -45,7 +43,7 @@ export function DataMenu() {
 
             <DropdownMenuSeparator />
 
-            <DropdownMenuItem onClick={() => setContext(filterActive ? clearFilter : createFilter)}>
+            <DropdownMenuItem onClick={() => saveThen(filterActive ? clearFilter : createFilter)}>
                 {filterActive ? (
                     <>
                         <FunnelX className="h-4 w-4" /> Clear filter
@@ -60,11 +58,11 @@ export function DataMenu() {
             <DropdownMenuSeparator />
 
             {hooks.current.onOpenRules && (
-                <DropdownMenuItem onClick={() => hooks.current.onOpenRules?.('validation')}>
+                <DropdownMenuItem onClick={() => saveThen(() => hooks.current.onOpenRules?.('validation'))}>
                     <ShieldCheck className="h-4 w-4" /> Data validation
                 </DropdownMenuItem>
             )}
-            <DropdownMenuItem onClick={() => saveEditThen(setContext, () => showDialog(<SplitColumn />))}>
+            <DropdownMenuItem onClick={() => saveThen(() => showDialog(<SplitColumn />))}>
                 <Columns2 className="h-4 w-4" /> Split text
             </DropdownMenuItem>
         </>

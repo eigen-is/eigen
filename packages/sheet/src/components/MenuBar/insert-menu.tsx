@@ -30,7 +30,6 @@ import { addSheet } from '../../state/writers/layout';
 import { insertLines } from '../../state/writers/lines';
 import { insertChart } from '../../state/writers/objects';
 import { insertTickBox } from '../../state/writers/rules';
-import { saveEditThen } from '../../state/writers/typing';
 import { InsertFunctionDialog } from '../InsertFunctionDialog';
 
 const AUTO_SUM_FUNCTIONS = [
@@ -42,7 +41,7 @@ const AUTO_SUM_FUNCTIONS = [
 ] as const;
 
 export function InsertMenu() {
-    const { setContext, refs } = useContext(WorkbookContext);
+    const { setContext, saveThen, refs } = useContext(WorkbookContext);
     const { hooks } = refs;
     const { showDialog } = useDialog();
 
@@ -55,7 +54,7 @@ export function InsertMenu() {
     const commented = hasComment({ book, currentSheetId }, commentRow, commentColumn);
 
     const insert = (rows: boolean, before: boolean) => () =>
-        saveEditThen(setContext, (ctx, apply) => insertLines(ctx, apply, rows, before));
+        saveThen((ctx, apply) => insertLines(ctx, apply, rows, before));
 
     return (
         <>
@@ -87,18 +86,18 @@ export function InsertMenu() {
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 
-            <DropdownMenuItem onClick={() => saveEditThen(setContext, addSheet)}>
+            <DropdownMenuItem onClick={() => saveThen(addSheet)}>
                 <Sheet className="h-4 w-4" /> Sheet
             </DropdownMenuItem>
 
             <DropdownMenuSeparator />
 
-            <DropdownMenuItem disabled={row == null} onClick={() => setContext(insertChart)}>
+            <DropdownMenuItem disabled={row == null} onClick={() => saveThen(insertChart)}>
                 <ChartColumn className="h-4 w-4" /> Chart
             </DropdownMenuItem>
 
             {hooks.current.onInsertImage && (
-                <DropdownMenuItem onClick={() => hooks.current.onInsertImage?.()}>
+                <DropdownMenuItem onClick={() => saveThen(() => hooks.current.onInsertImage?.())}>
                     <ImagePlus className="h-4 w-4" /> Image
                 </DropdownMenuItem>
             )}
@@ -125,11 +124,11 @@ export function InsertMenu() {
                 </DropdownMenuSubContent>
             </DropdownMenuSub>
 
-            <DropdownMenuItem onClick={() => saveEditThen(setContext, handleLink)}>
+            <DropdownMenuItem onClick={() => saveThen(handleLink)}>
                 <Link className="h-4 w-4" /> Link
             </DropdownMenuItem>
 
-            <DropdownMenuItem disabled={row == null} onClick={() => saveEditThen(setContext, insertTickBox)}>
+            <DropdownMenuItem disabled={row == null} onClick={() => saveThen(insertTickBox)}>
                 <CheckSquare className="h-4 w-4" /> Tick box
             </DropdownMenuItem>
 
@@ -148,7 +147,9 @@ export function InsertMenu() {
                       </DropdownMenuItem>
                   )
                 : hooks.current.onAddComment && (
-                      <DropdownMenuItem onClick={() => hooks.current.onAddComment?.(commentRow, commentColumn)}>
+                      <DropdownMenuItem
+                          onClick={() => saveThen(() => hooks.current.onAddComment?.(commentRow, commentColumn))}
+                      >
                           <MessageSquarePlus className="h-4 w-4" /> Comment
                       </DropdownMenuItem>
                   )}

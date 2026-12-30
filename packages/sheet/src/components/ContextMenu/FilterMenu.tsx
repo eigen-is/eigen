@@ -26,7 +26,6 @@ import {
     shownFilterRect,
 } from '../../state';
 import { clearFilter, filterColumn, sortRange } from '../../state/writers/data';
-import { saveEditThen } from '../../state/writers/typing';
 
 const SEARCH_DELAY_MS = 300;
 
@@ -157,7 +156,7 @@ export const FilterMenu: React.FC = () => {
 };
 
 function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<Context['filterContextMenu']> }) {
-    const { getContext, setContext } = useContext(WorkbookContext);
+    const { getContext, setContext, saveThen } = useContext(WorkbookContext);
     const refocusCellEditor = useCellEditorRefocus();
     const { col } = filterContextMenu;
     const book = useWorkbook((c) => c.book);
@@ -251,7 +250,7 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
 
     // The rows below the header sort, by this column.
     const sortData = (ascending: boolean) => {
-        saveEditThen(setContext, (ctx, _, derive) => {
+        saveThen((ctx, _, derive) => {
             const menu = ctx.filterContextMenu;
             const rect = shownFilterRect(ctx);
             if (menu && rect) sortRange(ctx, derive, rect, [{ column: menu.col, ascending }], true);

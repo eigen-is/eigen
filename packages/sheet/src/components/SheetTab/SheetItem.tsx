@@ -31,7 +31,7 @@ import {
 } from '../../state/writers/layout';
 
 export const SheetItem: React.FC<{ id: string }> = ({ id }) => {
-    const { getContext, setContext, refs } = useContext(WorkbookContext);
+    const { setContext, saveThen, refs } = useContext(WorkbookContext);
     const { name = '', color, hide } = useWorkbook((c) => c.book.sheet(id)?.fields) ?? {};
     const isActive = useWorkbook((c) => c.currentSheetId === id);
     const allowEdit = useWorkbook((c) => c.allowEdit);
@@ -107,12 +107,12 @@ export const SheetItem: React.FC<{ id: string }> = ({ id }) => {
     const onDrop = useCallback(
         (e: React.DragEvent<HTMLDivElement>) => {
             const dragged = e.dataTransfer.getData('sheetId');
-            setContext((ctx, apply) => placeSheet(ctx, apply, dragged, id));
+            saveThen((ctx, apply) => placeSheet(ctx, apply, dragged, id));
             setDragOver(false);
             e.preventDefault();
             e.stopPropagation();
         },
-        [id, setContext],
+        [id, saveThen],
     );
 
     const menuItems = (
@@ -127,7 +127,7 @@ export const SheetItem: React.FC<{ id: string }> = ({ id }) => {
                         <Pencil className="size-4" />
                         Rename
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setContext((ctx, apply) => duplicateSheet(ctx, apply, id))}>
+                    <DropdownMenuItem onClick={() => saveThen((ctx, apply) => duplicateSheet(ctx, apply, id))}>
                         <CopyPlus className="size-4" />
                         Duplicate
                     </DropdownMenuItem>
@@ -141,9 +141,9 @@ export const SheetItem: React.FC<{ id: string }> = ({ id }) => {
                         value={color ?? ''}
                         colors={IDENTITY_COLORS}
                         resetLabel="Reset color"
-                        onChange={(color) => setContext((ctx, apply) => colorSheet(ctx, apply, id, color))}
+                        onChange={(color) => saveThen((ctx, apply) => colorSheet(ctx, apply, id, color))}
                     />
-                    <DropdownMenuItem onClick={() => setContext((ctx, apply) => hideSheet(ctx, apply, id))}>
+                    <DropdownMenuItem onClick={() => saveThen((ctx, apply) => hideSheet(ctx, apply, id))}>
                         <EyeOff className="size-4" />
                         Hide
                     </DropdownMenuItem>
@@ -151,11 +151,11 @@ export const SheetItem: React.FC<{ id: string }> = ({ id }) => {
             }
             arrange={
                 <>
-                    <DropdownMenuItem onClick={() => setContext((ctx, apply) => moveSheet(ctx, apply, id, false))}>
+                    <DropdownMenuItem onClick={() => saveThen((ctx, apply) => moveSheet(ctx, apply, id, false))}>
                         <ArrowLeft className="size-4" />
                         Move left
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => setContext((ctx, apply) => moveSheet(ctx, apply, id, true))}>
+                    <DropdownMenuItem onClick={() => saveThen((ctx, apply) => moveSheet(ctx, apply, id, true))}>
                         <ArrowRight className="size-4" />
                         Move right
                     </DropdownMenuItem>
@@ -164,26 +164,27 @@ export const SheetItem: React.FC<{ id: string }> = ({ id }) => {
             destructive={
                 <DropdownMenuItem
                     variant="destructive"
-                    onClick={() => {
-                        const refusal = lastShownSheetRefusal(getContext(), id, 'delete');
-                        if (refusal) {
-                            setContext((ctx) => {
+                    onClick={() =>
+                        saveThen((ctx) => {
+                            const refusal = lastShownSheetRefusal(ctx, id, 'delete');
+                            if (refusal) {
                                 ctx.warning = refusal;
+                                return;
+                            }
+                            showConfirm({
+                                title: 'Delete sheet?',
+                                description: (
+                                    <>
+                                        Delete <strong>{name}</strong>? Formulas that refer to it will show a #REF!
+                                        error.
+                                    </>
+                                ),
+                                confirmText: 'Delete',
+                                destructive: true,
+                                onConfirm: () => setContext((ctx, apply) => deleteSheet(ctx, apply, id)),
                             });
-                            return;
-                        }
-                        showConfirm({
-                            title: 'Delete sheet?',
-                            description: (
-                                <>
-                                    Delete <strong>{name}</strong>? Formulas that refer to it will show a #REF! error.
-                                </>
-                            ),
-                            confirmText: 'Delete',
-                            destructive: true,
-                            onConfirm: () => setContext((ctx, apply) => deleteSheet(ctx, apply, id)),
-                        });
-                    }}
+                        })
+                    }
                 >
                     <Trash2 className="size-4" />
                     Delete

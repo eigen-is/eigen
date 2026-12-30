@@ -13,7 +13,6 @@ import { ChevronsLeft, ChevronsRight, LayoutGrid, Plus } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { addSheet, selectSheet } from '../../state/writers/layout';
-import { saveEditThen } from '../../state/writers/typing';
 import { SheetItem } from './SheetItem';
 import { SelectionStats } from './selection-stats';
 
@@ -23,7 +22,7 @@ const iconButtonClass =
     'inline-flex w-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-background hover:text-foreground';
 
 export function SheetTab() {
-    const { setContext } = useContext(WorkbookContext);
+    const { saveThen } = useContext(WorkbookContext);
     const allowEdit = useWorkbook((c) => c.allowEdit);
     // One text, as a list would be a new one on every read.
     const sheetIds = useWorkbook((c) => JSON.stringify(c.book.sheets().map(({ id }) => id)));
@@ -60,7 +59,7 @@ export function SheetTab() {
                 <button
                     type="button"
                     className={iconButtonClass}
-                    onClick={() => saveEditThen(setContext, addSheet)}
+                    onClick={() => saveThen(addSheet)}
                     aria-label="New sheet"
                 >
                     <Plus width={16} height={16} aria-hidden="true" />
