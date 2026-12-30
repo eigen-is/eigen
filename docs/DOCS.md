@@ -102,7 +102,13 @@ Accepted: when you added a column while the other person added a row, and you un
 
 Accepted: an export or a preview made before that reads the uneven table. When the missing cell belongs at the start of a row, that row's text stands one column to the left there. Reopen if people meet it.
 
-Two people who both go on right after such a crossing still store a cell each, and the table can grow ([DOCS-TODO.md](DOCS-TODO.md#bugs-and-small-fixes)).
+**Two tabs that store the missing cell at the same moment store one Yjs item.** Each tab would write a cell under its own client id, and two cells leave the table uneven again: with two people typing it grew by a column at every edit that crossed, with three it doubled. So `SquareTables` writes the cells just before the binding stores the screen, each under a client id made from its place: its row, the item beside it, deleted ones included, and its kind. Yjs keeps one of two items with the same id, so the tabs may write in any order. An id must always hold the same item, or two copies of a doc differ for good, so the cell is empty and has no attributes. A change to what it holds or to where it goes raises `CELL_VERSION`, which is part of the hash; `square-tables.test.ts` pins the bytes of one cell, so an upgrade of Yjs that writes it otherwise turns red too. The ids are past 32 bits, where Yjs draws no id for a tab.
+
+A tab on an older build doesn't mix its cells with a newer one's. The data epoch holds the commit the API image was built from, so after an update a tab with the document open reloads before it syncs ([COLLAB.md](COLLAB.md#home-replacement-closes-every-socket)). The published images and `./eigen` set that commit (`EIGEN_COMMIT`). Two cases are left: a page from before the update that opens its first document after it, until the event stream reloads that page, and a self-built image whose commit is empty, as from a folder without git, or the same as before, as with changes not committed. There the old tab syncs on. With another `CELL_VERSION` the two builds then store a cell each, and the table can gain a column; without the raise, two copies of the document could differ for good.
+
+Widening the row's last cell instead, on which two tabs agree too, was tried. It leaves a merged cell nobody made, and Delete column in it deletes the column beside it as well, with its text.
+
+Accepted: a row that gets another column at the moment two tabs square it can end up a cell too wide, and the table gains an empty column each time that happens. Reopen if people meet it.
 
 ## A title and a subtitle are paragraphs marked by their type
 

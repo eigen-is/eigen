@@ -12,14 +12,12 @@ Each row says why the patches keep coming, so the next bug there is a reason to 
 
 | Where | Fixes since 0.5.2 | Why they keep coming | The cleaner design | Lines, risk |
 |---|---|---|---|---|
-| Tables in Docs that repair themselves | 5 | Two tabs each insert the missing cell, and in Yjs those are two cells | Widen the row's last cell, on which two tabs can agree | +25, medium |
 | The open text in Sheets | about 20 | It is only in the page, and each of about 20 menu rows must remember to save it first (`saveEditThen`) | One door for menus, dialogs and tabs that saves it and then runs; keys and presses keep their own | 0 to +55, medium |
 | Typing a formula in Sheets | 10 | The place of a picked cell is found by walking colored pieces of the page | Work on the text and one place in it | -200, high |
 | What a repeat rule may cost | 11 | Each limit predicts the cost from the rule's text | Count steps in our rrule patch and stop at a limit | -10, medium |
 | The open comment thread | 8 | Three fields describe one thread, each reset by hand | Two records, the thread on screen and the one asked for, with the next bug there. One record loses the text of a changed edit form when you choose Keep editing | 0, low |
 | Deleted dates of a series | 5 | Each deleted date is stored as an event | A list on the series' own row, a *migration* | not worked out |
 
-- **Tables**: One person adds a row, another a column, both type a letter at the same moment, six times, and a table of three columns has nine or ten (run). It is rare, stops when one pauses, and lost no text. Plain widening still grows a table with cells merged over rows, and Delete column on a widened cell takes a real column's text. The guard, not tried yet: widen only at the row's end, beside the row's own last cell. [DOCS-TODO.md](DOCS-TODO.md) has a row on the same bug with another fix: choose one design and keep one row.
 - **The open text**: Two designs made apart from each other came to this door, and neither is less code: it is one rule less to remember, for about 40 call sites. The losses from a menu that we know of are fixed without it. Saving inside `Session.step` was chosen by neither, as keys, a press that picks a cell for a formula and the style of a few letters must not save. Decide first what Undo, Auto SUM and Insert function do: Undo would take back the save it just made, and the other two replace the open text on purpose.
 - **A formula being typed**: It works today, and a rewrite can break it. Take it with the next real bug there.
 - **Repeat rules**: Two readers disagree on whether it is settled. 278 random rules read in at most 40 ms; the worst save took 0.4 s, on a plain daily rule (run).
