@@ -30,16 +30,14 @@ describe('Home', () => {
         ctx = await getTestContext();
     });
 
-    test("the total is the sum of the home's data and its default drive, used and cap alike", async () => {
+    test("the total is what the home's data and its default drive use together, and each has its own cap", async () => {
         const { data, error } = await ctx.alice.api.home({ ownerId: ctx.alice.user.id }).size.get();
 
         expect(error).toBeNull();
         const size = present(data, 'the size answer');
-        expect(size.total).toEqual({
-            used: size.homeData.used + size.drive.default.used,
-            max: size.homeData.max + size.drive.default.max,
-        });
-        expect(size.total.max).toBeGreaterThan(0);
+        expect(size.total).toEqual({ used: size.homeData.used + size.drive.default.used });
+        expect(size.homeData.max).toBeGreaterThan(0);
+        expect(size.drive.default.max).toBeGreaterThan(0);
     });
 
     test('ownerId spoofing on size endpoint is rejected with 403', async () => {

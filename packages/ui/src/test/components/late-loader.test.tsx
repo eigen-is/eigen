@@ -2,6 +2,7 @@
 // animation, so this pins who takes the class. EigenLoader alone shows at once, as a steady part of a page needs. What a
 // late loader takes the place of, such as a button's icon, goes only as the loader shows.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { present } from '@workspace/lib/test/present';
 import type { ReactElement } from 'react';
 import { installHappyDom } from '../happy-dom';
 import { renderInDocument } from '../render-in-document';
@@ -38,8 +39,7 @@ afterEach(() => unmount());
 const isLate = async (element: ReactElement) => {
     const rendered = await renderInDocument(element);
     unmount = rendered.unmount;
-    const loader = rendered.container.querySelector('[aria-label="Loading"]');
-    if (!loader) throw new Error('no loader');
+    const loader = present(rendered.container.querySelector('[aria-label="Loading"]'), 'the loader');
     return loader.closest('.eigen-late') !== null;
 };
 
@@ -48,7 +48,7 @@ test.each([
     ['an app that opens', <LoadingScreen key="screen" />],
     ['a pending button', <Button key="button" pending />],
     ['a loading sidebar section', <SidebarSection key="section" title="Labels" loading />],
-    ['the storage bar', <StorageUsage key="usage" />],
+    ['the storage bar', <StorageUsage key="usage" budget="drive" />],
     ["a person's row", <UserItem key="person" />],
     ['an image on its way', <ImagePlaceholder key="image" missing={false} />],
 ])('%s shows no loader for a short wait', async (_what, element) => {

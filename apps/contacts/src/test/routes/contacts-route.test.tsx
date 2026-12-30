@@ -8,10 +8,13 @@
 // stays, and a label toggled on several cards is one request too.
 // Opening a contact doesn't sort the book again. A team member's row has a menu to reach them, and your own has none.
 // Several members are selected and reached at once, as several contacts are, and never you.
+// The sidebar warns when the storage that mail, contacts and calendar share is nearly full.
 
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { present } from '@workspace/lib/test/present';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Contact } from '@workspace/lib/types/contact';
+import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { contextMenuEvent } from '@workspace/ui/test/context-menu-event';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { checkRows, clickRow, menuRows, openSubmenu } from '@workspace/ui/test/menu-rows';
@@ -76,6 +79,16 @@ const setContactLabel = {
     mutate: mock((_input: { ids: readonly string[]; labelId: string; labeled: boolean }) => {}),
     isPending: false,
 };
+// Home data is nearly full and Drive nearly empty.
+const MB = 1024 * 1024;
+const homeSize: { data: HomeSizeResponse; isLoading: boolean } = {
+    data: {
+        homeData: { used: 90 * MB, max: 100 * MB },
+        drive: { default: { used: 50 * MB, max: 500 * MB } },
+        total: { used: 140 * MB },
+    },
+    isLoading: false,
+};
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realContacts = { ...(await import('@workspace/lib/contacts')) };
@@ -88,7 +101,7 @@ mock.module('@workspace/lib/contacts', () => ({
     useDeleteContacts: () => deleteContacts,
     useSetContactLabel: () => setContactLabel,
 }));
-mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => teams }));
+mock.module('@workspace/lib/home', () => ({ ...realHome, useMyTeams: () => teams, useHomeSize: () => homeSize }));
 afterAll(() => {
     if (clientHeight) Object.defineProperty(elementPrototype, 'clientHeight', clientHeight);
     mock.module('@workspace/lib/auth', () => realAuth);
@@ -506,4 +519,10 @@ test('on a computer Create contact stands in the sidebar only', async () => {
     const page = await open('/book/all');
     expect(page.text()).toContain('Create contact');
     expect(createLink()).toBeNull();
+});
+
+test('the storage warning is about the storage that mail, contacts and calendar share', async () => {
+    await open('/book/all');
+    const bar = present(document.querySelector('[role="progressbar"]'), 'the storage bar');
+    expect(bar.closest('button')?.textContent).toBe('Storage90.00 MB / 100.00 MB');
 });

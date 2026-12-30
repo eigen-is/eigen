@@ -129,7 +129,7 @@ On a phone ([MOBILE.md](MOBILE.md)) a `ColumnLayout` with a `mobileColumn` rende
 
 ## The sidebar is a rail on a tablet and a column on a phone
 
-`AppShell`'s `sidebar` prop is a node or a function of `SidebarProps`, whose `condensed` is true on a tablet's rail. On a phone the sidebar replaces `<main>` as the one visible column, and `<main>` is hidden with CSS rather than unmounted, so an editor keeps its collab state and a list its scroll.
+`AppShell`'s `sidebar` prop is a node or a function of `SidebarProps`, whose `condensed` is true on a tablet's rail. A row on the rail hides its label from sight only (`sr-only`), so a screen reader still reads it. On a phone the sidebar replaces `<main>` as the one visible column, and `<main>` is hidden with CSS rather than unmounted, so an editor keeps its collab state and a list its scroll.
 
 **The colored button at the top of an app's sidebar is also the last one in the bar above its list on a phone**, where the sidebar is a page away: Compose in Mail, Create event in Calendar, Create contact in Contacts, New in Drive and the file apps. Both are `PrimaryActionButton`, in the bar and on the rail `condensed` to its +. The bar leaves it out in a view it can't create in, such as Shared with me or a team's members. Chat has none, because its bar on a phone belongs to the open chat.
 

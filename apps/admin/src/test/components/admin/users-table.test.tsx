@@ -44,7 +44,7 @@ const linus = user({ id: U3, name: 'Linus', email: 'torvalds@test.eigen.is', rol
 const used = (bytes: number): HomeSizeResponse => ({
     homeData: { used: 0, max: 0 },
     drive: { default: { used: bytes, max: 0 } },
-    total: { used: bytes, max: 0 },
+    total: { used: bytes },
 });
 const usage = { [U1]: used(10), [U2]: used(3000), [U3]: used(500) };
 
@@ -186,7 +186,6 @@ test('only a member who signs in with SSO has a badge beside the role', async ()
     expect(roleCells).toEqual([['Member'], ['Member', 'SSO'], ['Member']]);
 });
 
-// The badges in each row's name cell, the first, which every page and width shows.
 // Each row's name as the eye sees it, struck through or not, and what a screen reader hears beside it.
 const nameStates = (container: HTMLElement) =>
     [...container.querySelectorAll('button.eigen-list-item')].map((row) => ({
