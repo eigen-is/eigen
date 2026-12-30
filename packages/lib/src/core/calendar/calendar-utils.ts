@@ -258,31 +258,34 @@ const DAY_GROUPS = new Map([
     ['0,1,2,3,4,5,6', 'day'],
 ]);
 
-// The day a BYSETPOS counts in a month, as the counted weekday rrule has words for. A group of days counts as Mondays.
-function countedDay(options: Partial<Options>): { day: Weekday; group?: string } | undefined {
+// rrule's words leave BYSETPOS out, so the weekday it counts in a month becomes a counted weekday, and a group of days
+// a counted Monday to rename. Days counted any other way go, since without their position they would be wrong.
+function sayablePositions(options: Partial<Options>): { options: Partial<Options>; group?: string } {
     const { freq, bymonth, byweekday, bymonthday, byyearday, byweekno, bysetpos } = options;
+    if (!bysetpos) return { options };
+    const dayless = { ...options, byweekday: null, bymonthday: null, byyearday: null, byweekno: null };
     const inOneMonth = freq === RRule.MONTHLY || (freq === RRule.YEARLY && typeof bymonth === 'number');
-    if (!inOneMonth || typeof bysetpos !== 'number' || bymonthday || byyearday || byweekno) return undefined;
+    if (!inOneMonth || bymonthday || byyearday || byweekno) return { options: dayless };
     const days = [byweekday ?? []].flat().filter((day) => day instanceof Weekday);
     const group = DAY_GROUPS.get(String(days.map(({ weekday }) => weekday).sort()));
-    if (days.some(({ n }) => n) || (days.length !== 1 && !group)) return undefined;
-    return { day: (group ? RRule.MO : days[0]).nth(bysetpos), group };
+    if (days.some(({ n }) => n) || (days.length !== 1 && !group)) return { options: dayless };
+    const counted = group ? RRule.MO : days[0];
+    return { options: { ...dayless, byweekday: [bysetpos].flat().map((n) => counted.nth(n)) }, group };
 }
 
 // A file's RRULE is untrusted input, so a rule rrule cannot read is printed verbatim rather than swallowed.
 export function rruleToText(rrule: string | null | undefined, timezone: string | null | undefined): string | null {
     if (!rrule) return null;
     try {
-        const options = wallClockRule(rrule, normalizeTimezone(timezone));
-        const counted = countedDay(options);
-        const text = new RRule(counted ? { ...options, byweekday: counted.day } : options)
+        const { options, group } = sayablePositions(wallClockRule(rrule, normalizeTimezone(timezone)));
+        const text = new RRule(options)
             .toText(undefined, undefined, (year, month, day) => `${day} ${month} ${year}`)
             .replace(ORDINAL_IN_TEXT, (_, digits: string, last = '', weekday = '') => {
                 const n = Number(digits);
                 const position = last ? POSITIONS.get(-n) : weekday && POSITIONS.get(n);
                 return `${position || digits + ordinalSuffix(n) + last}${weekday}`;
             })
-            .replace('Monday', (day) => counted?.group ?? day)
+            .replaceAll('Monday', (day) => group ?? day)
             // rrule leaves out a word: "every 2 years December on the 24th", "every 2 weeks days", "every month on the last".
             .replace(/(\d years) (?=[A-Z])/, '$1 in ')
             .replace(/(\d weeks) days/, '$1 on every day')

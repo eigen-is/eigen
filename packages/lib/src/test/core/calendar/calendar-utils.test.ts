@@ -309,6 +309,8 @@ describe('rruleToText', () => {
             'FREQ=YEARLY;INTERVAL=2;BYMONTH=5;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=1',
             'Every 2 years in May on the first weekday',
         ],
+        ['FREQ=MONTHLY;BYDAY=TU;BYSETPOS=1,3', 'Every month on the first Tuesday and third Tuesday'],
+        ['FREQ=MONTHLY;BYDAY=SA,SU;BYSETPOS=1,-1', 'Every month on the first weekend day and last weekend day'],
     ])('the position in %s is in the words', (rrule, text) => {
         expect(rruleToText(rrule, null)).toBe(text);
     });
@@ -316,15 +318,21 @@ describe('rruleToText', () => {
     test.each([
         ['FREQ=WEEKLY;BYDAY=MO', 'Every week on Monday'],
         ['FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR', 'Every month on weekdays'],
-        ['FREQ=MONTHLY;BYDAY=TU;BYSETPOS=1,3', 'Every month on Tuesday'],
-        ['FREQ=MONTHLY;BYDAY=TU,TH;BYSETPOS=-1', 'Every month on Tuesday, Thursday'],
-        ['FREQ=MONTHLY;BYDAY=2TU;BYSETPOS=1', 'Every month on the second Tuesday'],
-        ['FREQ=MONTHLY;BYMONTHDAY=1,2;BYDAY=TU;BYSETPOS=1', 'Every month on Tuesday the 1st or 2nd'],
-        ['FREQ=WEEKLY;BYDAY=TU;BYSETPOS=1', 'Every week on Tuesday'],
-        ['FREQ=YEARLY;BYDAY=SU;BYSETPOS=2', 'Every year on Sunday'],
-        ['FREQ=YEARLY;BYMONTH=5;BYWEEKNO=20;BYDAY=TU;BYSETPOS=1', 'Every May on Tuesday in week 20'],
-        ['FREQ=YEARLY;BYMONTH=5,6;BYDAY=SU;BYSETPOS=2', 'Every May and June on Sunday'],
     ])('%s keeps its words', (rrule, text) => {
+        expect(rruleToText(rrule, null)).toBe(text);
+    });
+
+    test.each([
+        ['FREQ=MONTHLY;BYDAY=TU,TH;BYSETPOS=-1', 'Every month'],
+        ['FREQ=MONTHLY;BYDAY=2TU;BYSETPOS=1', 'Every month'],
+        ['FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1', 'Every month'],
+        ['FREQ=MONTHLY;BYMONTHDAY=1,2;BYDAY=TU;BYSETPOS=1', 'Every month'],
+        ['FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,TH;BYSETPOS=1;COUNT=5', 'Every 2 weeks for 5 times'],
+        ['FREQ=YEARLY;BYDAY=SU;BYSETPOS=2', 'Every year'],
+        ['FREQ=YEARLY;BYMONTH=5;BYYEARDAY=130,140;BYDAY=TU;BYSETPOS=1', 'Every May'],
+        ['FREQ=YEARLY;BYMONTH=5;BYWEEKNO=20;BYDAY=TU;BYSETPOS=1', 'Every May'],
+        ['FREQ=YEARLY;BYMONTH=5,6;BYDAY=SU;BYSETPOS=2', 'Every May and June'],
+    ])('%s leaves out days whose position it has no words for', (rrule, text) => {
         expect(rruleToText(rrule, null)).toBe(text);
     });
 });
