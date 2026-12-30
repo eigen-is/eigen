@@ -134,7 +134,7 @@ There is no locale. A point is the decimal sign, a comma groups thousands and mo
 | `2024/6/15` | the day | `yyyy-MM-dd` |
 | `25:00` | 25 hours | `[h]:mm` |
 
-**A currency always brings two decimals.** Google and Excel bring none for a typed €5. Then 7.50 typed over it shows €8, and a sum of €5 and €7.50 shows €13. The signs are the engine's: `$`, `£`, `¥` and Unicode's currency block, `€` and `₹` among them. A currency by its letters, such as `5 EUR`, is text.
+**A currency always brings two decimals.** Google and Excel bring none for a typed €5. Then 7.50 typed over it shows €8, and a sum of €5 and €7.50 shows €13. The signs are the engine's: `$`, `£`, `¥`, `฿`, `৳` and Unicode's currency block, `€` and `₹` among them. A currency by its letters, such as `5 EUR`, is text.
 
 These stay text, as a wrong guess changes what the person typed:
 
