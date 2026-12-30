@@ -93,7 +93,12 @@ function PasswordStrength({ strength }: { strength: number }) {
     const [label, color] = strength < 0.4 ? STRENGTHS[0] : strength < 0.7 ? STRENGTHS[1] : STRENGTHS[2];
     return (
         <div className="space-y-1.5">
-            <Progress value={strength * 100} className="h-1.5" indicatorClassName={color} />
+            <Progress
+                aria-label="Password strength"
+                value={strength * 100}
+                className="h-1.5"
+                indicatorClassName={color}
+            />
             <div className="flex justify-between text-xs text-muted-foreground">
                 <span>Password strength</span>
                 <span>{label}</span>

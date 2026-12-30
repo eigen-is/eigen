@@ -1,5 +1,7 @@
 // shadcn's Progress on Radix: a horizontal bar that fills to a value from 0 to 100, such as an upload's
-// progress. indicatorClassName is our own prop, so a caller can color the fill.
+// progress. Every caller names its bar for a screen reader, which reads the value as a percentage. A null
+// value draws an empty bar and gives no percentage, for progress nobody knows. indicatorClassName is our own
+// prop, so a caller can color the fill.
 
 import { cn } from '@workspace/ui/lib/utils';
 import { Progress as ProgressPrimitive } from 'radix-ui';
@@ -10,10 +12,11 @@ function Progress({
     value,
     indicatorClassName,
     ...props
-}: React.ComponentProps<typeof ProgressPrimitive.Root> & { indicatorClassName?: string }) {
+}: React.ComponentProps<typeof ProgressPrimitive.Root> & { 'aria-label': string; indicatorClassName?: string }) {
     return (
         <ProgressPrimitive.Root
             data-slot="progress"
+            value={value}
             className={cn('bg-primary/20 relative h-2 w-full overflow-hidden rounded-full', className)}
             {...props}
         >

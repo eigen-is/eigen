@@ -559,7 +559,6 @@
     "packages/ui/src/test/components/select-focus.test.tsx": 1,
     "packages/ui/src/test/components/shadow-content.test.tsx": 2,
     "packages/ui/src/test/components/tooltip.test.tsx": 2,
-    "packages/ui/src/test/components/upload-provider/upload-provider.test.tsx": 1,
     "packages/ui/src/test/components/user/collapsible-user-list.test.tsx": 2,
     "packages/ui/src/test/components/user/person-list.test.tsx": 5,
     "packages/ui/src/test/components/user/team-menu-button.test.tsx": 1,

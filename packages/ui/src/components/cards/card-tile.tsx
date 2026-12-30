@@ -88,6 +88,7 @@ export function CardTile({
                     {total > 0 && (
                         <div className="mt-2 flex items-center gap-2 opacity-60">
                             <Progress
+                                aria-label="Checklist"
                                 value={(checked / total) * 100}
                                 className="flex-1 h-1 bg-current/20"
                                 indicatorClassName="bg-current"

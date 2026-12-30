@@ -35,6 +35,7 @@ export function UploadContainer({ uploads, onCancel }: UploadContainerProps) {
                             )}
                         </div>
                         <Progress
+                            aria-label={upload.filename}
                             value={upload.progress}
                             className={cn(upload.status === 'error' && 'bg-destructive/20')}
                         />
