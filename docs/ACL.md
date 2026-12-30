@@ -227,12 +227,12 @@ PK: `(fromUserId, targetIdentifier)`. No share data, just the pair. The update p
 
 - **Guest signs in**: every successful OTP verification ([GUEST-ACCESS.md](GUEST-ACCESS.md))
 - **Team member added**: `organizationHooks.afterAddTeamMember` on the `organization()` plugin in `apps/api/src/lib/auth/auth.ts`, and the org join itself for the default team, since `addMember` skips that hook ([ORGANISATIONS-AND-TEAMS.md](ORGANISATIONS-AND-TEAMS.md#every-new-user-joins-the-default-team))
-- **Deleted member restored from a backup**: `restoreHome` (`apps/api/src/lib/backup/restore.ts`), for each team they are back in, since the rows it inserts pass no hook ([BACKUP.md](BACKUP.md#a-restore-never-grants-privilege))
+- **Member restored from a backup**: `restoreHome` (`apps/api/src/lib/backup/restore.ts`), for each of their teams, since the restored home lacks what those teams were given after the backup ([BACKUP.md](BACKUP.md#a-restore-deletes-nothing-and-writes-identity-last))
 
 Each trigger calls `reconcileShares(user, teamId?)` (`apps/api/src/lib/share/reconciliation.ts`), which reads the registry for the user's own reference, or for the `team_<id>` it is given. The registry holds a user's own reference only for a guest, whose reference is their address. A new member's account waits for no share, since a share names a member by an id that exists only once the account does. Per source it asks the owner's home, through the home relay's `getFromHomes`:
 
 1. `'drive:shared-with'`: shared drive paths
-2. `'calendar:shared-with'`: shared calendar entries, with the strongest permission the user holds by their id or through any of their teams. A member who joins a team may hold a share by name already, so asking for the team alone would store a weaker permission. A calendar share names a member or a team and never an address ([CALENDAR.md](CALENDAR.md#sharing-is-pushed-and-team-calendars-are-off-by-default)), so only a team join pulls calendars.
+2. `'calendar:shared-with'`: shared calendar entries, with the strongest permission the user holds by their id or through any of their teams. A member who joins a team may hold a share by name already, so asking for the team alone would store a weaker permission. A calendar share names a member or a team and never an address ([CALENDAR.md](CALENDAR.md#sharing-is-pushed-and-team-calendars-are-off-by-default)), so only a team join or a restore pulls calendars.
 
 The drive read (`Drive.getAllSharedWith`) includes paths in the trash, because a restore pushes nothing: a newcomer who arrives while a shared path or a folder above it is in the trash gets the row and the notice then, and the path shows in **Shared with me** from the restore on. Every other reader of the owner's shared paths, such as `/shared/by-me` and `Drive.getSharedWith`, leaves trashed paths out.
 

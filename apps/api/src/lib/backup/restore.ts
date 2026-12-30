@@ -140,11 +140,11 @@ export async function restoreHome(
     // missing, so a failure here fails the job with the home restored, and a retry finishes it.
     if (identity.authRows) restoreAuthRows(ownerId, identity.authRows);
     for (const target of identity.shares) await addRegistryEntry(ownerId, target);
-    // The restored team rows passed no auth hook, so what the teams were given since the backup is fetched here.
-    const restored = identity.authRows && (await getUserById(ownerId));
-    if (restored) {
+    // The home came back without what the user's teams were given since the backup.
+    const user = await getUserById(ownerId);
+    if (user) {
         const { teamIds } = await getMemberships(ownerId);
-        for (const teamId of teamIds) await reconcileShares(restored, teamId);
+        for (const teamId of teamIds) await reconcileShares(user, teamId);
     }
     onProgress?.('done', 1, 1);
 }

@@ -215,7 +215,7 @@ describe('Backup restore of the identity an archive carries', () => {
         expect((await readMounts()).status).toBe(401);
     });
 
-    test('what a team was given since the backup reaches a restored member of it', async () => {
+    test('what a team was given since the backup reaches a restored member, deleted or not', async () => {
         const ctx = await getTestContext();
         const { id: aliceId } = ctx.alice.user;
         const member = await createTestUser(emailOf('teammate'), PASSWORD, 'Auth Rows Teammate');
@@ -234,11 +234,13 @@ describe('Backup restore of the identity an archive carries', () => {
             add: [{ id: teamOwnerId(teamId), read: true, write: false }],
         });
 
-        await restoreHome(artifact, member.id, `auth-rows-teammate-${crypto.randomUUID()}`);
+        // The first restore brings the account back, and the second replaces the home of a member who is here.
+        for (const round of ['deleted', 'present']) {
+            await restoreHome(artifact, member.id, `auth-rows-teammate-${round}-${crypto.randomUUID()}`);
+            const shared = await (await getHome(member.id)).drive.getSharedPathsWithMe();
+            expect({ round, ids: shared.map((path) => path.id) }).toEqual({ round, ids: [folder.id] });
+        }
         rmSync(join(getBackupsDir(), artifact), { force: true });
-
-        const shared = await (await getHome(member.id)).drive.getSharedPathsWithMe();
-        expect(shared.map((path) => path.id)).toEqual([folder.id]);
     });
 
     test("another user's API key in the archive is dropped, so no key is planted for them", async () => {
