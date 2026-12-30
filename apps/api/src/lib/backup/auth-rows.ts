@@ -16,6 +16,7 @@ import {
     formerMember,
     member,
     organization,
+    session,
     team,
     teamMember,
     twoFactor,
@@ -85,6 +86,8 @@ export function restoreAuthRows(ownerId: string, archive: BackupAuthRows): void 
     // One transaction for the whole identity. A clash on a later row would otherwise leave a user who exists
     // but cannot sign in, and the next attempt would find that user and return early.
     db.transaction((tx) => {
+        // A sign-in that ran during the delete can leave a session, and it would pass the deactivation.
+        tx.delete(session).where(eq(session.userId, ownerId)).run();
         for (const spec of AUTH_TABLES) {
             const ownerKey = ownerKeyOf(spec);
             let membership = false;

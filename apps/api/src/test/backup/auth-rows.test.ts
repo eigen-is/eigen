@@ -10,6 +10,7 @@ import {
     formerMember as formerMemberScheme,
     mailAddress as mailAddressScheme,
     member as memberScheme,
+    session as sessionScheme,
     twoFactor as twoFactorScheme,
     user as userScheme,
 } from '../../../auth-schema';
@@ -238,6 +239,22 @@ describe('Backup restore of the identity an archive carries', () => {
         const restoredAt = new Date('2031-05-04T09:00:00Z');
         await deleteAndRestore(member.id, artifact, restoredAt);
         expect((await getUserById(member.id))?.deactivatedAt).toEqual(restoredAt);
+    });
+
+    test('a session left behind by a sign-in during the delete does not open the restored account', async () => {
+        const member = await createTestUser(emailOf('session'), PASSWORD, 'Auth Rows Session');
+        const readMounts = () => authedRequest(member.sessionToken, `/drive/${member.id}/mounts`);
+        expect((await readMounts()).status).toBe(200);
+        const artifact = await backupWithAuthRows(member.id, new Date());
+        const db = getAuthDrizzleDb();
+        const sessions = db.select().from(sessionScheme).where(eq(sessionScheme.userId, member.id)).all();
+        expect((await authedRequest(admin, `/settings/user/${member.id}`, { method: 'DELETE' })).status).toBe(200);
+        db.insert(sessionScheme).values(sessions).run();
+
+        await restoreHome(artifact, member.id, `auth-rows-session-${crypto.randomUUID()}`);
+        rmSync(join(getBackupsDir(), artifact), { force: true });
+
+        expect((await readMounts()).status).toBe(401);
     });
 
     test("another user's API key in the archive is dropped, so no key is planted for them", async () => {
