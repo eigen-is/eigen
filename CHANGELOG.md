@@ -16,10 +16,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Tables in Docs** — a table no longer fills up with empty columns when several people add rows, columns and text at the same moment
 - **Moving pictures and shapes** — in Docs, Sheets, Slides and Vector, a click with a shaky hand no longer moves what you click. In Sheets, the arrow keys move a selected picture or chart 1 pixel, or 5 with Shift
 - **Names with accents** — in address fields, chat mentions, comments and Admin, typing zoe also finds Zoë
-
-### Fixed
-
-- **Split text in Sheets** — splitting a column no longer rewrites cells that hold no separator, keeping their exact numbers, formulas and formats
+- **Split text in Sheets** — a cell without the separator keeps its exact number, its formula and its format. Before, a long number lost its last digits and a formula became its result. Thanks to [Jeba Kishore J](https://github.com/jebakishore509-sys)
 
 ## [0.6.0] - 2026-12-29
 
