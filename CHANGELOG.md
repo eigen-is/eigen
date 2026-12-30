@@ -11,7 +11,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
-- **Pictures while others edit** — in Docs and Sheets, moving or resizing a picture or chart no longer undoes what someone else changed on it meanwhile, and a picture no longer sticks to the mouse after you switch windows
+- **Pictures while others edit** — in Docs and Sheets, resizing a picture or chart no longer undoes what someone else changed on it meanwhile, and in Sheets neither does moving one
 - **Names with accents** — in address fields, chat mentions, comments and Admin, typing zoe also finds Zoë
 
 ## [0.6.0] - 2026-12-29
