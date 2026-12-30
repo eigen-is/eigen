@@ -5,6 +5,7 @@
 
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { nextTask } from '@workspace/ui/test/pointer-press';
 import { stored } from '../../document';
 
 const window = installHappyDom();
@@ -70,14 +71,12 @@ afterAll(() => {
     draws.mockRestore();
 });
 
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-
 // The watcher lives as long as the page, so each test ends with the set ready and the watcher idle.
 let unmount = async () => {};
 afterEach(async () => {
     await unmount();
     ready.resolve();
-    await settle();
+    await nextTask();
     clears.mockClear();
 });
 
@@ -104,13 +103,13 @@ async function mountGrid() {
 test('faces that arrive while the set still loads clear the measure caches once and redraw the grid once', async () => {
     await mountGrid();
     faces[0].resolve();
-    await settle();
+    await nextTask();
     faces[1].resolve();
-    await settle();
+    await nextTask();
     expect(draws).not.toHaveBeenCalled();
 
     ready.resolve();
-    await settle();
+    await nextTask();
     expect(clears).toHaveBeenCalledTimes(1);
     expect(draws).toHaveBeenCalledTimes(1);
 });
@@ -120,7 +119,7 @@ test('a face that fails to load redraws the grid too', async () => {
     await mountGrid();
     faces[1].reject();
     ready.resolve();
-    await settle();
+    await nextTask();
     expect(clears).toHaveBeenCalledTimes(1);
     expect(draws).toHaveBeenCalledTimes(1);
 });
@@ -130,7 +129,7 @@ test('a face that arrives after the grid is gone redraws nothing', async () => {
     await unmount();
     faces[0].resolve();
     ready.resolve();
-    await settle();
+    await nextTask();
     expect(draws).not.toHaveBeenCalled();
 });
 
@@ -151,7 +150,7 @@ test('a listener that unsubscribed is not called', async () => {
     stop();
     faces[0].resolve();
     ready.resolve();
-    await settle();
+    await nextTask();
     expect(calls).toBe(0);
 });
 
@@ -161,7 +160,7 @@ test('one settled face clears the caches once and calls each listener once', asy
     faces[0].resolve();
     faces[1].resolve();
     ready.resolve();
-    await settle();
+    await nextTask();
     expect(clears).toHaveBeenCalledTimes(1);
     expect(calls).toEqual([1, 1]);
     for (const stop of stops) stop();

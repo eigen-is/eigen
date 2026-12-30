@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CalendarEvent, ImipMethod } from '@workspace/lib/types/calendar';
 import { SSEventType } from '@workspace/lib/types/sse';
 import {
@@ -22,7 +23,6 @@ import { ctagOf, drawnFrom, receiveMailed, storedEvents } from '../calendar-test
 import { davRequest } from '../dav-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import { VTIMEZONE_NEW_YORK, vcal, veventOf } from '../ics-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, authedRequest, call, collectSSE, freshUser, getTestContext } from '../setup';
 import { eventually, findOrFail, present } from '../wait-test-helpers';

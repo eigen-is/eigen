@@ -2,7 +2,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test }
 import { existsSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import type { TeamAddress } from '@workspace/lib/types/settings';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { LocalFilesystem } from '../../lib/core';
 import { openZip } from '../../lib/core/zip';
@@ -12,14 +11,13 @@ import { evictHome } from '../../lib/home/get-home';
 import { zipFolderPaths } from '../../lib/mail/mail-export';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { STALL_BOUND_MS, settlesWithin } from '../fault-storage-helpers';
-import { boxDir, mailboxRows, makeEml, seedMaildirFile, seedMaildirFolder } from '../mail-test-helpers';
+import { boxDir, mailboxRows, makeEml, seedMaildirFile, seedMaildirFolder, setAddress } from '../mail-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
     app,
     authedRequest,
-    call,
     createTeam,
     freshAddress,
     freshUser,
@@ -165,11 +163,6 @@ function zipDates(zip: Buffer): Map<string, Date> {
         at = nameEnd + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32);
     }
     return dates;
-}
-
-async function setAddress(teamId: string, address: string, mailbox: boolean): Promise<void> {
-    const body: TeamAddress = { address, mailbox, internalOnly: false };
-    expect((await call(ctx.alice.user, 'PUT', `/team/${teamOwnerId(teamId)}/address`, body)).status).toBe(200);
 }
 
 // A team with a mailbox of its own and `member` in it.

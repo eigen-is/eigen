@@ -1,13 +1,13 @@
 // A reader's text width on a page-less doc: Narrow until they choose, what they chose read back from their settings
 // or, before those load, from this browser's copy, and a choice saved to their settings at once.
 import { afterAll, describe, expect, mock, test } from 'bun:test';
-import { QueryClient } from '@tanstack/react-query';
 import type { UserSettings } from '@workspace/lib/types/settings';
 import { docsTextWidth } from '@workspace/lib/types/settings';
 import { deepMerge } from '../../../../core/deep-merge';
 import { spaceKeys } from '../../../../core/space/hooks/keys';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
+import { settingsClient } from '../../../settings-client';
 
 installHappyDom();
 
@@ -46,12 +46,6 @@ afterAll(() => {
 const { useDocsTextWidth } = await import('../../../../core/docs/hooks/use-docs-text-width');
 const { act } = await import('react');
 
-function client(settings?: UserSettings): QueryClient {
-    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-    if (settings) queryClient.setQueryData(spaceKeys.settings(OWNER), settings);
-    return queryClient;
-}
-
 describe('docsTextWidth', () => {
     test('is Narrow for settings that never chose one, or chose one this build does not know', () => {
         expect(docsTextWidth(undefined)).toBe('narrow');
@@ -67,7 +61,7 @@ describe('useDocsTextWidth', () => {
         window.localStorage.clear();
         saved.length = 0;
         stored = { docsView: { textWidth: 'medium' } };
-        const queryClient = client(stored);
+        const queryClient = settingsClient(OWNER, stored);
         const first = await renderHook(() => useDocsTextWidth(), queryClient);
         expect(first.latest.textWidth).toBe('medium');
         await act(async () => {
@@ -79,7 +73,7 @@ describe('useDocsTextWidth', () => {
 
         // Before the settings load, the browser's copy of the last choice draws the column.
         stored = {};
-        const reopened = await renderHook(() => useDocsTextWidth(), client());
+        const reopened = await renderHook(() => useDocsTextWidth(), settingsClient(OWNER));
         expect(reopened.latest.textWidth).toBe('wide');
         await reopened.unmount();
     });
@@ -87,7 +81,7 @@ describe('useDocsTextWidth', () => {
     test("the loaded settings replace this browser's copy, so another device's choice draws first on the next open", async () => {
         window.localStorage.clear();
         stored = {};
-        const before = await renderHook(() => useDocsTextWidth(), client());
+        const before = await renderHook(() => useDocsTextWidth(), settingsClient(OWNER));
         await act(async () => {
             before.latest.setTextWidth('wide');
         });
@@ -95,10 +89,10 @@ describe('useDocsTextWidth', () => {
 
         // Chosen on another device meanwhile.
         stored = { docsView: { textWidth: 'medium' } };
-        const loaded = await renderHook(() => useDocsTextWidth(), client(stored));
+        const loaded = await renderHook(() => useDocsTextWidth(), settingsClient(OWNER, stored));
         expect(loaded.latest.textWidth).toBe('medium');
         await loaded.unmount();
-        const reopened = await renderHook(() => useDocsTextWidth(), client());
+        const reopened = await renderHook(() => useDocsTextWidth(), settingsClient(OWNER));
         expect(reopened.latest.textWidth).toBe('medium');
         await reopened.unmount();
     });
@@ -108,7 +102,7 @@ describe('useDocsTextWidth', () => {
         window.localStorage.clear();
         // A docsView with a second preference, such as one a newer build added.
         stored = JSON.parse('{"docsView":{"textWidth":"medium","outline":true}}');
-        const queryClient = client(stored);
+        const queryClient = settingsClient(OWNER, stored);
         let drawn: UserSettings | undefined;
         onPut = () => {
             drawn = queryClient.getQueryData(spaceKeys.settings(OWNER));
@@ -125,7 +119,7 @@ describe('useDocsTextWidth', () => {
     test('is Narrow with nothing stored or cached', async () => {
         window.localStorage.clear();
         stored = {};
-        const { latest, unmount } = await renderHook(() => useDocsTextWidth(), client());
+        const { latest, unmount } = await renderHook(() => useDocsTextWidth(), settingsClient(OWNER));
         expect(latest.textWidth).toBe('narrow');
         await unmount();
     });

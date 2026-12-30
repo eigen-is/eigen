@@ -44,7 +44,7 @@ import {
     someSheet,
 } from './batches';
 import type { Book, Random } from './book-fixtures';
-import { below, randomOf } from './book-fixtures';
+import { below, randomOf, sheetOf } from './book-fixtures';
 import { bytes } from './bytes';
 import type { Model } from './model';
 import { modelAfter, modelOf } from './model';
@@ -53,28 +53,27 @@ import { LAST_COLUMN, LAST_ROW, outcomeOf } from './room-fixtures';
 const LINK = { type: 'webpage', address: 'https://eigen.is' } as const;
 const RICH: Run[] = [{ v: 'bold ', bl: 1 }, { v: 'plain' }];
 
-function sheetOf(id: string, order: string, part: Partial<ListedSheet> = {}): ListedSheet {
-    const fields = { name: id, order };
-    return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
-}
-
 // Two sheets; the first holds a linked cell at (4, 4), a rich cell at (5, 5), a filter with a column, a merge and a comment.
 function twoSheets(part: Partial<ListedSheet> = {}): Book {
-    const a = sheetOf('a', 'a0', {
-        cells: [
-            [0, 0, { v: 1 }],
-            [4, 4, { v: 'linked', link: LINK }],
-            [5, 5, { s: RICH }],
-        ],
-        records: {
-            merge: { m: { rect: [20, 0, 21, 1] } },
-            filter: { f: { rect: [30, 0, 40, 3] } },
-            filterColumn: { k: { filter: 'f', column: 1, rows: [] } },
-            comment: { c: { row: 3, column: 1 } },
+    const a = sheetOf(
+        'a',
+        { order: 'a0' },
+        {
+            cells: [
+                [0, 0, { v: 1 }],
+                [4, 4, { v: 'linked', link: LINK }],
+                [5, 5, { s: RICH }],
+            ],
+            records: {
+                merge: { m: { rect: [20, 0, 21, 1] } },
+                filter: { f: { rect: [30, 0, 40, 3] } },
+                filterColumn: { k: { filter: 'f', column: 1, rows: [] } },
+                comment: { c: { row: 3, column: 1 } },
+            },
+            ...part,
         },
-        ...part,
-    });
-    return bookFrom({ g: 1, now: 45_000, seed: 3, computed: false, sheets: [a, sheetOf('b', 'a1')] });
+    );
+    return bookFrom({ g: 1, now: 45_000, seed: 3, computed: false, sheets: [a, sheetOf('b', { order: 'a1' })] });
 }
 
 const landed = (book: Workbook, ops: readonly Op[]) => outcomeOf(() => applyOps(book, ops));
@@ -427,7 +426,7 @@ describe('engine/book/commutes — commutes', () => {
         test.each<[string, Op]>([
             ['lines', { kind: 'lines', sheet: 'b', rows: true, insert: true, spans: [[0, 0]] }],
             ['move', { kind: 'move', sheet: 'b', from: [0, 0, 1, 1], toSheet: 'b', toRow: 4, toColumn: 4 }],
-            ['sheet', sheetAdd([sheetOf('n', 'a7')])],
+            ['sheet', sheetAdd([sheetOf('n', { order: 'a7' })])],
         ])('a %s op on either side, against anything', (_, op) => {
             const book = new Workbook(twoSheets());
             const other = input([[50, 50, { v: 1 }]]);
@@ -655,7 +654,7 @@ describe('engine/book/commutes — commutes', () => {
                 const stripes = formats - BAND_WEIGHT - links * 5 * EXTRA_WEIGHT;
                 const bands = stripes > 0 ? [0, stripes] : [];
                 for (let row = 0; row < stripes; row += 1) bands.push(row, row % 2 === 0 ? 1 : 0);
-                return sheetOf('pad', 'z9', { cells, looks: [{ bl: 1 }], bands });
+                return sheetOf('pad', { order: 'z9' }, { cells, looks: [{ bl: 1 }], bands });
             };
             for (let seed = first; seed <= last; seed += 1) {
                 const random = randomOf(seed * 49_979_687);

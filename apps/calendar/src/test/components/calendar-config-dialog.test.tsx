@@ -1,12 +1,13 @@
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { EIGEN_ACCENT_COLORS_SHUFFLED } from '@workspace/lib/constants/colors';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
 import type { Contact, ContactSuggestion } from '@workspace/lib/types/contact';
 import type { Person } from '@workspace/lib/types/public';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { click, nextTask } from '@workspace/ui/test/pointer-press';
 import { pressEnter } from '@workspace/ui/test/press-enter';
-import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // Team ids as the server makes them, so each team's owner id is a reference.
@@ -149,13 +150,6 @@ const nameField = () => {
     if (!(input instanceof HTMLInputElement)) throw new Error('the dialog has no name field');
     return input;
 };
-const click = (target: HTMLButtonElement | undefined) =>
-    act(async () => {
-        if (!target) throw new Error('nothing to click');
-        target.click();
-    });
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-
 test('Edit calendar keeps the dialog contract', async () => {
     await expectFormContract({
         kind: 'dialog',
@@ -178,14 +172,14 @@ test('New calendar says Create, refuses a name of only spaces under the field, t
 
     await type(nameField(), '   ');
     await act(async () => pressEnter(nameField()));
-    await settle();
+    await nextTask();
     expect(dialog?.querySelector('[data-slot="field-error"]')?.textContent).toBe('Add a name');
     expect(createCalendar.mutateAsync).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
 
     await type(nameField(), ' Gym ');
     await click(button(dialog, 'Create'));
-    await settle();
+    await nextTask();
     expect(createCalendar.mutateAsync.mock.calls).toEqual([
         [{ name: 'Gym', color: EIGEN_ACCENT_COLORS_SHUFFLED[3].value }],
     ]);
@@ -198,7 +192,7 @@ test('a person typed but not added is shared with on Save', async () => {
     await open(calendar({}));
     await type(shareField(), 'bea@example.org');
     await click(button(dialogTitled('Edit calendar'), 'Save'));
-    await settle();
+    await nextTask();
     expect(updateCalendar.mutateAsync.mock.calls.at(-1)?.[0]).toMatchObject({
         shares: [
             { targetId: ADA, permission: 'read' },
@@ -215,7 +209,7 @@ test('your own address is refused under the share field, and Save stays open wit
     const message = () => dialogTitled('Edit calendar')?.querySelector('[data-slot="field-error"]')?.textContent;
     expect(message()).toBe('You cannot share a calendar with yourself');
     await click(button(dialogTitled('Edit calendar'), 'Save'));
-    await settle();
+    await nextTask();
     expect(updateCalendar.mutateAsync).not.toHaveBeenCalled();
     expect(message()).toBe('You cannot share a calendar with yourself');
     expect(document.activeElement).toBe(shareField());
@@ -232,7 +226,7 @@ test('your own address typed with the letters of its domain is yours', async () 
 
 test("a listed member's address today is refused under the share field, as she is in the list already", async () => {
     await open(calendar({}));
-    await settle();
+    await nextTask();
     await type(shareField(), 'Ada@test.eigen.is');
     await act(async () => pressEnter(shareField()));
     const message = dialogTitled('Edit calendar')?.querySelector('[data-slot="field-error"]')?.textContent;
@@ -246,7 +240,7 @@ test('Edit calendar starts from the calendar, and a rename leaves out the shares
     expect(nameField().value).toBe('Work');
     await type(nameField(), 'Office');
     await click(button(dialog, 'Save'));
-    await settle();
+    await nextTask();
     expect(updateCalendar.mutateAsync.mock.calls).toEqual([[{ id: 'work', name: 'Office', color: '#3b82f6' }]]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
@@ -257,7 +251,7 @@ test('a save the server refuses keeps the dialog open, with no unhandled rejecti
     });
     await open(calendar({}));
     await click(button(dialogTitled('Edit calendar'), 'Save'));
-    await settle();
+    await nextTask();
     expect(updateCalendar.mutateAsync).toHaveBeenCalledTimes(1);
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(button(dialogTitled('Edit calendar'), 'Save')?.disabled).toBe(false);
@@ -281,7 +275,7 @@ test('Delete asks on top of the open dialog, a cancel keeps the edits, and a yes
 
     await click(button(dialogTitled('Edit calendar'), 'Delete calendar'));
     await click(button(dialogTitled('Delete calendar'), 'Delete'));
-    await settle();
+    await nextTask();
     expect(deleteCalendar.mutateAsync.mock.calls).toEqual([['work']]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
     expect(dialogs()).toEqual([]);
@@ -330,7 +324,7 @@ test('a calendar shared with a former member shows her as deleted, and another s
     expect(field('Anna Jansen (deleted)').getAttribute('role')).toBe('combobox');
     await type(shareField(), 'bea@example.org');
     await click(button(dialogTitled('Edit calendar'), 'Save'));
-    await settle();
+    await nextTask();
     expect(updateCalendar.mutateAsync.mock.calls).toEqual([
         [
             {
@@ -362,7 +356,7 @@ test('a member picked in the share field is shared with by reference', async () 
             ?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
     });
     await click(button(dialogTitled('Edit calendar'), 'Save'));
-    await settle();
+    await nextTask();
     expect(updateCalendar.mutateAsync.mock.calls.at(-1)?.[0]).toMatchObject({
         shares: [
             { targetId: ADA, permission: 'read' },
@@ -383,7 +377,7 @@ test('a contact card with your own address is not suggested in the share field',
     });
     contactCards = [card('me', 'Me', 'me@test.eigen.is'), card('mei', 'Mei', 'mei@example.org')];
     await open(calendar({}));
-    await settle();
+    await nextTask();
     await type(shareField(), 'me');
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
 

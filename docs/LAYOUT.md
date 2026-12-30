@@ -236,7 +236,7 @@ Dropdown menus, their submenus, context menus, selects, popovers, bar menus and 
 
 ## The app bar's menus are one Radix Menubar
 
-**The menus at the left of a document app's bar are one shadcn `Menubar`, each menu an `AppBarMenu`.** They are non-modal, as Google's are: a press outside closes the menu and also reaches what is under it, so it focuses an input or selects a cell. Where that press would change something, it only closes the menu: the canvas and a formula being composed ask `pressClosesMenu` (`menubar.tsx`) on their pointerdown, which runs before Radix closes the menu. The icon row's dropdowns and the share kebab are `modal={false}` for the same reason.
+**The menus at the left of a document app's bar are one shadcn `Menubar`, each menu an `AppBarMenu`.** They are non-modal, as Google's are: a press outside closes the menu and also reaches what is under it, so it focuses an input or selects a cell. Where that press would change something, it only closes the menu: the canvas and a formula being composed ask `pressClosesMenu` (`menubar.tsx`) on their pointerdown, which runs before Radix closes the menu. A press on a handle of the selection closes the menu and drags the handle, as nobody hits one by accident. The icon row's dropdowns and the share kebab are `modal={false}` for the same reason.
 
 The rows are the same `DropdownMenu*` rows every menu uses. Radix gives each kind of menu its own contexts, so `MenubarContent` wraps its rows in `MenuRows`, which hands them the Menubar's parts. One row such as `ChoiceMenuSub` then serves a bar menu and a context menu alike.
 
@@ -402,7 +402,9 @@ A menu row's icon gap lives in the item primitives (`gap-4`); never add `mr-*` o
 
 Reordering in place (a stickies column, the slides rail) uses `@dnd-kit`. Dragging between lists, onto a sidebar target, or to and from the OS uses native HTML5 drag (`useListDrag`, `useListDropTarget`, `useFileDropTarget`), because dnd-kit never sees an OS file drop and only the native path carries the drag type across lists.
 
-Placing and resizing a handle or block that follows one pointer uses `usePointerDrag` from `packages/ui/src/hooks/`: it follows the pointer under pointer capture, and Escape or a cancelled pointer cancels. dnd-kit has no resize. `ObjectTransform` keeps its own lifecycle, since Alt and Shift reshape a resize mid-drag. dnd-kit's sensors, `useDragScroll` and `usePointerDrag`'s default read one `DRAG_THRESHOLD_PX` from `@workspace/lib/constants/drag`, the travel before a press becomes a drag. Vector's handles pass a smaller threshold of their own, since a handle drag goes live almost at once.
+Placing and resizing a handle or block that follows one pointer uses `usePointerDrag` from `packages/ui/src/hooks/`: it takes the main button and follows the pointer under pointer capture. Escape, a cancelled pointer or an unmount cancels, and a window that loses the focus lands the drag where it is, because the browser may drop the release. A press that has not moved yet is dropped then, since only a release makes a click. dnd-kit has no resize. Alt or Shift, pressed or let go while the pointer rests, calls `move` again at the same place, because both reshape a resize. The grips of `ObjectTransform` run on it too. dnd-kit's sensors, `useDragScroll` and `usePointerDrag`'s default read one `DRAG_THRESHOLD_PX` from `@workspace/lib/constants/drag`, the travel before a press becomes a drag. Vector's handles pass a smaller threshold of their own, since a handle drag goes live almost at once.
+
+The hook prevents the press it takes and lets it go on up the page, because an open menu closes only on a press that reaches the document. So a prevented press means it is taken: a surface around a handle, such as the canvas, a figure's box in Docs or the sheet's cells, leaves it alone. A new surface that forgets this starts a second gesture on the same press.
 
 ## Hover-revealed affordances rest visible on touch
 

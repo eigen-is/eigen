@@ -37,7 +37,7 @@ export async function uploadAvatar(contacts: Contacts, file: File): Promise<stri
     const buffer = Buffer.from(await file.arrayBuffer());
     const encode = async (format: EmbedFormat | 'webp') => {
         const options = { ...AVATAR_PREVIEW, format };
-        const image = await generateImagePreview(buffer, file.type, file.name, '', 'avatar', options);
+        const image = await generateImagePreview(buffer, file.type, file.name, 'avatar', options);
         if (!image) throw new ApiError(400, 'Failed to generate avatar thumbnail');
         return image;
     };
@@ -116,7 +116,7 @@ export async function deriveCardPhotoCache(
     if (!(await contacts.storage.exists(path))) {
         const mediaType = photo.mediaType ?? 'image/jpeg';
         const bytes = Buffer.from(photo.bytes);
-        const image = await generateImagePreview(bytes, mediaType, 'avatar', '', 'avatar', AVATAR_PREVIEW);
+        const image = await generateImagePreview(bytes, mediaType, 'avatar', 'avatar', AVATAR_PREVIEW);
         if (!image) return '';
         await contacts.storage.write(path, image.data);
         contacts.avatarsBytes += image.data.byteLength;

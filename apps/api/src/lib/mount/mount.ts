@@ -1089,6 +1089,12 @@ export class Mount {
         return this.locks.tryWithPath(pathId, fn);
     }
 
+    // One sharing change or removal of a path at a time. Its holder takes the locks below and the path lock, so a holder
+    // of one of those never waits for it.
+    public async withAclLock<T>(pathId: string, fn: () => Promise<T>): Promise<T> {
+        return this.locks.withPath(`acl:${pathId}`, fn);
+    }
+
     // Only a name path moves under a write, so off `local` the tree lock is no lock. A holder never takes it again: a
     // shared lock inside a shared one deadlocks once an exclusive waits.
     public async withTreeShared<T>(fn: () => Promise<T>): Promise<T> {

@@ -1,8 +1,8 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { InviteResult } from '@workspace/lib/types';
 import { getHome } from '../../lib/home';
 import { mailing } from '../mail-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,

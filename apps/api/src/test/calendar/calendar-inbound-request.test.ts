@@ -3,6 +3,7 @@ import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
 import * as contentLine from '@workspace/lib/content-line';
 import { countCalls } from '@workspace/lib/test/count-calls';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Attendee, CalendarEvent } from '@workspace/lib/types/calendar';
 import * as validation from '@workspace/lib/validation';
 import ICAL from 'ical.js';
@@ -22,7 +23,6 @@ import {
 import { cpuClock } from '../cpu-time';
 import type { TestHome } from '../home-test-helpers';
 import { vcal } from '../ics-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import { findOrFail } from '../wait-test-helpers';
 
 const ORG = 'organizer@external.com';
@@ -193,10 +193,13 @@ describe('inbound iMIP REQUEST', () => {
         await receiveMailed(calendar, parsedOf(request()), ORG);
 
         // A co-attendee re-sending the same series must not take the invitation over.
-        await receiveMailed(calendar, parsedOf(request(['SEQUENCE:9'], OTHER)), OTHER);
+        // Newer than the copy, so only its organizer refuses it.
+        const takeover = request([], OTHER).replace('SEQUENCE:2', 'SEQUENCE:9').replace('Quarterly review', 'Mine now');
+        await receiveMailed(calendar, parsedOf(takeover), OTHER);
 
         const rows = await calendar.getEventsByUid(UID);
         expect(rows).toHaveLength(1);
+        expect(rows[0].title).toBe('Quarterly review');
         expect(rows[0].data?.organizer?.email).toBe(ORG);
         expect(rows[0].sequence).toBe(2);
     });

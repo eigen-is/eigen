@@ -1,9 +1,10 @@
 // Uploading an archive is the owner's alone: another admin's Backup section offers no Upload backup. A team's archive
 // holds its mounts' secrets, so another admin can't create or download one either. A restore or delete asks first in
 // one red confirm that names the copy it acts on, and a restore of the whole account names the person or team. A list
-// that isn't there yet says so or waits, and never that there are no backups.
+// that isn't there yet says so or waits, and never that there are no backups. The line that a backup was made or checked
+// goes with that backup, and what a restore or a failure says stays.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
-import type { BackupArtifact, BackupSafetyCopy } from '@workspace/lib/types/backup';
+import type { BackupArtifact, BackupJob, BackupSafetyCopy } from '@workspace/lib/types/backup';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -18,13 +19,14 @@ const loaded: { data: typeof backups | undefined; error: Error | null } = {
     error: null,
 };
 let backupRead = loaded;
+let jobs: BackupJob[] = [];
 const mutation = { isPending: false, mutate: () => {}, mutateAsync: async () => {} };
 const realAdmin = { ...(await import('@workspace/lib/admin')) };
 mock.module('@workspace/lib/admin', () => ({
     ...realAdmin,
     useIsOrgOwner: () => isOwner,
     useBackupArtifacts: () => backupRead,
-    useBackupJobs: () => ({ data: [], isError: false }),
+    useBackupJobs: () => ({ data: jobs, isError: false }),
     useStartBackup: () => mutation,
     useUploadBackup: () => mutation,
     useVerifyBackup: () => mutation,
@@ -56,6 +58,7 @@ afterEach(async () => {
     await unmount();
     isOwner = false;
     backupRead = loaded;
+    jobs = [];
     backups.artifacts = [];
     backups.safetyCopies = [];
 });
@@ -183,4 +186,57 @@ test('a backup that failed its check offers no Restore, and its failures open fr
     await act(async () => button('Failed checks (2)')?.click());
     expect(document.body.textContent).toContain('mail.db is damaged');
     expect(await menuOfFirst()).toEqual(['Verify again', 'Download', '—', 'Delete']);
+});
+
+const MADE = 'home-user-1-20261101-120000.tar.zst';
+const finished = (patch: Partial<BackupJob>): BackupJob => ({
+    id: 'job-1',
+    kind: 'backup',
+    ownerId: 'user-1',
+    state: 'done',
+    progress: { step: 'packing', done: 1, total: 1 },
+    artifact: MADE,
+    startedAt: new Date(),
+    ...patch,
+});
+const listed = (name: string): BackupArtifact => ({
+    name,
+    bytes: 1024,
+    createdAt: new Date(),
+    manifest: null,
+    verify: { status: 'unverified', failures: [] },
+});
+
+test.each([
+    { what: 'a backup that is listed', job: {}, names: [MADE], line: 'Backup created' },
+    { what: 'a deleted backup', job: {}, names: [], line: undefined },
+    { what: 'a deleted backup beside another', job: {}, names: ['other.tar.zst'], line: undefined },
+    { what: 'the check of a deleted backup', job: { kind: 'verify' }, names: [], line: undefined },
+    { what: 'a restore from a deleted backup', job: { kind: 'restore' }, names: [], line: 'Account restored' },
+    {
+        what: 'a failed backup',
+        job: { state: 'failed', error: 'The disk is full' },
+        names: [],
+        line: 'Creating backup failed: The disk is full',
+    },
+] satisfies { what: string; job: Partial<BackupJob>; names: string[]; line: string | undefined }[])(
+    'the line of a finished job goes with its backup: $what',
+    async ({ job, names, line }) => {
+        jobs = [finished(job)];
+        backups.artifacts = names.map(listed);
+        ({ unmount } = await renderInDocument(
+            createElement(BackupSection, { ownerId: 'user-1', ownerName: 'Ada Lovelace' }),
+        ));
+        expect(document.querySelectorAll('button[aria-label="Dismiss"]')).toHaveLength(line ? 1 : 0);
+        expect(document.body.textContent).toContain(line ?? 'Backups');
+    },
+);
+
+test('while the list loads, the line of a finished backup stays', async () => {
+    jobs = [finished({})];
+    backupRead = { data: undefined, error: null };
+    ({ unmount } = await renderInDocument(
+        createElement(BackupSection, { ownerId: 'user-1', ownerName: 'Ada Lovelace' }),
+    ));
+    expect(document.body.textContent).toContain('Backup created');
 });

@@ -1079,7 +1079,6 @@ const TiptapEditor = ({
                 onSave={newComment.save}
                 allowAttachments={!!mediaFolderId}
                 members={members}
-                dialogTitle="New comment"
                 submitLabel="Add comment"
             />
 

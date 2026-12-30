@@ -8,9 +8,9 @@ import type {
     SheetValidation,
     SingleRange,
 } from '@workspace/lib/sheets';
-import * as sheets from '@workspace/lib/sheets';
 import { MAX_RULE_RANGES, REFERENCE_ROW_COUNT } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, Rect, ValidationRecord } from '@workspace/lib/sheets/ops';
+import * as rects from '@workspace/lib/sheets/rect';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
 import { generateNKeysBetween } from '@workspace/lib/vector';
@@ -60,7 +60,7 @@ async function written(
     let xml = '';
     const checks = await countCalls(
         maxChecks,
-        (count) => count(spyOn(sheets, 'rangesOverlap')),
+        (count) => count(spyOn(rects, 'meets')),
         () => {
             xml = rulesXml(book.sheets()[0], context);
         },

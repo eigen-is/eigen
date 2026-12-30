@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { DrivePath } from '@workspace/lib/types/drive';
+import { eventLoopTurn } from '../../lib/core';
 import { ApiError } from '../../lib/core/errors';
 import { getHome } from '../../lib/home/get-home';
 import type { Home } from '../../lib/home/home';
@@ -104,5 +105,67 @@ describe('Shared with me around a trash', () => {
         expect(result instanceof ApiError && result.status).toBe(404);
         expect((await mount.getPath(inner.id))?.acl).toBeNull();
         expect(await inBobsList(inner.id)).toBe(false);
+    });
+
+    async function newFile(name: string): Promise<DrivePath> {
+        const fileName = `${name}-${crypto.randomUUID()}.txt`;
+        return alice.drive.createFileFromData(MOUNT, rootId, fileName, 'text/plain', Buffer.from('x'), alice.user);
+    }
+
+    test('sharing changes and a trash of one path run in the order they came, past a refused one', async () => {
+        const file = await newFile('in-order');
+        const { mount } = await alice.drive.resolveFile(MOUNT, file.id);
+        const share = (id: string) =>
+            alice.drive.updateACLDelta(MOUNT, file.id, { add: [{ id, read: true, write: false }] }, alice.user);
+        const gate = Promise.withResolvers<void>();
+        const updatePath = mount.updatePath.bind(mount);
+        const writeSpy = spyOn(mount, 'updatePath').mockImplementationOnce(async (...args) => {
+            await gate.promise;
+            return updatePath(...args);
+        });
+        try {
+            const first = share(ctx.bob.user.id);
+            const refused = statusOf(
+                alice.drive.updateACLDelta(MOUNT, file.id, { visibilityExpiresAt: new Date(0) }, alice.user),
+            );
+            const second = share(ctx.charlie.user.id);
+            const trash = alice.drive.deletePath(MOUNT, file.id, alice.user);
+            // The trash reads the path before it queues, and all of that ends within the turn.
+            await eventLoopTurn();
+            const late = statusOf(share('late@other.example'));
+            gate.resolve();
+
+            await Promise.all([first, second, trash]);
+            expect([await refused, await late]).toEqual([400, 404]);
+        } finally {
+            writeSpy.mockRestore();
+        }
+        const trashed = await mount.getPath(file.id);
+        expect(trashed?.trashedAt).toBeInstanceOf(Date);
+        expect(trashed?.acl).toMatchObject([{ id: ctx.bob.user.id }, { id: ctx.charlie.user.id }]);
+    });
+
+    // Each takes the path's own lock too, and the trash and the rename the tree's, so a wrong order would hang here.
+    test('a save, a rename, a share and a trash of one file at once all finish and leave it free', async () => {
+        const file = await newFile('at-once');
+        const { mount } = await alice.drive.resolveFile(MOUNT, file.id);
+        const outcomes = await Promise.allSettled([
+            alice.drive.deletePath(MOUNT, file.id, alice.user),
+            alice.drive.writeFileContent(MOUNT, file.id, Buffer.from('saved'), { user: alice.user }),
+            alice.drive.renamePath(MOUNT, file.id, `renamed-${file.name}`, alice.user),
+            shareWithBob(file.id),
+            alice.drive.deletePath(MOUNT, file.id, alice.user),
+        ]);
+        const refusals = outcomes.flatMap((outcome) => (outcome.status === 'rejected' ? [outcome.reason] : []));
+        expect(refusals.filter((reason) => !(reason instanceof ApiError))).toEqual([]);
+        expect((await mount.getPath(file.id))?.trashedAt).toBeInstanceOf(Date);
+
+        await alice.drive.restorePath(MOUNT, file.id, alice.user);
+        const add = [{ id: ctx.charlie.user.id, read: true, write: false }];
+        await alice.drive.updateACLDelta(MOUNT, file.id, { add }, alice.user);
+        expect((await mount.getPath(file.id))?.acl).toMatchObject([
+            { id: ctx.bob.user.id },
+            { id: ctx.charlie.user.id },
+        ]);
     });
 });

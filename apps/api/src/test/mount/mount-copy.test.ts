@@ -16,7 +16,7 @@ import {
     openFaultMount,
     passPutDeadline,
 } from '../fault-storage-helpers';
-import { createTestMountConfig, overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
+import { createTestMountConfig, overwriteFile, seedFile, sha256, TEST_ACTOR } from '../mount-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 
@@ -281,8 +281,6 @@ describe.each(['local', 'local-key'] as const)('a copied file on %s', (storageTy
     let mount: Mount;
     let rootId: string;
     const discard = (pathId: string): Promise<void> => mount.deletePath(pathId);
-    const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
-
     beforeAll(async () => {
         const dir = join(TEST_DIR, `hash-${storageType}`);
         mount = await Mount.open(
@@ -390,8 +388,6 @@ describe('a copied file on s3', () => {
     let bucket: S3Storage;
     let rootId: string;
     const discard = (pathId: string): Promise<void> => mount.deletePath(pathId);
-    const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
-
     async function s3Mount(id: string, server: FakeS3Server): Promise<Mount> {
         const dir = join(TEST_DIR, id);
         const s3 = await openFaultMount(

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import { accountsFrom, NO_ACCOUNTS, NotConvertedError } from '../../lib/user/update-accounts';
-import { testRef } from '../reference-test-helpers';
 
 const ANNA = { id: 'annaAAAAAAAAAAAAAAAAAAAAAAAAAAAA', email: 'Anna@acme.test' };
 const OUTSIDER = { id: 'outsiderBBBBBBBBBBBBBBBBBBBBBBBB', email: 'freelancer@other.test' };

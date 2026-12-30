@@ -1,6 +1,6 @@
-// A stickies board's text for Drive's content search: the title and description of each card and the
-// title of each column. The content reindex queue reads it when a board is due, the way it extracts any
-// other document. It reads the board's data.db while it loads the Yjs state, and lets go of it then.
+// A stickies board's text for Drive's content search: the title of each column, and the title and the description, as
+// its HTML, of each card. The content reindex queue reads it when a board is due, the way it extracts any other
+// document. It reads the board's data.db while it loads the Yjs state, and lets go of it then.
 
 import { getItemMapRoot } from '@workspace/lib/collab/yjs-utils';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -11,8 +11,8 @@ import type { Mount } from '../mount';
 import { CONTAINER_DATA_DB } from '../mount/container-dbs';
 
 export type StickiesContent = {
-    tasks: { title?: string; description?: string }[];
-    columns: { title?: string }[];
+    tasks: { title: string; description: string }[];
+    columns: { title: string }[];
 };
 
 export async function readStickiesContent(mount: Mount, drivePath: DrivePath): Promise<StickiesContent> {
@@ -25,13 +25,20 @@ export async function readStickiesContent(mount: Mount, drivePath: DrivePath): P
 
     const tasks: StickiesContent['tasks'] = [];
     for (const [, card] of getItemMapRoot(doc, 'tasks')) {
-        if (card instanceof Y.Map) tasks.push({ title: card.get('title'), description: card.get('description') });
+        if (card instanceof Y.Map)
+            tasks.push({ title: textOf(card, 'title'), description: textOf(card, 'description') });
     }
 
     const columns: StickiesContent['columns'] = [];
     for (const [, column] of getItemMapRoot(doc, 'columns')) {
-        if (column instanceof Y.Map) columns.push({ title: column.get('title') });
+        if (column instanceof Y.Map) columns.push({ title: textOf(column, 'title') });
     }
 
     return { tasks, columns };
+}
+
+// A collaborator can write any value into a card.
+function textOf(map: Y.Map<unknown>, field: string): string {
+    const value = map.get(field);
+    return typeof value === 'string' ? value : '';
 }

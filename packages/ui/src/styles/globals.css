@@ -507,6 +507,12 @@
         stroke-width: 1px;
     }
 
+    /* A comment's text in Docs, in its card's color. ProseMirror draws a comment and a match in it as one span, so
+       this comes before the match rules, and the open comment's before a plain match's. */
+    .tiptap .comment-colored {
+        background-color: var(--comment-fill);
+    }
+
     /* In-document search highlight — the single source of truth every editor
        (docs/sheets/slides/stickies/vector) paints through; prosemirror-search's own class
        names (docs) alias the same rules here. A warm amber wash derived from the
@@ -514,19 +520,19 @@
        literal yellow. `-active` is the current match: stronger wash + a ring.
        Mixed with `transparent` (not --background) so the same wash works painted as
        a span background over a solid surface (docs) AND as an overlay over the
-       sheets canvas, where the cell's own text must show through. */
-    .eigen-search-match,
-    .tiptap .ProseMirror-search-match {
-        background-color: color-mix(in oklab, var(--warning) 22%, transparent);
-        border-radius: calc(var(--radius) - 3px);
-    }
-
-    /* The text of the comment whose thread is open wears the current match's mark. */
+       sheets canvas, where the cell's own text must show through. The text of the comment
+       whose thread is open wears the current match's mark. */
     .eigen-search-match-active,
     .tiptap .ProseMirror-active-search-match,
     .tiptap .comment-open {
         background-color: color-mix(in oklab, var(--warning) 45%, transparent);
         box-shadow: 0 0 0 1px color-mix(in oklab, var(--warning) 65%, transparent);
+        border-radius: calc(var(--radius) - 3px);
+    }
+
+    .eigen-search-match,
+    .tiptap .ProseMirror-search-match {
+        background-color: color-mix(in oklab, var(--warning) 22%, transparent);
         border-radius: calc(var(--radius) - 3px);
     }
 

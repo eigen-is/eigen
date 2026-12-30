@@ -3,19 +3,17 @@ import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path';
 import { treaty } from '@elysiajs/eden';
 import { parseServerArchiveName } from '@workspace/lib/validation';
-import { and, eq } from 'drizzle-orm';
 import { member as memberSchema } from '../../../auth-schema';
 import type { App } from '../../app';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { getBackupJob } from '../../lib/backup/jobs';
 import { buildServerArchiveName, freeArtifactName, getBackupsDir, serverSidecarPath } from '../../lib/backup/paths';
 import { getDataRoot, USER_HOMES_DIR } from '../../lib/config/paths';
-import { getPublicConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
 import * as homeRelay from '../../lib/home/home-relay';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { authedRequest, freshUser, getTestContext } from '../setup';
+import { authedRequest, freshUser, getTestContext, membership } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
 import { eventually, present } from '../wait-test-helpers';
 import { holdCaptures, removeServerRecords, serverRecords, waitForJob, writeServerRecord } from './backup-test-helpers';
@@ -27,11 +25,6 @@ describe('Server backup routes', () => {
     let admin: TestUser;
     let adminApi: ReturnType<typeof treaty<App>>;
     let send: ReturnType<typeof spyOn<typeof homeRelay, 'pushToHomes'>>;
-
-    function membership(userId: string) {
-        const orgId = getPublicConfig().orgId;
-        return and(eq(memberSchema.userId, userId), eq(memberSchema.organizationId, orgId));
-    }
 
     beforeAll(async () => {
         ctx = await getTestContext();

@@ -5,7 +5,7 @@
 > `packages/ui`, `packages/math` and `packages/formula`. **Search here before building any shared hook, component, type, or util** — if it
 > already exists, import it; if it doesn't, add it here by exporting it from its package barrel.
 
-2977 primitives across 6 kinds. `packages/sheet` internals are excluded.
+2988 primitives across 6 kinds. `packages/sheet` internals are excluded.
 
 Not listed: each `@workspace/lib/<domain>` barrel also exports that domain's query-key factory
 (`<domain>Keys`) and its `invalidate*` helpers — they live beside the domain hooks above. Use those
@@ -795,7 +795,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `useSelectableContextMenu` | `@workspace/ui/hooks/use-selectable-context-menu` | packages/ui/src/hooks/use-selectable-context-menu.ts |
 | `useSuggestions` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 
-## Types (574)
+## Types (575)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1368,13 +1368,14 @@ rather than inlining `queryClient.invalidateQueries`.
 | `DetailHistoryOptions` | `@workspace/ui/hooks/use-detail-history` | packages/ui/src/hooks/use-detail-history.ts |
 | `DialogAction` | `@workspace/ui/hooks/use-dialog-pending` | packages/ui/src/hooks/use-dialog-pending.ts |
 | `UseListSelectionReturn` | `@workspace/ui/hooks/use-list-selection` | packages/ui/src/hooks/use-list-selection.ts |
+| `DragPoint` | `@workspace/ui/hooks/use-pointer-drag` | packages/ui/src/hooks/use-pointer-drag.ts |
 | `SuggestionKey` | `@workspace/ui/hooks/use-suggestions` | packages/ui/src/hooks/use-suggestions.ts |
 | `PeerState` | `@workspace/ui/test/awareness-peers` | packages/ui/src/test/awareness-peers.ts |
 | `ContextMenuSource` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
 | `FormContract` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `HappyDomOptions` | `@workspace/ui/test/happy-dom` | packages/ui/src/test/happy-dom.ts |
 
-## Utilities & constants (1639)
+## Utilities & constants (1649)
 
 | Name | Import from | File |
 |------|-------------|------|
@@ -1448,6 +1449,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `printXlsx` | `@workspace/formula/text` | packages/formula/src/text/printer.ts |
 | `quoteSheetName` | `@workspace/formula/text` | packages/formula/src/text/sheet-name.ts |
 | `rangeToA1` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
+| `rectToA1` | `@workspace/formula/text` | packages/formula/src/text/a1.ts |
 | `referencesOf` | `@workspace/formula/text` | packages/formula/src/text/shapes.ts |
 | `RefFlag` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
 | `RefKind` | `@workspace/formula/text` | packages/formula/src/text/tree.ts |
@@ -1803,6 +1805,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `canReportSpam` | `@workspace/lib/constants` | packages/lib/src/constants/mailboxes.ts |
 | `CANVAS_PREVIEW_HEIGHT` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
 | `CANVAS_PREVIEW_WIDTH` | `@workspace/lib/constants` | packages/lib/src/constants/preview.ts |
+| `CARD_DESCRIPTION_CLASS` | `@workspace/lib/constants` | packages/lib/src/constants/card.ts |
 | `CELL_INDICATOR_SIZE` | `@workspace/lib/constants` | packages/lib/src/constants/comment-indicator.ts |
 | `COLLAB_ACCESS_LOST_CLOSE` | `@workspace/lib/constants` | packages/lib/src/constants/collab.ts |
 | `COLLAB_ACCESS_LOST_REASON` | `@workspace/lib/constants` | packages/lib/src/constants/collab.ts |
@@ -2287,7 +2290,6 @@ rather than inlining `queryClient.invalidateQueries`.
 | `orderedRules` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `parseCellKey` | `@workspace/lib/sheets` | packages/lib/src/sheets/borders.ts |
 | `rangesAfter` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
-| `rangesOverlap` | `@workspace/lib/sheets` | packages/lib/src/sheets/range-rules.ts |
 | `readBatches` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `readEntry` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
 | `readSheetsSnapshotJson` | `@workspace/lib/sheets` | packages/lib/src/sheets/yjs-state.ts |
@@ -2318,6 +2320,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `countWrites` | `@workspace/lib/test/count-writes` | packages/lib/src/test/count-writes.ts |
 | `linkedDocs` | `@workspace/lib/test/linked-docs` | packages/lib/src/test/linked-docs.ts |
 | `mailRow` | `@workspace/lib/test/mail-row` | packages/lib/src/test/mail-row.ts |
+| `present` | `@workspace/lib/test/present` | packages/lib/src/test/present.ts |
+| `testRef` | `@workspace/lib/test/reference` | packages/lib/src/test/reference.ts |
 | `addedSheets` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
 | `bookFrom` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
 | `cellsOf` | `@workspace/lib/test/sheet-runs` | packages/lib/src/test/sheet-runs.ts |
@@ -2423,6 +2427,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `missingS3Fields` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `MOUNT_STORAGE_TYPES` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
 | `mountStorageIdentity` | `@workspace/lib/types` | packages/lib/src/types/mount.ts |
+| `newDocumentLabel` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `orgOwnerId` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `parseOwnerId` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
 | `parseReference` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
@@ -2442,6 +2447,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `SSO_REFUSALS` | `@workspace/lib/types` | packages/lib/src/types/sso.ts |
 | `stripEigenExtension` | `@workspace/lib/types` | packages/lib/src/types/drive.ts |
 | `teamOwnerId` | `@workspace/lib/types` | packages/lib/src/types/owner.ts |
+| `textMatcher` | `@workspace/lib/types` | packages/lib/src/types/search.ts |
 | `themeOf` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `THEMES` | `@workspace/lib/types` | packages/lib/src/types/settings.ts |
 | `toFileEventType` | `@workspace/lib/types` | packages/lib/src/types/file-history.ts |
@@ -2588,6 +2594,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `canvasPtToPx` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `canvasPxToPt` | `@workspace/lib/vector` | packages/lib/src/vector/frames.ts |
 | `capabilitiesOf` | `@workspace/lib/vector` | packages/lib/src/vector/kinds/index.ts |
+| `changedFields` | `@workspace/lib/vector` | packages/lib/src/vector/geometry.ts |
 | `chartImageName` | `@workspace/lib/vector` | packages/lib/src/vector/canvas-image.ts |
 | `chromeTransform` | `@workspace/lib/vector` | packages/lib/src/vector/viewport.ts |
 | `clamp` | `@workspace/lib/vector` | packages/lib/src/vector/outline.ts |
@@ -2967,6 +2974,8 @@ rather than inlining `queryClient.invalidateQueries`.
 | `clickLink` | `@workspace/ui/test/click-link` | packages/ui/src/test/click-link.ts |
 | `closingDialog` | `@workspace/ui/test/closing-dialog` | packages/ui/src/test/closing-dialog.ts |
 | `holdClosingDialogs` | `@workspace/ui/test/closing-dialog` | packages/ui/src/test/closing-dialog.ts |
+| `colleague` | `@workspace/ui/test/collab-doc` | packages/ui/src/test/collab-doc.ts |
+| `loadedCollabDoc` | `@workspace/ui/test/collab-doc` | packages/ui/src/test/collab-doc.ts |
 | `contextMenuEvent` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
 | `KEY_SOURCES` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
 | `POINTER_SOURCES` | `@workspace/ui/test/context-menu-event` | packages/ui/src/test/context-menu-event.ts |
@@ -2982,6 +2991,7 @@ rather than inlining `queryClient.invalidateQueries`.
 | `expectFormProbe` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `field` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `messageBox` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
+| `messageUnder` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `pressInBox` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `shownText` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
 | `type` | `@workspace/ui/test/form-contract` | packages/ui/src/test/form-contract.ts |
@@ -2996,14 +3006,15 @@ rather than inlining `queryClient.invalidateQueries`.
 | `openSubmenu` | `@workspace/ui/test/menu-rows` | packages/ui/src/test/menu-rows.ts |
 | `renderOpenMenu` | `@workspace/ui/test/menu-rows` | packages/ui/src/test/menu-rows.ts |
 | `rowLabel` | `@workspace/ui/test/menu-rows` | packages/ui/src/test/menu-rows.ts |
+| `click` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `nextTask` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `option` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `pickOption` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
+| `pointerClick` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `pressKeyAtFocus` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `pressTrigger` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `selectTrigger` | `@workspace/ui/test/pointer-press` | packages/ui/src/test/pointer-press.ts |
 | `pressEnter` | `@workspace/ui/test/press-enter` | packages/ui/src/test/press-enter.ts |
-| `testRef` | `@workspace/ui/test/reference` | packages/ui/src/test/reference.ts |
 | `loadReact` | `@workspace/ui/test/render-in-document` | packages/ui/src/test/render-in-document.ts |
 | `renderInDocument` | `@workspace/ui/test/render-in-document` | packages/ui/src/test/render-in-document.ts |
 | `unmountAllRoots` | `@workspace/ui/test/render-in-document` | packages/ui/src/test/render-in-document.ts |

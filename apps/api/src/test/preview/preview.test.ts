@@ -36,6 +36,7 @@ import {
 } from '../../lib/preview/preview-cache';
 import { isVideoCandidate } from '../../lib/preview/video-preview';
 import { generateImagePreview, saveThumbnail } from '../../lib/shared/thumbnails';
+import { restoreEnvAfterEach } from '../env-test-helpers';
 import { createGetLocalDatabase } from '../fault-storage-helpers';
 import {
     buildGoldenVectorScene,
@@ -285,13 +286,7 @@ describe('Preview', () => {
         expect(path.thumbnail).toBe(`${uploaded.id}.webp`);
     });
 
-    test('upload video generates thumbnail with duration', async () => {
-        const { isFfmpegAvailable } = await import('../../lib/shared/video-thumbnail');
-        if (!(await isFfmpegAvailable())) {
-            console.warn('Skipping: ffmpeg not installed');
-            return;
-        }
-
+    test.skipIf(!Bun.which('ffmpeg'))('upload video generates thumbnail with duration', async () => {
         const fs = await import('node:fs/promises');
         const fixturePath = `${import.meta.dir}/../fixtures/tiny-video.mp4`;
         const bytes = await fs.readFile(fixturePath);
@@ -607,6 +602,7 @@ function webpMagic(data: Uint8Array): string[] {
 
 describe('generateImagePreview', () => {
     const tmpDir = mkdtempSync('/tmp/eigen-preview-test-');
+    restoreEnvAfterEach(['TMPDIR']);
 
     async function writeTempFile(name: string, data: Buffer): Promise<string> {
         const { mkdirSync } = await import('node:fs');
@@ -620,22 +616,29 @@ describe('generateImagePreview', () => {
         const pngBytes = Buffer.from(TEST_PNG_BYTES);
         const filePath = await writeTempFile('test.png', pngBytes);
         const result = present(
-            await generateImagePreview(filePath, 'image/png', 'test.png', tmpDir, 'test-png'),
+            await generateImagePreview(filePath, 'image/png', 'test.png', 'test-png'),
             'the png preview',
         );
         expect({ width: result.width, height: result.height }).toEqual({ width: 4, height: 4 });
         expect(webpMagic(result.data)).toEqual(['RIFF', 'WEBP']);
     });
 
+    // Only exiftool needs a file on disk, so a full or missing temp folder costs a plain image nothing.
+    test('converts an image sharp reads without a temp folder', async () => {
+        process.env['TMPDIR'] = join(tmpDir, 'missing');
+        const image = await generateImagePreview(Buffer.from(TEST_PNG_BYTES), 'image/png', 'test.png', 'test-no-tmp');
+        expect(webpMagic(present(image, 'the png preview').data)).toEqual(['RIFF', 'WEBP']);
+    });
+
     test('returns null for non-image mime', async () => {
         const filePath = await writeTempFile('file.txt', Buffer.from('not an image'));
-        const result = await generateImagePreview(filePath, 'text/plain', 'file.txt', tmpDir, 'test-txt');
+        const result = await generateImagePreview(filePath, 'text/plain', 'file.txt', 'test-txt');
         expect(result).toBeNull();
     });
 
     test('returns null for corrupt image data', async () => {
         const filePath = await writeTempFile('bad.png', Buffer.from('not valid png data'));
-        const result = await generateImagePreview(filePath, 'image/png', 'bad.png', tmpDir, 'test-bad');
+        const result = await generateImagePreview(filePath, 'image/png', 'bad.png', 'test-bad');
         expect(result).toBeNull();
     });
 
@@ -649,7 +652,7 @@ describe('generateImagePreview', () => {
 
         const filePath = await writeTempFile('large.png', largePng);
         const result = present(
-            await generateImagePreview(filePath, 'image/png', 'large.png', tmpDir, 'test-large', { maxSize: 32 }),
+            await generateImagePreview(filePath, 'image/png', 'large.png', 'test-large', { maxSize: 32 }),
             'the large png preview',
         );
         expect({ width: result.width, height: result.height }).toEqual({ width: 100, height: 100 });
@@ -679,13 +682,7 @@ describe('saveThumbnail (video)', () => {
     const fixtureDir = `${import.meta.dir}/../fixtures`;
     const thumbsDir = mkdtempSync('/tmp/eigen-video-thumbs-test-');
 
-    test('generates a webp thumbnail for an mp4', async () => {
-        const { isFfmpegAvailable } = await import('../../lib/shared/video-thumbnail');
-        if (!(await isFfmpegAvailable())) {
-            console.warn('Skipping: ffmpeg not installed');
-            return;
-        }
-
+    test.skipIf(!Bun.which('ffmpeg'))('generates a webp thumbnail for an mp4', async () => {
         const result = await saveThumbnail(
             thumbsDir,
             'video-test-pathid',

@@ -10,6 +10,7 @@ import { securityLogLines, securityLogLinesSince, securityLogText } from '../sec
 import type { TestUser } from '../setup';
 import {
     app,
+    appPasswordOf,
     assertJson,
     authedRequest,
     createTestGuest,
@@ -34,13 +35,6 @@ describe('Protocol Auth', () => {
     // The failure limiter lasts as long as the process, so a test that piles failures on an account makes its own.
     function freshMember(): Promise<TestUser> {
         return freshUser('Protocol Member');
-    }
-
-    async function appPasswordOf(member: TestUser): Promise<{ id: string; key: string }> {
-        return auth.api.createApiKey({
-            body: { name: 'phone' },
-            headers: { cookie: `better-auth.session_token=${member.sessionToken}` },
-        });
     }
 
     describe('a sign-in with an app password', () => {

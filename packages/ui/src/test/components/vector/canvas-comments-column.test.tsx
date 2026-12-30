@@ -8,13 +8,14 @@
 // opens its thread the way a list row does. While you follow someone, the list and the thread open and close with theirs.
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
+import { answerUploads } from '@workspace/lib/test/answered-upload';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { DocSearchController } from '@workspace/lib/types/doc-search';
 import type { Follow } from '../../../components/collab';
 import { NO_FOLLOW, receivePeers } from '../../awareness-peers';
 import { contextMenuEvent } from '../../context-menu-event';
 import { drivePath } from '../../drive-path';
-import { type } from '../../form-contract';
+import { field, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { LAYOUT } from '../../layout-value';
 import { clickRow, openSubmenu } from '../../menu-rows';
@@ -199,6 +200,7 @@ type Options = {
     initialSearchTerm?: string;
     browser?: boolean;
     canEdit?: boolean;
+    mediaFolderId?: string | null;
 };
 
 // The shell and its comments host under a route that reads the editor search, as the slide and vector routes do.
@@ -211,6 +213,7 @@ async function openCanvas(
         initialSearchTerm,
         browser = false,
         canEdit = false,
+        mediaFolderId = null,
     }: Options = {},
 ) {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -227,7 +230,7 @@ async function openCanvas(
             ownerId: 'owner',
             path,
             canWrite: true,
-            mediaFolderId: null,
+            mediaFolderId,
             chatFolderId: 'chats',
             doc: canvas,
             follow: { ...NO_FOLLOW, ...follow },
@@ -241,7 +244,7 @@ async function openCanvas(
             path,
             canWrite: true,
             canEdit,
-            mediaFolderId: null,
+            mediaFolderId,
             searchController,
             initialSearchTerm,
             imagePickerOpen: false,
@@ -274,7 +277,7 @@ async function openCanvas(
                 createElement(MediaResolverProvider, {
                     ownerId: 'owner',
                     mountId: 'mount',
-                    mediaFolderId: null,
+                    mediaFolderId,
                     chatFolderId: 'chats',
                     children: createElement(
                         CommandPaletteProvider,
@@ -670,14 +673,36 @@ test('a click from an open comment to another reveals neither anchor', async () 
     expect(reveal).not.toHaveBeenCalled();
 });
 
-test("a row menu's Edit comment leaves the focus to the edit form over the thread", async () => {
-    await openCanvas(['/?panel=comments']);
+// The list stays mounted under an open thread, and an anchor's own menu has the same Edit.
+const editFromRowMenu = async () => {
     await act(async () => listRow()?.dispatchEvent(contextMenuEvent('right-click')));
     await settle();
     await clickRow('Edit comment');
     await settle();
+};
+
+test("a row menu's Edit comment leaves the focus to the edit form over the thread", async () => {
+    await openCanvas(['/?panel=comments']);
+    await editFromRowMenu();
     expect(document.querySelector<HTMLInputElement>('[role="dialog"] input')?.value).toBe('The title');
     expect(thread).toEqual({ chatName: 'thread-1.eigenchat', autoFocus: false });
+});
+
+test("a menu's Edit on the thread that is already open shows its form and leaves the URL alone", async () => {
+    await openCanvas(['/', '/?panel=comments&chat=thread-1.eigenchat']);
+    const before = history.location.href;
+    await editFromRowMenu();
+    expect(editDialog()?.querySelector('input')?.value).toBe('The title');
+    expect([history.location.href, historyIndex()]).toEqual([before, 1]);
+});
+
+test('a click on the anchor of a thread a link opened gives its reply box the focus', async () => {
+    await openCanvas(['/', '/?chat=thread-1.eigenchat']);
+    expect(thread.autoFocus).toBe(false);
+    await act(async () => openCard('card-1'));
+    await settle();
+    expect(thread).toEqual({ chatName: 'thread-1.eigenchat', autoFocus: true });
+    expect(historyIndex()).toBe(1);
 });
 
 test('an edit ends as its comment is deleted, so the form stays away when the comment comes back', async () => {
@@ -817,6 +842,29 @@ test('Discard on back closes the column, and the thread opens again in its view'
     expect(editDialog()).toBeUndefined();
 });
 
+test("a save that lands after you left its comment leaves the next one's form open", async () => {
+    const uploads = answerUploads(path);
+    addCard('card-2', 'thread-2.eigenchat', 'The second');
+    await openCanvas(['/?chat=thread-1.eigenchat'], { browser: true, mediaFolderId: 'media' });
+    await click(button('Edit'));
+    const clipboardData = { files: [new File(['pixels'], 'roof.png', { type: 'image/png' })], types: ['Files'] };
+    const paste = Object.assign(new Event('paste', { bubbles: true, cancelable: true }), { clipboardData });
+    await act(async () => field('Title').dispatchEvent(paste));
+    await click([...(editDialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Save'));
+    await act(async () => openCard('card-2'));
+    await settle();
+    await answer('Discard');
+    await click(button('Edit'));
+    await type('Title', 'A new title');
+
+    await act(async () => uploads.land());
+    await settle();
+    const saved = doc.getMap('comments').get('card-1');
+    expect(saved instanceof Y.Map && saved.get('attachments')).toEqual(['roof.png']);
+    expect(search().get('chat')).toBe('thread-2.eigenchat');
+    expect(editDialog()?.querySelector('input')?.value).toBe('A new title');
+});
+
 describe('following someone', () => {
     const THREAD = { chat: 'thread-1.eigenchat' };
     // What Anna's tab says its column shows: a thread, the list, or null for nothing.
@@ -846,6 +894,27 @@ describe('following someone', () => {
         expect(historyIndex()).toBe(1);
         // Follow moves the view itself.
         expect(reveal).not.toHaveBeenCalled();
+    });
+
+    test('the thread you edit keeps its form as they open it too', async () => {
+        await followAnna({}, [`/?chat=${THREAD.chat}`]);
+        await click(button('Edit'));
+        await type('Title', 'A new title');
+        await annaShows(THREAD);
+        expect(opened()).toEqual([null, THREAD.chat]);
+        expect(editDialog()?.querySelector('input')?.value).toBe('A new title');
+    });
+
+    // The open is asked for before the URL has it, and the question may refuse it.
+    test('another thread they open while you edit asks first, and Keep editing keeps the URL, the form and its text', async () => {
+        addCard('card-2', 'thread-2.eigenchat');
+        await editOpenThread();
+        await act(async () => setFollow({ follows: true, watchedId: 7 }));
+        await annaShows({ chat: 'thread-2.eigenchat' });
+        expect(question()).toBeDefined();
+        await answer('Keep editing');
+        expect(opened()).toEqual(['comments', THREAD.chat]);
+        expect(editDialog()?.querySelector('input')?.value).toBe('A new title');
     });
 
     test('a thread stays open as Follow ends, without a jump to its anchor', async () => {

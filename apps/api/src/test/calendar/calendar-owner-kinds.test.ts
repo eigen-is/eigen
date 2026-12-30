@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import * as fs from 'node:fs';
 import { CALENDAR_NAME_MAX_LENGTH } from '@workspace/lib/constants/calendar';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CalendarItem, SharedCalendar } from '@workspace/lib/types/calendar';
 import { orgOwnerId, teamOwnerId } from '@workspace/lib/types/owner';
 import { eq } from 'drizzle-orm';
@@ -12,7 +13,6 @@ import { atHome, getHome } from '../../lib/home';
 import { evictHome } from '../../lib/home/get-home';
 import { pushToHomes } from '../../lib/home/home-relay';
 import { createMember } from '../../lib/user/member';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import { addMember, assertJson, authedRequest, createTeam, freshUser, getTestContext } from '../setup';
 import { findOrFail } from '../wait-test-helpers';

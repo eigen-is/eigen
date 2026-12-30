@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import { SHARE_MESSAGE_MAX_LENGTH } from '@workspace/lib/constants/mail';
+import { testRef } from '@workspace/lib/test/reference';
 import type { DrivePath, MountInfo } from '@workspace/lib/types';
 import {
     DRIVE_TYPE_DOC,
@@ -22,7 +23,6 @@ import type { Mount } from '../../lib/mount';
 import { getUserById } from '../../lib/user';
 import { seedEigendoc } from '../fixtures/golden-documents';
 import { mailing } from '../mail-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {

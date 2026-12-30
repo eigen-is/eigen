@@ -12,13 +12,13 @@ import {
     GOLDEN_DOCX_IMAGE_NAME,
     GOLDEN_DOCX_IMAGE_RUN,
     nodesOfType,
+    paragraph,
+    run,
 } from '../../../fixtures/golden-docx';
 
 // A docx's headers and footers: the final section's default and first-page parts, read as the body is, through their
 // own relationships, into the doc's bands.
 
-const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
-const paragraph = (inner: string, pPr = '') => `<w:p>${pPr && `<w:pPr>${pPr}</w:pPr>`}${inner}</w:p>`;
 const complexField = (instr: string, cached: string) =>
     `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${instr}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${run(cached)}<w:r><w:fldChar w:fldCharType="end"/></w:r>`;
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

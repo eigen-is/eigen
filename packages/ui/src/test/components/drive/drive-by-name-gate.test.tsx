@@ -3,12 +3,12 @@
 // through "Anyone signed in can edit" still edits, renames and uploads there, but is offered none of them.
 import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
+import { testRef } from '@workspace/lib/test/reference';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC, DRIVE_MIME_FOLDER } from '@workspace/lib/types/drive';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 
 installHappyDom();
 

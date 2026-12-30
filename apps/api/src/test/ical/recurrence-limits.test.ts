@@ -353,21 +353,28 @@ const OLD_RULES = [
     'FREQ=MONTHLY;INTERVAL=5;COUNT=-1',
 ];
 
+const WINDOWS = (
+    [
+        ['1901-02-10', 40],
+        ['2026-12-01', 31],
+        ['2026-12-16', 400],
+        ['2028-01-10', 60],
+        ['2103-12-30', 1500],
+    ] as const
+).map(([day, length]) => {
+    const from = new Date(`${day}T00:00:00Z`);
+    return { from, to: new Date(from.getTime() + length * DAY_MS) };
+});
+const WALK_END = new Date(Math.max(...WINDOWS.map(({ to }) => to.getTime())));
+
 describe('a series that began long ago', () => {
     test.each(OLD_RULES)('%s falls on the dates a walk from its start gives', (rrule) => {
         for (const start of OLD_STARTS) {
-            const walk = new RRule({ ...RRule.parseString(rrule), dtstart: start });
-            for (const [day, length] of [
-                ['1901-02-10', 40],
-                ['2026-12-01', 31],
-                ['2026-12-16', 400],
-                ['2028-01-10', 60],
-                ['2103-12-30', 1500],
-            ] as const) {
-                const from = new Date(`${day}T00:00:00Z`);
-                const to = new Date(from.getTime() + length * DAY_MS);
+            const walked = new RRule({ ...RRule.parseString(rrule), dtstart: start }).between(start, WALK_END, true);
+            for (const { from, to } of WINDOWS) {
                 const dates = expandRecurrence(rowWith(rrule, start), from, to).map((o) => o.startTime);
-                expect(dates).toEqual(walk.between(from, to, true).slice(0, MAX_DATES_IN_RANGE));
+                const within = walked.filter((date) => date >= from && date <= to);
+                expect(dates).toEqual(within.slice(0, MAX_DATES_IN_RANGE));
             }
         }
     });

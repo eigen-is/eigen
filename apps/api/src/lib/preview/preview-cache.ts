@@ -46,7 +46,7 @@ type ScreenPreviewResult = ImagePreview | { type: 'redirect' } | null;
 
 // A format names the shape of its renderer's output and is part of the cache name. Bump it whenever that shape or a
 // typed payload's type changes, or a renderer starts to refuse a stored value: the old body would still be served.
-export const TEXT_FORMAT = 'f12';
+export const TEXT_FORMAT = 'f13';
 // The screen previews' formats. The SVG's is bumped whenever what the inliner takes in changes.
 const WEBP_SCREEN_FORMAT = 'screen';
 const SVG_SCREEN_FORMAT = 'screen-f2';
@@ -331,7 +331,7 @@ export async function getScreenPreview(mount: Mount, drivePath: DrivePath): Prom
             async () => {
                 const file = await mount.readFile(drivePath.id);
                 if (!file) return null;
-                const result = await generateImagePreview(file, mime, drivePath.name, mount.previewsDir, drivePath.id, {
+                const result = await generateImagePreview(file, mime, drivePath.name, drivePath.id, {
                     maxSize: SCREEN_PREVIEW_MAX_SIZE,
                     quality: 85,
                 });

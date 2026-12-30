@@ -1,16 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { Reference } from '../../types/owner';
-import { parseReference } from '../../types/owner';
 import { cutOnTokenEdge, findMentions, formatMention, mentionsAsText, readMention } from '../../validation';
+import { testRef } from '../reference';
 
-function ref(value: string): Reference {
-    const parsed = parseReference(value);
-    if (!parsed) throw new Error(`${value} is not a reference`);
-    return parsed.ref;
-}
-
-const ANNA = ref('Anna0123456789abcdefABCDEFghijkl');
-const JAN = ref('jan@other.org');
+const ANNA = testRef('Anna0123456789abcdefABCDEFghijkl');
+const JAN = testRef('jan@other.org');
 const names: Record<string, string> = { [ANNA]: 'Anna Jansen', [JAN]: 'Jan Smit' };
 const nameOf = (person: Reference) => names[person] ?? 'nobody';
 
@@ -67,26 +61,27 @@ describe('a token as plain text', () => {
 describe('cutOnTokenEdge', () => {
     const plain = (length: number) => 'x'.repeat(length);
 
-    test('cuts plain text at the limit', () => {
-        expect(cutOnTokenEdge(plain(120), 100)).toBe(plain(100));
+    test('cuts plain text at the limit and marks the cut', () => {
+        expect(cutOnTokenEdge(plain(120), 100)).toBe(`${plain(100)}…`);
+        expect(cutOnTokenEdge(plain(100), 100)).toBe(plain(100));
         expect(cutOnTokenEdge('short', 100)).toBe('short');
     });
 
     test('never cuts through a token at character 98 of a notification body', () => {
         const text = `${plain(98)}${formatMention(ANNA)} more`;
-        expect(cutOnTokenEdge(text, 100)).toBe(plain(98));
+        expect(cutOnTokenEdge(text, 100)).toBe(`${plain(98)}…`);
     });
 
     test('never cuts through a token at character 78 of a history preview', () => {
         const text = `${plain(78)}${formatMention(JAN)}`;
-        expect(cutOnTokenEdge(text, 80)).toBe(plain(78));
+        expect(cutOnTokenEdge(text, 80)).toBe(`${plain(78)}…`);
     });
 
     test('counts a token as ten characters, so three mentions leave room for the text', () => {
         const text = `${formatMention(ANNA)} ${formatMention(ANNA)} ${formatMention(ANNA)} ${plain(80)}`;
         const cut = cutOnTokenEdge(text, 100);
         expect(findMentions(cut)).toHaveLength(3);
-        expect(cut).toBe(`${formatMention(ANNA)} ${formatMention(ANNA)} ${formatMention(ANNA)} ${plain(67)}`);
+        expect(cut).toBe(`${formatMention(ANNA)} ${formatMention(ANNA)} ${formatMention(ANNA)} ${plain(67)}…`);
     });
 
     test('keeps a token that ends on the limit whole', () => {

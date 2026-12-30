@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { MountInfo } from '@workspace/lib/types/mount';
 import type { Notification } from '@workspace/lib/types/notification';
@@ -28,6 +28,7 @@ import {
     registryRows,
     share,
     sharesIn,
+    stateOf,
     writeAccounts,
     writeOldMount,
 } from '../update-pass-test-helpers';
@@ -53,8 +54,6 @@ function oldDataRoot(name: string): { root: string; backups: string } {
     writeAccounts(root, [ANNA, BEN]);
     return { root, backups: join(RUN_DIR, name, 'backups') };
 }
-
-const stateOf = (filePath: string) => `${Bun.hash(readFileSync(filePath))} ${statSync(filePath).mtimeMs}`;
 
 afterAll(killSpawnedApis);
 

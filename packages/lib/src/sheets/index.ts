@@ -36,7 +36,6 @@ export {
     nextRuleOrder,
     orderedRules,
     rangesAfter,
-    rangesOverlap,
 } from './range-rules';
 export {
     isSheetName,

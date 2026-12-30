@@ -34,6 +34,7 @@ import {
     selectedFigureAt,
     setCropping,
     shiftedOffsets,
+    shiftOf,
 } from './figure-frame';
 import { FramedPicture } from './framed-picture';
 import type { PaperRoom } from './positioned-figure';
@@ -158,15 +159,8 @@ export const CropKeys = Extension.create({
 function fitCropFrame(next: Box, start: Box, maxWidth: number): Box {
     const width = clamp(next.width, 1, Math.max(Math.min(maxWidth, MAX_PAPER_PX), start.width));
     const height = clamp(next.height, 1, MAX_PAPER_PX);
-    const west = (start.x - next.x) / (next.width - start.width || 1);
-    const north = (start.y - next.y) / (next.height - start.height || 1);
-    return {
-        ...next,
-        x: next.x + (next.width - width) * west,
-        y: next.y + (next.height - height) * north,
-        width,
-        height,
-    };
+    const { dx, dy } = shiftOf(next, start, { width, height });
+    return { ...next, x: start.x + dx, y: start.y + dy, width, height };
 }
 
 type FigureCropProps = Pick<NodeViewProps, 'editor' | 'getPos'> & {

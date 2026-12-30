@@ -151,8 +151,6 @@ export class Drive {
     private defaultMountId: string = DEFAULT_MOUNT_ID;
     private sharedDb!: SharedDb;
     private readonly documents: CollabRegistry;
-    // The last change queued for each key, such as the ACL of one path.
-    private readonly chains = new Map<string, Promise<void>>();
 
     public constructor(home: Home) {
         this.home = home;
@@ -858,7 +856,7 @@ export class Drive {
 
     // ---- Trash ----
 
-    // The trash runs in the path's ACL chain. An ACL change that started first lands first, and the
+    // The trash runs under the path's ACL lock. An ACL change that started first lands first, and the
     // trash then takes it away with the rest. One that comes after finds the path in the trash.
     public async deletePath(mountId: string, pathId: string, user: User): Promise<void> {
         const mount = this.getMount(mountId);
@@ -883,7 +881,7 @@ export class Drive {
         remove: (mount: Mount, item: DrivePath) => Promise<void>,
     ): Promise<void> {
         const mount = this.getMount(mountId);
-        return this.runInOrder(`acl:${mountId}:${pathId}`, async () => {
+        return mount.withAclLock(pathId, async () => {
             const item = await mount.getActivePath(pathId);
             if (item.parentId === null) throw new ApiError(400, 'Cannot trash root folder');
             // Read before, for a delete for good, whose rows are gone after; and after, for a lock taken meanwhile.
@@ -998,8 +996,8 @@ export class Drive {
         options?: ACLPropagationOptions,
     ): Promise<void> {
         const { visibility, visibilityExpiresAt, sharingRestricted } = delta;
-        return this.runInOrder(`acl:${mountId}:${pathId}`, async () => {
-            const mount = this.getMount(mountId);
+        const mount = this.getMount(mountId);
+        return mount.withAclLock(pathId, async () => {
             const item = await mount.getActivePath(pathId);
             if (item.parentId === null) {
                 throw new ApiError(403, 'Cannot update ACL for root folder');
@@ -1434,23 +1432,5 @@ export class Drive {
             options.members ?? this.membersToTell(path.mountId, path.id),
             buildDriveEvent(type, path, options.oldParentId),
         ).catch(() => {});
-    }
-
-    // ---- One change at a time ----
-
-    // Runs fn after every earlier call with the same key has finished.
-    private async runInOrder<T>(key: string, fn: () => Promise<T>): Promise<T> {
-        const run = (this.chains.get(key) ?? Promise.resolve()).then(fn);
-        // The chain keeps a copy that never fails, so one refused change doesn't stop the next one.
-        // The caller still gets the real error from run.
-        const tail = run.then(
-            () => {},
-            () => {},
-        );
-        this.chains.set(key, tail);
-        tail.then(() => {
-            if (this.chains.get(key) === tail) this.chains.delete(key);
-        });
-        return run;
     }
 }

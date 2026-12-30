@@ -12,7 +12,7 @@ import { getSharedDrive } from '../drive/get-drive';
 import type { User } from '../user';
 import { assertWritable } from './locks';
 import { encodeHref, mountHref } from './path';
-import { buildXmlResponse, MAX_XML_BODY_BYTES, multistatus, propstatStatus, response } from './xml';
+import { MAX_XML_BODY_BYTES, multistatusResponse, propstatStatus, response } from './xml';
 
 // RFC 4918 §15's live properties, which the server derives or controls. A PROPPATCH on one is a 403 in its propstat,
 // so no stored copy shadows the real value.
@@ -103,7 +103,7 @@ export async function handleProppatch(args: {
             : propstatStatus(424, 'Failed Dependency', [propEl]);
     });
     const href = `${mountHref(ownerId, mountId)}${encodeHref(pathStr)}`;
-    return buildXmlResponse(multistatus([response(href, propstats)]));
+    return multistatusResponse([response(href, propstats)]);
 }
 
 // RFC 4918 §9.2: set and remove run in document order, so a remove between two sets of one prop lands between them.

@@ -215,14 +215,10 @@ export function FocusPointHandles({
                 setDrag({ end, anchor: anchorToScene(shape, fixedPoint) });
                 onPreview(end, fixedPoint, scene);
             },
-            end: () => {
+            end: (landed) => {
                 setDrag(null);
-                if (latest) onCommit(end, latest);
+                if (landed && latest) onCommit(end, latest);
                 else onPreview(end, null);
-            },
-            cancel: () => {
-                setDrag(null);
-                onPreview(end, null);
             },
         });
     };

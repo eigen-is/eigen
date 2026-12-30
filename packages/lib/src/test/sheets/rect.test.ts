@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Rect } from '../../sheets/ops';
-import { apart, covers, disjoint, intersect, meets, outsideOf, sameRect, within } from '../../sheets/rect';
+import { apart, boundsOf, covers, disjoint, intersect, meets, outsideOf, sameRect, within } from '../../sheets/rect';
 
 describe('meets', () => {
     test('two rectangles that share a cell meet, either way round', () => {
@@ -189,4 +189,14 @@ describe('intersect and outsideOf', () => {
         expect(outsideOf([0, 0, 2, 2], [5, 5, 6, 6])).toEqual([[0, 0, 2, 2]]);
         expect(outsideOf([3, 3, 5, 5], [0, 0, 9, 9])).toEqual([]);
     });
+});
+
+test('rectangles in any order get the smallest one around them all', () => {
+    expect(
+        boundsOf([
+            [4, 1, 5, 2],
+            [2, 3, 2, 9],
+            [3, 0, 8, 0],
+        ]),
+    ).toEqual([2, 0, 8, 9]);
 });

@@ -5,7 +5,7 @@
 
 import { generateKeyBetween } from '../vector/fractional-index';
 import { outsideOf } from './rect';
-import type { Rect, SingleRange } from './types';
+import type { Rect } from './types';
 
 // The most ranges one rule holds, which bounds what one write of a rule costs every tab. Excel's selection holds at
 // most 2,048 ranges, and the editor's cuts split a range into up to four.
@@ -38,8 +38,8 @@ export function nextRuleOrder(rules: Readonly<Record<string, { order: string }>>
 
 // The same cells in fewer ranges. Two ranges of one width join where they touch or overlap, first down the rows,
 // then across the columns, so a duplicate goes and one cell pasted down a column becomes one range.
-export function coalescedRanges(ranges: readonly SingleRange[]): SingleRange[] {
-    return mergedAlong(mergedAlong(ranges, 'row'), 'column');
+export function coalescedRanges(ranges: readonly Rect[]): Rect[] {
+    return mergedAlong(mergedAlong(ranges, 0), 1);
 }
 
 // A rule's ranges with the cells of `cleared` taken out and `landed` added, joined into as few as they make, as a cut
@@ -47,33 +47,26 @@ export function coalescedRanges(ranges: readonly SingleRange[]): SingleRange[] {
 export function rangesAfter(ranges: readonly Rect[], cleared: readonly Rect[], landed: readonly Rect[]): Rect[] {
     let kept = [...ranges];
     for (const area of cleared) kept = kept.flatMap((range) => outsideOf(range, area));
-    const joined = coalescedRanges(
-        [...kept, ...landed].map(([top, left, bottom, right]) => ({ row: [top, bottom], column: [left, right] })),
-    );
-    return joined.map(({ row, column }): Rect => [row[0], column[0], row[1], column[1]]);
+    return coalescedRanges([...kept, ...landed]);
 }
 
-export function rangesOverlap(a: SingleRange, b: SingleRange): boolean {
-    return a.row[0] <= b.row[1] && b.row[0] <= a.row[1] && a.column[0] <= b.column[1] && b.column[0] <= a.column[1];
-}
-
-// Ranges sorted by their span across the axis, then joined along it where one span repeats and the runs touch.
-function mergedAlong(ranges: readonly SingleRange[], axis: 'row' | 'column'): SingleRange[] {
-    const across = axis === 'row' ? 'column' : 'row';
+// Ranges sorted by their span across the axis, 0 the rows and 1 the columns, then joined along it where one span repeats
+// and the runs touch.
+function mergedAlong(ranges: readonly Rect[], axis: 0 | 1): Rect[] {
+    const across = 1 - axis;
     const sorted = [...ranges].sort(
-        (a, b) => a[across][0] - b[across][0] || a[across][1] - b[across][1] || a[axis][0] - b[axis][0],
+        (a, b) => a[across] - b[across] || a[across + 2] - b[across + 2] || a[axis] - b[axis],
     );
-    const merged: SingleRange[] = [];
+    const merged: Rect[] = [];
     for (const range of sorted) {
         const last = merged.at(-1);
-        const sameSpan = last && last[across][0] === range[across][0] && last[across][1] === range[across][1];
-        if (!sameSpan || range[axis][0] > last[axis][1] + 1) {
+        const sameSpan = last && last[across] === range[across] && last[across + 2] === range[across + 2];
+        if (!sameSpan || range[axis] > last[axis + 2] + 1) {
             merged.push(range);
             continue;
         }
-        if (range[axis][1] <= last[axis][1]) continue;
-        const run = [last[axis][0], range[axis][1]];
-        merged[merged.length - 1] = axis === 'row' ? { row: run, column: last.column } : { row: last.row, column: run };
+        const [top, left, bottom, right] = last;
+        merged[merged.length - 1] = [top, left, Math.max(bottom, range[2]), Math.max(right, range[3])];
     }
     return merged;
 }

@@ -454,7 +454,6 @@ export function SheetEditor({
                 onSave={handleSaveNew}
                 allowAttachments={!!mediaFolderId}
                 members={members}
-                dialogTitle="New comment"
                 submitLabel="Add comment"
             />
 

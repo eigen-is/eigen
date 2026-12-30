@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { testRef } from '@workspace/lib/test/reference';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveACLDelta } from '@workspace/lib/types/drive-access';
 import type { FileEvent, SharingChange } from '@workspace/lib/types/file-history';
@@ -18,7 +19,6 @@ import { Mount } from '../../lib/mount/mount';
 import { fileEvents } from '../../lib/mount/schema';
 import { getUserById, makeSyntheticUser } from '../../lib/user';
 import { createTestMountConfig } from '../mount-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -32,6 +32,7 @@ import {
     driveTrash,
     driveUpload,
     getTestContext,
+    notificationsFor,
 } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
 import { eventually, findOrFail, present } from '../wait-test-helpers';
@@ -866,11 +867,6 @@ describe('file-event notifications carry the event details', () => {
         });
         parentId = parent.id;
     });
-
-    async function notificationsFor(userId: string): Promise<Notification[]> {
-        const home = await getHome(userId);
-        return home.notifications.list();
-    }
 
     // The watcher delivery runs after the request answers, so wait until the row has the title the test expects.
     async function rowsWithTitle(userId: string, pathId: string, title: string): Promise<Notification[]> {

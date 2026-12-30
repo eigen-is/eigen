@@ -5,7 +5,7 @@ import { defaultSenderAddress } from '@workspace/lib/constants/mail';
 import type { S3Config } from '@workspace/lib/types/mount';
 import { EMPTY_S3 } from '@workspace/lib/types/mount';
 import type { ServerSettingsSaved, ServerSettingsView } from '@workspace/lib/types/settings';
-import { and, eq, inArray } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import nodemailer from 'nodemailer';
 import { member as memberSchema, organization as organizationSchema, team as teamSchema } from '../../../auth-schema';
 import { auth, getAuthDrizzleDb } from '../../lib/auth/auth';
@@ -21,7 +21,7 @@ import { FakeS3Server } from '../fake-s3-server';
 import { CLEARED_S3 } from '../fault-storage-helpers';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
-import { assertJson, authedRequest, freshUser, getTestContext } from '../setup';
+import { assertJson, authedRequest, freshUser, getTestContext, membership } from '../setup';
 import { TEST_DATA_DIR } from '../test-env';
 import { present } from '../wait-test-helpers';
 
@@ -36,11 +36,6 @@ function shown({ secretAccessKey, ...fields }: S3Config) {
 describe('owner-only settings', () => {
     let ctx: TestContext;
     let admin: TestUser;
-
-    function membership(userId: string) {
-        const orgId = getPublicConfig().orgId;
-        return and(eq(memberSchema.userId, userId), eq(memberSchema.organizationId, orgId));
-    }
 
     beforeAll(async () => {
         ctx = await getTestContext();

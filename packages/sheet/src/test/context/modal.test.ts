@@ -7,6 +7,7 @@
 
 import { describe, expect, mock, test } from 'bun:test';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { click, pressKeyAtFocus } from '@workspace/ui/test/pointer-press';
 
 // The module pulls in Radix, whose layout-effect shim picks a no-op when it first evaluates without a
 // document, and later test files in this process would inherit it.
@@ -80,11 +81,6 @@ async function renderHost() {
 
 const openDialogs = () => [...document.querySelectorAll('[role="dialog"]')];
 const title = () => document.querySelector('[role="dialog"] h2')?.textContent;
-const click = (target: Element | null | undefined) =>
-    act(async () => {
-        if (!(target instanceof HTMLElement)) throw new Error('nothing to click');
-        target.click();
-    });
 const button = (label: string) =>
     [...document.querySelectorAll('[role="dialog"] button')].find((b) => b.textContent === label);
 
@@ -176,13 +172,6 @@ describe("the range picker's shell", () => {
 // Radix hands the focus on a moment after a dialog unmounts.
 const focusSettled = () => act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
 
-const pressEscape = () =>
-    act(async () => {
-        document.activeElement?.dispatchEvent(
-            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
-        );
-    });
-
 describe('the focus after a dialog closes', () => {
     const renderRename = () => renderSheetDialog((d) => d.showDialog(createElement(Rename)));
 
@@ -195,7 +184,7 @@ describe('the focus after a dialog closes', () => {
 
     test('goes back to the grid on Escape', async () => {
         const dialog = await renderRename();
-        await pressEscape();
+        await pressKeyAtFocus('Escape');
         expect(dialog.dialogs()).toHaveLength(0);
         await focusSettled();
         expect(document.activeElement?.id).toBe('sheet-rich-text-editor');

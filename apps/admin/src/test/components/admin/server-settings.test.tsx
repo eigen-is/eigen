@@ -7,12 +7,14 @@
 // and described by its sentence. The days the security log keeps are a whole number between the allowed bounds. A quota
 // can be emptied and retyped, and Save refuses an empty one under its field. Only an owner with 2FA of their own gets
 // the switch that requires it.
+
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
 import { SECURITY_LOG_DAYS_MAX, SECURITY_LOG_DAYS_MIN } from '@workspace/lib/constants/settings';
 import type { ServerSettingsView } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pointerClick } from '@workspace/ui/test/pointer-press';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -210,17 +212,12 @@ test('the default storage shows its secret as saved, and saves and tests the buc
     expect(save.mock.calls).toEqual([[{ orgName: undefined, settings: { defaults: { mount: { s3Config: blank } } } }]]);
 });
 
-const pick = (element: Element | null | undefined) =>
-    act(async () => {
-        if (!element) throw new Error('nothing to click');
-        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
 // The storage type is the page's only select.
 const pickStorageType = async (label: string) => {
-    await pick(document.querySelector('[role="combobox"]'));
-    await pick([...document.querySelectorAll('[role="option"]')].find((option) => option.textContent === label));
+    await pointerClick(document.querySelector('[role="combobox"]'));
+    await pointerClick(
+        [...document.querySelectorAll('[role="option"]')].find((option) => option.textContent === label),
+    );
 };
 
 test('the typed S3 fields survive a switch away from S3 and back', async () => {
@@ -334,8 +331,14 @@ test("the security log's days save as a whole number within the bounds, and say 
     ]);
 });
 
+const switchNames = () =>
+    [...document.querySelectorAll('[role="switch"]')].map(
+        ({ id }) => document.querySelector(`label[for="${id}"]`)?.textContent,
+    );
+
 test('the owner requires 2FA with a switch, and a change of the log days in the same save keeps it', async () => {
     await openPage();
+    expect(switchNames()).toContain('Require two-factor authentication');
     const required = field('Require two-factor authentication');
     expect(required.getAttribute('aria-checked')).toBe('false');
     await act(async () => required.click());
@@ -349,7 +352,7 @@ test('the owner requires 2FA with a switch, and a change of the log days in the 
 test('an owner without 2FA gets the way to set it up in place of the switch', async () => {
     ownerHasTwoFactor = false;
     await openPage();
-    expect(document.querySelector('[role="switch"][aria-label="Require two-factor authentication"]')).toBeNull();
+    expect(switchNames()).not.toContain('Require two-factor authentication');
     const link = [...document.querySelectorAll('a')].find((a) => a.textContent === 'Set up two-factor authentication');
     expect(link?.getAttribute('href')).toEndWith('/security/2fa');
 });

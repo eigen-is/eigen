@@ -12,21 +12,18 @@ import {
     spend,
     withWorkBudget,
 } from '../../../../lib/import/slides/pptx/lookup';
-import { A_NS, P_NS, parseOoxml, R_NS } from '../../../../lib/ooxml/ooxml';
-import { countVisits, NS } from '../../../fixtures/pptx';
-import { present } from '../../../wait-test-helpers';
+import { A_NS, P_NS, R_NS } from '../../../../lib/ooxml/ooxml';
+import { countVisits, elementOf, NS } from '../../../fixtures/pptx';
 
 // The reader's lookups into an element: a layout's, master's or theme's is looked into again by everything inheriting
 // it, so its children are scanned once.
-
-const parse = (xml: string) => present(parseOoxml(xml), `the element of ${xml}`);
 
 const isFill = (child: XmlElement) => child.ns === A_NS && child.local.endsWith('Fill');
 
 describe('a lookup', () => {
     test('finds what xmlChild, xmlChildren and a find over the children find, in a few children or indexed many', () => {
         for (const junk of ['', '<a:x/>'.repeat(20)]) {
-            const spPr = parse(
+            const spPr = elementOf(
                 `<p:spPr ${NS}>${junk}<a:ln w="1"/><a:noFill/><a:ln w="2"/><a:solidFill/><p:ln w="3"/></p:spPr>`,
             );
             const width = (ln: XmlElement | undefined) => ln && xmlAttr(ln, '', 'w');
@@ -39,7 +36,7 @@ describe('a lookup', () => {
     });
 
     test('in an absent element finds nothing, so lookups chain', () => {
-        const spPr = parse(`<p:spPr ${NS}><a:ln/></p:spPr>`);
+        const spPr = elementOf(`<p:spPr ${NS}><a:ln/></p:spPr>`);
         const absent = childOf(spPr, A_NS, 'prstGeom');
         expect(childOf(absent, A_NS, 'avLst')).toBeUndefined();
         expect(firstChildOf(absent, isFill)).toBeUndefined();
@@ -47,7 +44,7 @@ describe('a lookup', () => {
     });
 
     test("reads an element's children once, however many lookups follow", () => {
-        const level = parse(`<a:lvl1pPr ${NS}>${'<a:x/>'.repeat(1000)}<a:defRPr/><a:buChar/></a:lvl1pPr>`);
+        const level = elementOf(`<a:lvl1pPr ${NS}>${'<a:x/>'.repeat(1000)}<a:defRPr/><a:buChar/></a:lvl1pPr>`);
         const count = countVisits(level);
         for (let i = 0; i < 1000; i++) {
             childOf(level, A_NS, 'defRPr');
@@ -60,7 +57,7 @@ describe('a lookup', () => {
     });
 
     test("charges the read's work budget for a scan of many children once, and nothing for a few", () => {
-        const level = parse(`<a:lvl1pPr ${NS}>${'<a:x/>'.repeat(1000)}<a:defRPr/></a:lvl1pPr>`);
+        const level = elementOf(`<a:lvl1pPr ${NS}>${'<a:x/>'.repeat(1000)}<a:defRPr/></a:lvl1pPr>`);
         const refused = () => withWorkBudget(1000, () => childOf(level, A_NS, 'defRPr'));
         expect(refused).toThrow(new ApiError(413, 'This presentation is too large to import'));
         withWorkBudget(1001, () => {
@@ -72,7 +69,7 @@ describe('a lookup', () => {
                 firstChildOf(level, isFill);
             }
         });
-        const few = parse(`<a:lvl1pPr ${NS}><a:x/><a:defRPr/></a:lvl1pPr>`);
+        const few = elementOf(`<a:lvl1pPr ${NS}><a:x/><a:defRPr/></a:lvl1pPr>`);
         withWorkBudget(0, () => {
             childOf(few, A_NS, 'defRPr');
             childrenOf(few, A_NS, 'x');
@@ -102,12 +99,12 @@ describe('a lookup', () => {
 
     test('keeps a prefixed attribute for an element of many attributes, and reads a few again', () => {
         // A run's hyperlink is read once: keeping it would hold every run's.
-        const link = parse(`<a:hlinkClick ${NS} r:id="rId1"/>`);
+        const link = elementOf(`<a:hlinkClick ${NS} r:id="rId1"/>`);
         expect(prefixedAttrOf(link, R_NS, 'id')).toBe('rId1');
         link.attributes['r:id'] = 'rId2';
         expect(prefixedAttrOf(link, R_NS, 'id')).toBe('rId2');
         const junk = Array.from({ length: 20 }, (_, i) => `r:x${i}="x"`).join(' ');
-        const blip = parse(`<a:blip ${NS} ${junk} r:embed="rId1"/>`);
+        const blip = elementOf(`<a:blip ${NS} ${junk} r:embed="rId1"/>`);
         withWorkBudget(21, () => {
             for (let i = 0; i < 1000; i++) expect(prefixedAttrOf(blip, R_NS, 'embed')).toBe('rId1');
         });

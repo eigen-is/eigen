@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CollabDocumentInfo } from '@workspace/lib/types/collab';
 import type { DrivePath, DrivePathType } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
@@ -11,7 +12,6 @@ import { getHome } from '../../lib/home/get-home';
 import { Mount } from '../../lib/mount';
 import type { User } from '../../lib/user';
 import { getUserByEmail } from '../../lib/user';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     assertJson,

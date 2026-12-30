@@ -1,7 +1,7 @@
 // Conditional formats as the canvas and the HTML export draw them: a sheet's rules, read from its book, give each cell
 // its look keys and data bars, and withRuleLook lays those keys over the cell's own look. A rule counts what it needs
 // over its ranges once (rangeStylers) and then styles any part of them (styleRange), so a paint styles only what it
-// paints. Beside the evaluator sits the cut of a range around an area (rangeWithout), which the xlsx export's rules use.
+// paints.
 
 import { hexChannels, parseRgb } from '@workspace/lib/constants/colors';
 import type { RuleLook, ScaleStop } from '@workspace/lib/sheets';
@@ -11,7 +11,6 @@ import { intersect } from '@workspace/lib/sheets/rect';
 import type { Sheet } from './book/handle';
 import { limitNumber, ruleHolds } from './book/handle';
 import { parseCellInput } from './format';
-import type { SingleRange } from './types';
 import { isRealNull } from './validation';
 
 export type DataBar =
@@ -401,22 +400,4 @@ function defaultStyler(sheet: Sheet, rule: Readonly<DefaultRuleRecord>, range: R
             };
         }
     }
-}
-
-// What is left of a range once an area is taken out of it: the strips above, left, right and below the overlap.
-export function rangeWithout(range: SingleRange, area: SingleRange): SingleRange[] {
-    const [r1, r2] = range.row;
-    const [c1, c2] = range.column;
-    const top = Math.max(r1, area.row[0]);
-    const bottom = Math.min(r2, area.row[1]);
-    const left = Math.max(c1, area.column[0]);
-    const right = Math.min(c2, area.column[1]);
-    if (top > bottom || left > right) return [range];
-
-    const rest: SingleRange[] = [];
-    if (top > r1) rest.push({ row: [r1, top - 1], column: [c1, c2] });
-    if (left > c1) rest.push({ row: [top, bottom], column: [c1, left - 1] });
-    if (right < c2) rest.push({ row: [top, bottom], column: [right + 1, c2] });
-    if (bottom < r2) rest.push({ row: [bottom + 1, r2], column: [c1, c2] });
-    return rest;
 }

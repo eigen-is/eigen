@@ -12,6 +12,7 @@ import {
 } from '@workspace/lib/admin';
 import { formatDateTime, formatTimeAgo } from '@workspace/lib/date';
 import { emailReference } from '@workspace/lib/types/owner';
+import { textMatcher } from '@workspace/lib/types/search';
 import type { WaitlistEntry } from '@workspace/lib/types/waitlist';
 import { Badge } from '@workspace/ui/components/badge';
 import { ConfirmDialog } from '@workspace/ui/components/confirm-dialog';
@@ -66,10 +67,8 @@ function WaitlistRoute() {
     const resend = useResendWaitlistInvite();
     const remove = useDeleteWaitlistEntry();
 
-    const query = searchQuery.toLowerCase();
-    const filtered = entries?.filter(
-        (e) => e.email.toLowerCase().includes(query) || e.notes.toLowerCase().includes(query),
-    );
+    const matches = textMatcher(searchQuery);
+    const filtered = entries?.filter((e) => matches(e.email, e.notes));
     const selected = entries?.find((e) => e.id === entryId);
     const isPending = accept.isPending || reject.isPending || resend.isPending || remove.isPending;
 

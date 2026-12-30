@@ -8,12 +8,14 @@
 // stays, and a label toggled on several cards is one request too.
 // Opening a contact doesn't sort the book again. A team member's row has a menu to reach them, and your own has none.
 // Several members are selected and reached at once, as several contacts are, and never you.
+
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Contact } from '@workspace/lib/types/contact';
 import { contextMenuEvent } from '@workspace/ui/test/context-menu-event';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { checkRows, clickRow, menuRows, openSubmenu } from '@workspace/ui/test/menu-rows';
+import { pointerClick } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // Team ids as the server makes them, so each team's owner id is a reference.
@@ -46,7 +48,12 @@ const contacts: { data: Contact[] | undefined; error: Error | null } = {
     data: [],
     error: null,
 };
-const labels = { data: [{ id: 'l1', name: 'Navy', color: '#1e3a8a' }], isSuccess: true };
+const navy = [{ id: 'l1', name: 'Navy', color: '#1e3a8a' }];
+const labels: { data: typeof navy | undefined; isSuccess: boolean; error: Error | null } = {
+    data: navy,
+    isSuccess: true,
+    error: null,
+};
 const design = [
     {
         id: DESIGN,
@@ -106,6 +113,7 @@ afterEach(() => unmount());
 beforeEach(() => {
     contacts.data = [grace, ada, me];
     contacts.error = null;
+    Object.assign(labels, { data: navy, isSuccess: true, error: null });
     Object.assign(teams, { data: design, error: null });
     deleteContacts.mutateAsync.mockClear();
     setContactLabel.mutate.mockClear();
@@ -134,14 +142,6 @@ const settle = (action: () => void) =>
         await new Promise((resolve) => setTimeout(resolve, 20));
     });
 
-const click = (element: Element | null | undefined) =>
-    act(async () => {
-        if (!element) throw new Error('nothing to click');
-        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-
 // The list's rows as a user reads them.
 const rows = () => [...document.querySelectorAll('.eigen-list-item')].map((row) => row.textContent);
 
@@ -155,6 +155,21 @@ test('a label lists only its own cards', async () => {
     expect(rows()).toEqual(['Grace Hopper']);
 });
 
+test('labels that fail to load say so under their heading, and a failed refetch keeps them', async () => {
+    Object.assign(labels, { data: undefined, isSuccess: false, error: new Error('Server error (500)') });
+    const headings = () => [...document.querySelectorAll('h3')].map((heading) => heading.textContent);
+    const page = await open('/book/all');
+    expect(headings()).toEqual(['Labels']);
+    expect(page.text()).toContain('Could not load labels.');
+    await unmount();
+
+    labels.data = navy;
+    const refetched = await open('/book/all');
+    expect(headings()).toEqual(['Labels']);
+    expect(refetched.text()).toContain('Navy');
+    expect(refetched.text()).not.toContain('Could not load labels.');
+});
+
 test('a label that is gone, such as one just deleted, goes back to All contacts', async () => {
     const page = await open('/label/gone');
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -165,10 +180,10 @@ test('a label that is gone, such as one just deleted, goes back to All contacts'
 test('sorting by last name reorders the list, keeps each card named as it is, and checks the choice', async () => {
     await open('/book/all');
     const sortButton = () => document.querySelector('button[aria-label="Sort by"]');
-    await click(sortButton());
+    await pointerClick(sortButton());
     await clickRow('Last name');
     expect(rows()).toEqual(['Grace Hopper', 'Ada Lovelace', 'Me Myself']);
-    await click(sortButton());
+    await pointerClick(sortButton());
     expect(checkRows()).toEqual([
         ['First name', 'false'],
         ['Last name', 'true'],
@@ -217,10 +232,10 @@ test('a contact the URL names opens beside the list', async () => {
 
 test('a row opens its contact on a new entry, another row replaces it, and X goes back to the list', async () => {
     const page = await open('/book/all');
-    await click(document.querySelectorAll('.eigen-list-item')[0]);
+    await pointerClick(document.querySelectorAll('.eigen-list-item')[0]);
     expect(page.search()).toEqual({ contactId: 'c1' });
     expect(page.index()).toBe(1);
-    await click(document.querySelectorAll('.eigen-list-item')[1]);
+    await pointerClick(document.querySelectorAll('.eigen-list-item')[1]);
     expect(page.search()).toEqual({ contactId: 'c2' });
     expect(page.index()).toBe(1);
     await settle(() => document.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click());
@@ -302,14 +317,14 @@ test('a team member who is gone says so too', async () => {
 
 test('Delete asks first, then deletes the card and closes the detail', async () => {
     const page = await open('/book/all?contactId=c1');
-    await click(document.querySelector('button[aria-label="Delete"]'));
+    await pointerClick(document.querySelector('button[aria-label="Delete"]'));
     expect(deleteContacts.mutateAsync).not.toHaveBeenCalled();
     const dialog = document.querySelector('[role="dialog"]');
     expect(dialog?.querySelector('h2')?.textContent).toBe('Delete contact');
     expect(dialog?.querySelector('p')?.innerHTML).toBe('Delete <strong>Ada Lovelace</strong>? This cannot be undone.');
     const confirm = [...(dialog?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Delete');
     expect(confirm?.getAttribute('data-variant')).toBe('destructive');
-    await click(confirm);
+    await pointerClick(confirm);
     expect(deleteContacts.mutateAsync.mock.calls).toEqual([[{ ids: ['c1'] }]]);
     expect(page.search()).toEqual({});
 });
@@ -324,7 +339,7 @@ test('deleting other cards from the list is one request and leaves the open cont
         act(async () => {
             row(name)?.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true }));
         });
-    await click(row('Ada Lovelace'));
+    await pointerClick(row('Ada Lovelace'));
     expect(page.search()).toEqual({ contactId: 'c1' });
     await metaClick('Ada Lovelace');
     await metaClick('Grace Hopper');
@@ -394,7 +409,7 @@ const listRow = (name: string) =>
 
 test('Delete on a selection of every card leaves your own out and deletes the others in one request', async () => {
     await open('/book/all');
-    await click(listRow('Ada Lovelace'));
+    await pointerClick(listRow('Ada Lovelace'));
     await press('a', { ctrlKey: true });
     await act(async () => {
         listRow('Grace Hopper')?.dispatchEvent(contextMenuEvent('right-click'));
@@ -416,7 +431,7 @@ test('a selection of your own card and a copy of it deletes the copy', async () 
     contacts.data = [me, twin];
     await open('/book/all');
     // The copy's row also shows its address under the name.
-    await click(
+    await pointerClick(
         [...document.querySelectorAll('.eigen-list-item')].find((r) => r.textContent?.startsWith('Me Imported')),
     );
     await press('a', { ctrlKey: true });
@@ -438,7 +453,7 @@ test('a selection of your own card and a copy of it deletes the copy', async () 
 
 test('your own card alone offers no Delete in the list either', async () => {
     await open('/book/all');
-    await click(listRow('Me Myself'));
+    await pointerClick(listRow('Me Myself'));
     await act(async () => {
         listRow('Me Myself')?.dispatchEvent(contextMenuEvent('right-click'));
     });
@@ -459,7 +474,7 @@ test('opening a contact does not sort the book again', async () => {
         return compare.apply(this, args);
     };
     try {
-        await click(listRow('Grace Hopper'));
+        await pointerClick(listRow('Grace Hopper'));
     } finally {
         String.prototype.localeCompare = compare;
     }

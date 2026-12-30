@@ -181,6 +181,7 @@ afterAll(() => {
 
 const { subjectFromMailAttachment } = await import('@workspace/lib/file-subject');
 const { act, createElement } = await import('react');
+const { toast } = await import('sonner');
 const { useQueryClient } = await import('@tanstack/react-query');
 const { handleMailSSEvent } = await import('@workspace/lib/mail');
 const { createMemoryHistory, createRouter, RouterProvider } = await import('@tanstack/react-router');
@@ -204,6 +205,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
     await unmount();
+    // Sonner keeps a toast past its Toaster and shows it in the next one, such as a move's Undo.
+    toast.dismiss();
 });
 
 // The app's query client, which an event from the server writes to.
@@ -425,7 +428,7 @@ test("another account's count that fails to load shows no dot and no error", asy
     await waitUntil(() => asked() === 2, 'the count to fail twice');
     await showing('My plans');
     expect(dot()).toBeNull();
-    expect(document.querySelector('[data-sonner-toast]')).toBeNull();
+    expect(document.querySelector('[data-sonner-toast]')?.textContent).toBeUndefined();
 });
 
 test('the switcher lists each account with its address and unread count, and opens its inbox', async () => {

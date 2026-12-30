@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { LineEdit, Literal, SheetSource } from '../../index';
 import { EditRefusal, Engine, REF } from '../../index';
 import { GRID_COLUMNS, GRID_ROWS, sheetFinder } from '../../text';
-import { keyOf } from '../text/support';
+import { dice, keyOf } from '../text/support';
 import { addSheet, pendingAt } from './support';
 
 // The truth law of what the recalc keeps between edits: the blocks of formulas of each sheet, which a rebuild finds
@@ -36,22 +36,12 @@ function letters(column: number): string {
     return text;
 }
 
-function random(seed: number): () => number {
-    let a = seed | 0;
-    return () => {
-        a = (a + 0x6d2b79f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-}
-
 function shown(value: Literal | null): Literal | null {
     return typeof value === 'object' && value !== null ? value.text : value;
 }
 
 function run(seed: number, steps: number, counts: Counts): void {
-    const next = random(seed * 7919 + 13);
+    const next = dice(seed * 7919 + 13).random;
     const pick = (n: number) => Math.floor(next() * n);
     const of = <T>(list: readonly T[]): T => list[pick(list.length)];
     const bump = (what: string, by = 1) => {

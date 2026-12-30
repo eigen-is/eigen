@@ -6,7 +6,7 @@ category: Basics
 tags: [slides, presentation, editing, text, images, page-setup, slide-size, poster]
 related: [slides/get-started, slides/add-slides, slides/insert-content]
 order: 20
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 Create a presentation in Slides, place text and images on its slides, and adjust everything from the properties panel on the right.
@@ -14,8 +14,8 @@ Create a presentation in Slides, place text and images on its slides, and adjust
 ## Create a new presentation
 
 1. Open [Slides](/slides).
-2. Click **New slide** in the sidebar.
-3. Type a name in the **Slide name** field.
+2. Click **New slides** in the sidebar.
+3. Type a name in the **Slides name** field.
 4. Click **Create**. The presentation opens straight away.
 
 With a presentation already open, choose **File → New slides**.

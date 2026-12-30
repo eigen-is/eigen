@@ -5,13 +5,13 @@
 // twice is one chip, and a document's chip is the link it will be saved as. Its colors look as the filter row's do.
 import { afterAll, expect, mock, test } from 'bun:test';
 import { EIGEN_STICKIES_COLORS, softMark } from '@workspace/lib/constants/colors';
+import { testRef } from '@workspace/lib/test/reference';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
 import type { Reference } from '@workspace/lib/types/owner';
 import { drivePath } from '../../drive-path';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

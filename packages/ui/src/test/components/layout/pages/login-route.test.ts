@@ -114,7 +114,7 @@ test.each([
 
 test('an address that is no text fills in nothing', async () => {
     const { unmount } = await openLogin('/login?email=5');
-    expect(document.querySelector<HTMLInputElement>('input[name="email"]')?.value ?? '').toBe('');
+    expect(document.querySelector<HTMLInputElement>('input[name="email"]')?.value).toBe('');
     await unmount();
 });
 

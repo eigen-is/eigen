@@ -1,9 +1,8 @@
-// The File menu on the toolbar of an open Eigen document, such as a doc, a sheet or a board. It
-// creates, opens, copies, renames, downloads, shares and trashes the document, and opens its version history.
-// Open recent lists the newest files of the same kind from the viewer's recent list, which Drive's Recent page reads.
-// Its Drive rows, such as Rename and Move to trash, come from the Drive action catalog with Drive's
-// gates. It also hands the document and those rows to the command palette, so both offer the same ones. A visitor
-// without a login keeps only the editor's own rows, such as Print.
+// The File menu on the toolbar of an open Eigen document, such as a doc, a sheet or a board. It creates, opens, copies,
+// renames, downloads, shares and trashes the document, and opens its version history. Its Drive rows, such as Rename
+// and Move to trash, come from the Drive action catalog with Drive's gates. It also hands the document and those rows
+// to the command palette, so both offer the same ones. A visitor without a login keeps only the editor's own rows, such
+// as Print.
 
 import { useNavigate } from '@tanstack/react-router';
 import { getDriveShareUrl, openDocument, openMailComposeWith } from '@workspace/lib/api';
@@ -17,17 +16,14 @@ import {
     useRecentPaths,
     useWritesByName,
 } from '@workspace/lib/drive';
+import { EIGEN_DOC_ICONS } from '@workspace/lib/eigendoc-icons';
 import { useMailAccount } from '@workspace/lib/mail';
 import type { DrivePath, EigenDocType, ExportFormat } from '@workspace/lib/types/drive';
 import {
-    DRIVE_MIME_CHAT,
-    DRIVE_MIME_DOC,
-    DRIVE_MIME_SHEETS,
-    DRIVE_MIME_SLIDES,
-    DRIVE_MIME_STICKIES,
-    DRIVE_MIME_VECTOR,
     DRIVE_ROOT_ALIAS,
+    EIGEN_DOC_TYPE_INFO,
     exportFormatsFor,
+    newDocumentLabel,
     stripEigenExtension,
 } from '@workspace/lib/types/drive';
 import type { DriveActionId } from '@workspace/lib/types/drive-actions';
@@ -41,8 +37,7 @@ import {
     DropdownMenuSubTrigger,
 } from '@workspace/ui/components/dropdown-menu';
 import { useDialogValue } from '@workspace/ui/hooks/use-dialog-value';
-import type { LucideIcon } from 'lucide-react';
-import { Clock, CopyPlus, Download, FileText, Folder, Upload } from 'lucide-react';
+import { Clock, CopyPlus, Download, Folder, Upload } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { DriveActionMenuItem } from '../../drive/drive-action-menu-item';
@@ -56,15 +51,6 @@ import { getFileIcon } from '../../drive/file-presentation';
 import { AppBarMenu } from './app-bar-menu';
 import { DeleteHistoryDialog, RestoreVersionDialog, VersionHistoryMenu } from './version-history-menu';
 
-const OPEN_LABELS: Record<EigenDocType, { mime: string; title: string }> = {
-    doc: { mime: DRIVE_MIME_DOC, title: 'Open doc' },
-    stickies: { mime: DRIVE_MIME_STICKIES, title: 'Open stickies' },
-    slides: { mime: DRIVE_MIME_SLIDES, title: 'Open slides' },
-    sheets: { mime: DRIVE_MIME_SHEETS, title: 'Open sheet' },
-    chat: { mime: DRIVE_MIME_CHAT, title: 'Open chat' },
-    vector: { mime: DRIVE_MIME_VECTOR, title: 'Open vector' },
-};
-
 const RECENT_LIMIT = 8;
 
 type FileMenuProps = {
@@ -75,8 +61,6 @@ type FileMenuProps = {
     onExport?: (format: ExportFormat) => void;
     // A drawing's SVG, which the open editor writes rather than the export route.
     onDownloadSvg?: () => void;
-    createLabel: string;
-    createIcon?: LucideIcon;
     createType: EigenDocType;
     children?: ReactNode;
     // An editor that takes focus back once the menu closes passes its keep-focus handler.
@@ -90,8 +74,6 @@ export function FileMenu({
     onImport,
     onExport,
     onDownloadSvg,
-    createLabel,
-    createIcon: CreateIcon = FileText,
     createType,
     children,
     onCloseAutoFocus,
@@ -106,14 +88,14 @@ export function FileMenu({
     // The version dialogs' state lives here, because the menu unmounts VersionHistoryMenu when it closes.
     const restoreDialog = useDialogValue<Snapshot>();
     const deleteHistoryDialog = useDialogValue<number>();
-    const openConfig = OPEN_LABELS[createType];
+    const { mime, label } = EIGEN_DOC_TYPE_INFO[createType];
+    const CreateIcon = EIGEN_DOC_ICONS[createType];
     const downloadFormats = exportFormatsFor(createType);
     const canExport = !!onExport && downloadFormats.length > 0;
     const canDownload = canExport || !!onDownloadSvg;
     const navigate = useNavigate();
-    // The document stands where Drive's folder browser stands on a folder: the viewer's write access
-    // to it gates the writes, and an item shared with the viewer is removed rather than trashed. Rename and Make a copy
-    // write in the folder around it, which write on the document alone doesn't give. Only a writer asks the server.
+    // Rename and Make a copy write in the folder around the document, which write on the document alone doesn't give.
+    // Only a writer asks the server.
     const askedFolder = (canWrite && path.parentId) || DRIVE_ROOT_ALIAS;
     const writesBeside = useCanWriteFolder(path.ownerId, path.mountId, askedFolder) === true && canWrite;
     const actionsFor = useDriveActionsFor({
@@ -123,8 +105,8 @@ export function FileMenu({
     });
     const { mutate: makeCopy } = useMakeCopy();
 
-    // The Drive rows this menu can run, through the dialogs it owns. Copy link and Mail to go to the palette
-    // only, and so does Download as, which the menu draws as its own Download submenu.
+    // Copy link and Mail to go to the palette only, and so does Download as, which the menu draws as its own Download
+    // submenu.
     const runs: Partial<Record<DriveActionId, (format?: ExportFormat) => void>> = {
         rename: () => setRenameOpen(true),
         'download-as':
@@ -167,12 +149,12 @@ export function FileMenu({
         <>
             <AppBarMenu label="File" onCloseAutoFocus={onCloseAutoFocus}>
                 <DropdownMenuItem onClick={() => setCreateOpen(true)}>
-                    <CreateIcon className="h-4 w-4" /> {createLabel}
+                    <CreateIcon className="h-4 w-4" /> {newDocumentLabel(createType)}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setOpenPickerOpen(true)}>
                     <Folder className="h-4 w-4" /> Open…
                 </DropdownMenuItem>
-                <OpenRecentMenu path={path} mime={openConfig.mime} />
+                <OpenRecentMenu path={path} mime={mime} />
                 {canWrite && onImport && (
                     <DropdownMenuItem onClick={onImport}>
                         <Upload className="h-4 w-4" /> Import…
@@ -236,8 +218,8 @@ export function FileMenu({
             <DriveFilePicker
                 open={openPickerOpen}
                 onOpenChange={setOpenPickerOpen}
-                title={openConfig.title}
-                canPick={(item) => item.mimeType === openConfig.mime}
+                title={`Open ${label.toLowerCase()}`}
+                canPick={(item) => item.mimeType === mime}
                 onSelect={(paths) => {
                     const picked = paths[0];
                     if (picked) openDocument(picked);

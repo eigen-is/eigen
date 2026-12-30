@@ -1,6 +1,6 @@
 // The search shapes the API and the apps share: what one search asks, such as its words, sources and mail filters,
-// what it answers, how a name and the typed words are compared, and a hit from the help center's static index that the
-// command palette also shows.
+// what it answers and a hit from the help center's static index that the command palette also shows. Also how typed
+// words are compared with a name: whether they are the whole name of a file, or part of the name of a person or a team.
 
 import type { DrivePath } from './drive';
 import { stripEigenExtension } from './drive';
@@ -25,6 +25,22 @@ export function exactNameMatch(name: string, query: string): 'exact' | 'exact-st
 export function isExactTitle(title: string, query: string): boolean {
     const wanted = foldWords(query);
     return wanted !== '' && foldWords(title) === wanted;
+}
+
+// Whether any text holds the typed one, blind to case and accents, as every list that finds a person or a team asks.
+// Unlike in an exact title, Greek and Cyrillic accents don't count either, since people leave those out, as in Петр.
+export function textMatcher(typed: string): (...texts: readonly string[]) => boolean {
+    const wanted = withoutAccents(typed.trim());
+    return (...texts) => texts.some((text) => withoutAccents(text).includes(wanted));
+}
+
+// The range holds the accents of European scripts only, so バ and パ stay two letters.
+function withoutAccents(text: string): string {
+    return text
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]+/gu, '')
+        .normalize('NFC')
+        .toLowerCase();
 }
 
 function foldWords(text: string): string {

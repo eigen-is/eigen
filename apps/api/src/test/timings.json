@@ -248,7 +248,6 @@
     "src/test/drive/drive-bulk.test.ts": 11714,
     "src/test/drive/drive-copy-import.test.ts": 15821,
     "src/test/drive/drive-import-bounds.test.ts": 2794,
-    "src/test/drive/drive-is-inside-container.test.ts": 1129,
     "src/test/drive/drive-mime-fanout.test.ts": 3796,
     "src/test/drive/drive-sse-fanout.test.ts": 4661,
     "src/test/drive/drive-watch-fanout.test.ts": 2861,

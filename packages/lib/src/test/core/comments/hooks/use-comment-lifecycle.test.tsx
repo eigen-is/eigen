@@ -2,13 +2,14 @@
 // index row that keeps it, which opens as deleted. A chat waits for the host to be ready and for the rows, and then a
 // chat that names neither reads as missing, so the host can drop it.
 // A visitor without a login reads only the cards in the document, never the server's index rows or members.
+
 import { afterAll, afterEach, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import * as Y from 'yjs';
 import type { CommentEntry } from '../../../../types/chat';
 import type { Reference } from '../../../../types/owner';
-import { parseReference } from '../../../../types/owner';
 import { installHappyDom } from '../../../happy-dom';
+import { testRef } from '../../../reference';
 
 installHappyDom();
 
@@ -28,12 +29,6 @@ const { QueryClientProvider } = await import('@tanstack/react-query');
 const { commentKeys } = await import('../../../../core/chat/hooks/keys');
 const { driveKeys } = await import('../../../../core/drive/hooks/keys');
 const { useCommentLifecycle } = await import('../../../../core/comments/hooks/use-comment-lifecycle');
-
-function ref(value: string): Reference {
-    const parsed = parseReference(value);
-    if (!parsed) throw new Error(`${value} is not a reference`);
-    return parsed.ref;
-}
 
 const entry = (chatName: string, title: string | null, assignee: Reference | null = null): CommentEntry => ({
     chatName,
@@ -169,9 +164,9 @@ test('a signed-in reader still reads the index rows and the members', async () =
 // The badge counts what is assigned to my reference. An address left in older data is a guest's, never the member who
 // holds it today, such as new Anna after old Anna was deleted.
 test('the badge counts a card assigned to my id, and not one assigned to my address', async () => {
-    const mine = await mountBoard({ rows: [entry('kept.eigenchat', 'Kept', ref(ADA_ID))] });
+    const mine = await mountBoard({ rows: [entry('kept.eigenchat', 'Kept', testRef(ADA_ID))] });
     expect(mine.lifecycle().assignedCount).toBe(1);
     await unmount();
-    const byAddress = await mountBoard({ rows: [entry('kept.eigenchat', 'Kept', ref('ada@example.com'))] });
+    const byAddress = await mountBoard({ rows: [entry('kept.eigenchat', 'Kept', testRef('ada@example.com'))] });
     expect(byAddress.lifecycle().assignedCount).toBe(0);
 });

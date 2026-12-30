@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { chatMentionTag } from '@workspace/lib/notification/tags';
+import { testRef } from '@workspace/lib/test/reference';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { DocCommentMatch } from '@workspace/lib/types/doc-search';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -13,7 +14,6 @@ import { getHome } from '../../lib/home';
 import { CONTAINER_DATA_DB } from '../../lib/mount/container-dbs';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { lyingReferences } from '../lying-references';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     assertJson,
@@ -307,7 +307,7 @@ describe('The sentences the server writes', () => {
 });
 
 describe('Text cut from a message', () => {
-    test('the notification body and the history preview never cut through a token', async () => {
+    test('the notification body and the history preview end in … and never cut through a token', async () => {
         const bob = ctx.bob.user;
         const { doc, thread } = await threadWith(bob.email);
         const content = `${'x'.repeat(78)}${mention(bob.id)} and more text after it`;
@@ -317,13 +317,13 @@ describe('Text cut from a message', () => {
             async () => (await noticesOf(bob)).find((n) => n.type === 'mention-comment' && n.body?.startsWith('xxx')),
             'the comment mention',
         );
-        expect(notice.body).toBe(`${'x'.repeat(78)}${mention(bob.id)} and more te...`);
+        expect(notice.body).toBe(`${'x'.repeat(78)}${mention(bob.id)} and more te…`);
 
         const history = await assertJson<FileEvent[]>(
             await call(alice(), 'GET', `/drive/${alice().id}/${mountId}/path/${doc.id}/history`),
         );
         const commented = findOrFail(history, (e) => e.eventType === 'commented');
-        expect(commented.details).toMatchObject({ preview: 'x'.repeat(78) });
+        expect(commented.details).toMatchObject({ preview: `${'x'.repeat(78)}…` });
     });
 });
 
@@ -341,7 +341,7 @@ describe('The search text names each token', () => {
 
         const { drive } = await getHome(alice().id);
         const mount = findOrFail(drive.getMounts(), (m) => m.id === mountId);
-        const text = await readChatContent(mount, thread, 10_000);
+        const text = await readChatContent(mount, thread);
         expect(text).toContain(`${alice().name}: ask @Anna Quist about it`);
         expect(text).not.toContain(anna.email);
     });
@@ -355,7 +355,7 @@ describe('The search text names each token', () => {
 
         const { drive } = await getHome(alice().id);
         const mount = findOrFail(drive.getMounts(), (m) => m.id === mountId);
-        const text = await readChatContent(mount, chat, 10_000);
+        const text = await readChatContent(mount, chat);
         expect(text).toContain('bye @Lea Ver (deleted)');
         expect(text).toContain(`Lea Ver (deleted): @Lea Ver (deleted) waves at @${alice().name}.`);
         expect(text).not.toContain(leaver.email);

@@ -3,15 +3,16 @@
 // address for the person count: for an address or no reference only, after the viewer's card. An address has
 // something to show before the lookup answers, so it never reads as loading; a member's id does. The address book loads
 // only for an address, the one kind a card can name.
+
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import { API_HOST } from '@workspace/lib/api';
 import { userColor } from '@workspace/lib/constants/colors';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference } from '@workspace/lib/types/owner';
 import type { Person } from '@workspace/lib/types/public';
 import { drawnAvatar } from '@workspace/lib/types/public';
 import { installHappyDom } from '../../../happy-dom';
+import { testRef } from '../../../reference';
 import { waitUntil } from '../../../wait-until';
 
 installHappyDom();
@@ -28,20 +29,14 @@ afterAll(() => {
     mock.module('../../../../core/auth/auth-context', () => realAuthContextModule);
 });
 
-function ref(value: string): Reference {
-    const parsed = parseReference(value);
-    if (!parsed) throw new Error(`${value} is no reference`);
-    return parsed.ref;
-}
-
-const ANNA = ref('anna0123456789abcdefghijklmnopqr');
-const LEAVER = ref('leaver0123456789abcdefghijklmnop');
-const NOBODY = ref('nobody0123456789abcdefghijklmnop');
-const TEAM = ref('team_design0123456789abcdefghijklmnop');
-const OUTSIDER = ref('jan@other.org');
-const STRANGER = ref('piet@other.org');
-const OWN_DOMAIN = ref('old-anna@acme.com');
-const BOSS = ref('boss@client.org');
+const ANNA = testRef('anna0123456789abcdefghijklmnopqr');
+const LEAVER = testRef('leaver0123456789abcdefghijklmnop');
+const NOBODY = testRef('nobody0123456789abcdefghijklmnop');
+const TEAM = testRef('team_design0123456789abcdefghijklmnop');
+const OUTSIDER = testRef('jan@other.org');
+const STRANGER = testRef('piet@other.org');
+const OWN_DOMAIN = testRef('old-anna@acme.com');
+const BOSS = testRef('boss@client.org');
 
 const LOOKUP: Record<string, Person> = {
     [ANNA]: { kind: 'member', name: 'Anna Jansen', email: 'anna@acme.com', avatar: `p/avatar/${ANNA}` },

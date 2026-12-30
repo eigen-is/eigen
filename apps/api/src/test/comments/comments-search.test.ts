@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { ChatMessage, DrivePath } from '@workspace/lib/types';
 import type { DocCommentMatch } from '@workspace/lib/types/doc-search';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,

@@ -1,11 +1,11 @@
 // The assignee's avatar on a card is muted like the rest of the footer, unless the card is open and assigned to the
 // person looking at it, by their reference: then it stands out in full color, ringed in the app's color. The unread
 // dot leads the footer, also on a card with no replies yet, such as one you were just assigned. A tile is one square
-// eigen-block.
+// eigen-block, and a description fades only where it is cut off.
 import { expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Reference } from '@workspace/lib/types/owner';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -82,4 +82,15 @@ test('a tile is one square eigen-block, with no corner or shadow of its own but 
         expect(classes).toContain('eigen-block');
         expect(classes.filter((c) => /^(rounded|shadow(?!-\[inset))/.test(c))).toEqual([]);
     }
+});
+
+// A Tailwind step is 0.25rem. A fade in percent would follow the text's own height and dim a line that is whole.
+test('a description fades out at the height it is cut off at, however short it is', async () => {
+    const { container } = await renderInDocument(<CardTile title="A card" description="<p>One line</p>" />);
+    const classes = container.querySelector('p')?.parentElement?.className ?? '';
+    const cutAtRem = Number(classes.match(/max-h-(\d+)/)?.[1]) / 4;
+    const [, fadesFrom, goneAt] = classes.match(/mask-image:.*black_([\d.]+)rem,transparent_([\d.]+)rem/) ?? [];
+    expect(Number(goneAt)).toBe(cutAtRem);
+    // The last of the text-xs lines, 1rem high.
+    expect(Number(fadesFrom)).toBe(cutAtRem - 1);
 });

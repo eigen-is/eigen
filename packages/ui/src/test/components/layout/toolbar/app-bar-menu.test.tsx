@@ -1,9 +1,9 @@
 // The app bar's menus are one Radix Menubar: an open menu leaves the page live, so one press on another trigger opens
 // that menu, and the rows every DropdownMenu shows work in a bar menu too, a phone's drill-in pages included.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import { installHappyDom } from '../../../happy-dom';
 import { checkRows, clickRow, menuRows, openSubmenu } from '../../../menu-rows';
-import { testRef } from '../../../reference';
 import { renderInDocument } from '../../../render-in-document';
 
 const window = installHappyDom();

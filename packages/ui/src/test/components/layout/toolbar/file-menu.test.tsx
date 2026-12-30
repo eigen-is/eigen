@@ -5,11 +5,11 @@
 // Open recent lists the viewer's recent files of the app's own kind, without the open one. A visitor without a login
 // keeps only the editor's own rows, such as Print, and no File menu when the editor has none.
 import { afterEach, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { PaletteSelectionActions } from '@workspace/lib/types/command-palette';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { installHappyDom } from '../../../happy-dom';
 import { openSubmenu } from '../../../menu-rows';
-import { testRef } from '../../../reference';
 import { renderInDocument } from '../../../render-in-document';
 
 installHappyDom();
@@ -89,7 +89,6 @@ async function openFileMenu(path: DrivePath = plan, canWrite = true, editorRows?
         onAccessDialogOpen: () => {},
         onImport: () => {},
         onExport: () => {},
-        createLabel: 'New doc',
         createType: 'doc',
         children: editorRows?.map((row) => createElement(DropdownMenuItem, { key: row }, row)),
     });

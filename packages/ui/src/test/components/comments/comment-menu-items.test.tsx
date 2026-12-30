@@ -1,9 +1,9 @@
 // A card's color is a choice: a submenu of the card colors, the card's checked.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { EIGEN_STICKIES_COLORS } from '@workspace/lib/constants';
+import { testRef } from '@workspace/lib/test/reference';
 import { installHappyDom } from '../../happy-dom';
 import { checkRows, clickRow, menuRows, openSubmenu, renderOpenMenu } from '../../menu-rows';
-import { testRef } from '../../reference';
 
 installHappyDom();
 

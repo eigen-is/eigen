@@ -18,7 +18,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { BACKUP_ARTIFACT_EXTENSION, FAILED_RESTORE_SUFFIX, PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { member as memberSchema, user as userScheme } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
 import { packFolder } from '../../lib/backup/archive';
@@ -40,6 +40,7 @@ import {
     driveUpload,
     freshUser,
     getTestContext,
+    membership,
     removeTeam,
     TEST_PNG_BYTES,
 } from '../setup';
@@ -149,6 +150,9 @@ describe('Backup routes', () => {
             rootId,
             new File([TEST_PNG_BYTES], 'seeded.png', { type: 'image/png' }),
         );
+        const backup = await startAndFinish(`/admin/backup/home/${target.id}`);
+        artifactName = present(backup.artifact, 'the artifact of the shared backup');
+        finishedJobId = backup.id;
     });
 
     test('every route refuses a non-admin', async () => {
@@ -200,7 +204,7 @@ describe('Backup routes', () => {
         expect(job.kind).toBe('backup');
         expect(job.ownerId).toBe(target.id);
         expect(job.startedBy).toBe(ctx.alice.user.id);
-        if (!job.artifact) throw new Error('the backup job produced no artifact');
+        const name = present(job.artifact, "the backup job's artifact");
         expect(job.finishedAt).toBeInstanceOf(Date);
         // The end poke is sent once the job has settled, a moment after it reads done.
         const pokes = await eventually(async () => {
@@ -215,15 +219,13 @@ describe('Backup routes', () => {
             { jobId: job.id, ownerId: target.id },
         ]);
 
-        artifactName = job.artifact;
-        finishedJobId = job.id;
         const { artifacts } = await listArtifacts(target.id);
-        const artifact = findOrFail(artifacts, (entry) => entry.name === artifactName, 'the artifact');
+        const artifact = findOrFail(artifacts, (entry) => entry.name === name, 'the artifact');
         expect(artifact.verify.status).toBe('verified');
         expect(artifact.verify.failures).toEqual([]);
         expect(artifact.manifest?.ownerId).toBe(target.id);
         expect(artifact.manifest?.email).toBe(target.email);
-        expect(artifact.bytes).toBe(statSync(join(getBackupsDir(), artifactName)).size);
+        expect(artifact.bytes).toBe(statSync(join(getBackupsDir(), name)).size);
 
         const jobs = await assertJson<BackupJob[]>(await adminRequest(`/admin/backup/jobs?ownerId=${target.id}`));
         expect(jobs.map((entry) => entry.id)).toContain(job.id);
@@ -455,11 +457,8 @@ describe('Backup routes', () => {
             (await startAndFinish(`/admin/backup/artifacts/${artifactName}/restore`, { ownerId: target.id })).state,
         ).toBe('done');
         expect(await rootNames()).not.toContain('undo-me.png');
-        const copy = findOrFail(
-            (await listArtifacts(target.id)).safetyCopies,
-            (entry) => entry.kind === 'pre-restore',
-            'the pre-restore copy',
-        );
+        const { safetyCopies } = await listArtifacts(target.id);
+        const copy = findOrFail(safetyCopies, (entry) => entry.kind === 'pre-restore', 'the pre-restore copy');
 
         // A `.failed-restore-` folder is the half-written home of a restore that did not finish, not
         // a home to put back — judged before the folder is even looked for.
@@ -495,7 +494,7 @@ describe('Backup routes', () => {
         // The copy took the home's place, and the home as the artifact restore left it took its own.
         const copies = (await listArtifacts(target.id)).safetyCopies;
         expect(copies.map((entry) => entry.name)).not.toContain(copy.name);
-        expect(copies.filter((entry) => entry.kind === 'pre-restore').length).toBe(1);
+        expect(copies.length).toBe(safetyCopies.length);
     });
 
     test('a safety-copy delete and a job never overlap on one home', async () => {
@@ -748,11 +747,6 @@ describe('Backup routes', () => {
     // but for a team's backup and download.
     describe("the owner's home", () => {
         let admin: TestUser;
-
-        function membership(userId: string) {
-            const orgId = getPublicConfig().orgId;
-            return and(eq(memberSchema.userId, userId), eq(memberSchema.organizationId, orgId));
-        }
 
         async function startAndFinishAs(caller: TestUser, path: string, body?: Record<string, unknown>) {
             const res = await authedRequest(caller.sessionToken, path, {

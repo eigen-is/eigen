@@ -395,8 +395,7 @@ export function useDrawingTools(params: DrawingToolsParams): DrawingTools {
     };
     const onPointerDown = (e: React.PointerEvent, scene: Point): boolean => {
         if (!canEdit) return false;
-        // Any pointerdown that reaches the surface clears the point selection. Handles stopPropagation, so a handle
-        // click keeps its own.
+        // A press on a handle never comes here, so it keeps its own point selected.
         setSelectedPointIndex(null);
         if (tool === 'freedraw') {
             containerRef.current?.setPointerCapture(e.pointerId);
@@ -960,7 +959,7 @@ export function useDrawingTools(params: DrawingToolsParams): DrawingTools {
             setSelectedPointIndex(index >= 2 ? index - 1 : null);
             return true;
         },
-        // Focus loss can swallow the pointerup (alt-tab mid-gesture) — commit like ObjectTransform does
+        // Focus loss can swallow the pointerup (alt-tab mid-gesture) — commit like a handle's drag does
         // so no gesture is left tracking a released pointer / a preview stuck on screen.
         blur: () => {
             if (strokeRef.current) finishFreedraw();

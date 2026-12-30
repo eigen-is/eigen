@@ -4,6 +4,7 @@
 
 import { getItemMapRoot, readBoard } from '@workspace/lib/collab/yjs-utils';
 import { isCommentCard, readCard } from '@workspace/lib/comments/read-card';
+import { CARD_DESCRIPTION_CLASS } from '@workspace/lib/constants/card';
 import { COLOR_SURFACE_CLASS, colorSurfaceStyle } from '@workspace/lib/constants/colors';
 import { countTaskItems, escapeHtml } from '@workspace/lib/html';
 import type { CommentCard } from '@workspace/lib/types/comments';
@@ -74,8 +75,7 @@ function renderCard(
             : '<div class="eigen-block border bg-card p-3 text-sm text-card-foreground">',
         cover && `<img class="mb-2 h-20 w-full object-cover" src="${cover}" alt="" loading="lazy">`,
         `<div class="line-clamp-2">${escapeHtml(title)}</div>`,
-        description &&
-            `<div class="pointer-events-none mt-1 max-h-24 overflow-hidden text-xs opacity-70 [&>*+*]:mt-1.5 [mask-image:linear-gradient(to_bottom,black_70%,transparent)]">${description}</div>`,
+        description && `<div class="${CARD_DESCRIPTION_CLASS}">${description}</div>`,
         total > 0 &&
             `<div class="mt-2 flex items-center gap-2 opacity-60"><div class="h-1 flex-1 overflow-hidden rounded-full bg-current/20"><div class="h-full bg-current" style="width:${Math.round((checked / total) * 100)}%"></div></div><span class="text-xs tabular-nums">${checked}/${total}</span></div>`,
         attachments.length > 0 &&

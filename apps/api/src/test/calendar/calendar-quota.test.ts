@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { EVENT_MAX_BYTES } from '@workspace/lib/constants/calendar';
+import { testRef } from '@workspace/lib/test/reference';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
 import type { ImportCountsResult } from '@workspace/lib/types/transfer';
@@ -8,10 +9,9 @@ import { getServerSettings, updateServerSettings } from '../../lib/config/server
 import { evictHome, getHome } from '../../lib/home/get-home';
 import { sizeHome, sizeUserHome } from '../../lib/home/home-jobs';
 import { pushToHomes } from '../../lib/home/home-relay';
-import { drawnFrom, eventsUrl, makeCalendar, storedBytes } from '../calendar-test-helpers';
+import { defaultCalendarOf, drawnFrom, eventsUrl, makeCalendar, storedBytes } from '../calendar-test-helpers';
 import { davAuth } from '../dav-test-helpers';
 import { mailboxRows } from '../mail-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { addMember, app, assertJson, authedRequest, call, createTeam, createTestUser, getTestContext } from '../setup';
 import { findOrFail } from '../wait-test-helpers';
@@ -28,12 +28,6 @@ let seq = 0;
 async function makeUser(): Promise<TestUser> {
     const n = seq++;
     return createTestUser(`cal-quota-${n}@test.eigen.is`, 'testpassword123', `Cal Quota ${n}`);
-}
-
-async function defaultCalendarOf(user: TestUser): Promise<string> {
-    const res = await authedRequest(user.sessionToken, `/calendar/${user.id}/calendars`);
-    const calendars = await assertJson<CalendarItem[]>(res);
-    return findOrFail(calendars, (c) => c.isDefault).id;
 }
 
 function eventBody(title: string, padding: number) {

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from 'bun:test';
 import { existsSync } from 'node:fs';
+import { testRef } from '@workspace/lib/test/reference';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { eq, like } from 'drizzle-orm';
 import { user as userSchema, verification as verificationSchema } from '../../../auth-schema';
@@ -15,7 +16,6 @@ import { evictHome, getHome } from '../../lib/home/get-home';
 import { addRegistryEntry, getEntriesForTarget, reconcileShares } from '../../lib/share';
 import { getOrgRole, getUserByEmail } from '../../lib/user';
 import { guestCodeIn, mailing } from '../mail-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import { securityLogLines, securityLogLinesSince, securityLogText } from '../security-log-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, createTestGuest, extractSessionToken, getTestContext, hasSession } from '../setup';

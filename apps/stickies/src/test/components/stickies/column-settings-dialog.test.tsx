@@ -1,4 +1,4 @@
-// Column settings keeps the dialog contract, saves the trimmed title into the board's document, and deletes the column
+// Edit column keeps the dialog contract, saves the trimmed title into the board's document, and deletes the column
 // with its cards after a confirmation. A blank title says "Add a title" under the field. The board keeps the dialog
 // mounted between openings, so each opening starts from the column's title, and the confirmation keeps naming the
 // column as it was asked about when someone else renames or deletes it. The save is one write to the document, so
@@ -38,7 +38,7 @@ const columnTitle = (doc: Y.Doc) => {
 
 let setOpen = (_open: boolean) => {};
 
-// Column settings as the board holds it: mounted once opened, open or not, and reading the column from the document.
+// Edit column as the board holds it: mounted once opened, open or not, and reading the column from the document.
 function Board({ doc }: { doc: Y.Doc }) {
     const [open, setIsOpen] = useState(true);
     setOpen = setIsOpen;
@@ -61,7 +61,7 @@ function Board({ doc }: { doc: Y.Doc }) {
     });
 }
 
-// Every open dialog's footer buttons: Column settings' and, above it, its confirmation's.
+// Every open dialog's footer buttons: Edit column's and, above it, its confirmation's.
 const footerButtons = () => [
     ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] [data-slot="dialog-footer"] button'),
 ];
@@ -70,7 +70,7 @@ const button = (label: string) =>
 
 const DELETE_SENTENCE = 'Delete To do and its card? You can undo this until you close the board.';
 
-test('Column settings keeps the dialog contract', async () => {
+test('Edit column keeps the dialog contract', async () => {
     // Each write to a fresh board's document is a save.
     const saved = mock((..._update: unknown[]) => {});
     await expectFormContract({
@@ -90,9 +90,10 @@ test('Column settings keeps the dialog contract', async () => {
     });
 });
 
-test('Column settings saves the trimmed title into the column and closes', async () => {
+test('Edit column saves the trimmed title into the column and closes', async () => {
     const doc = boardDoc();
     ({ unmount } = await renderInDocument(createElement(Board, { doc })));
+    expect(document.querySelector('[role="dialog"] h2')?.textContent).toBe('Edit column');
     expect(field('Title')).toHaveProperty('value', 'To do');
     await type('Title', ' Done  ');
     await act(async () => button('Save')?.click());
@@ -100,7 +101,7 @@ test('Column settings saves the trimmed title into the column and closes', async
     expect(document.querySelector('[role="dialog"]')).toBeNull();
 });
 
-test('Column settings: Delete column asks first, then removes the column and its card', async () => {
+test('Edit column: Delete column asks first, then removes the column and its card', async () => {
     const doc = boardDoc();
     ({ unmount } = await renderInDocument(createElement(Board, { doc })));
     expect(footerButtons().map((b) => b.textContent || b.getAttribute('aria-label'))).toEqual([
@@ -121,7 +122,7 @@ test('Column settings: Delete column asks first, then removes the column and its
     expect(document.querySelector('[role="dialog"][data-state="open"]')).toBeNull();
 });
 
-test("Column settings starts from the column's title again after a Cancel", async () => {
+test("Edit column starts from the column's title again after a Cancel", async () => {
     ({ unmount } = await renderInDocument(createElement(Board, { doc: boardDoc() })));
     await type('Title', 'Doing');
     await act(async () => button('Cancel')?.click());

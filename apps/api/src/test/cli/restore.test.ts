@@ -2,7 +2,6 @@ import { Database } from 'bun:sqlite';
 import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import {
     chmodSync,
-    chownSync,
     cpSync,
     existsSync,
     linkSync,
@@ -909,21 +908,27 @@ describe('restore --stage and --swap', () => {
     });
 
     // Docker Desktop shows every file of a bind mount as the reading container's user, root in the swap, so a file
-    // the stage wrote may not show its uid. Only root can give a file another owner to show it.
-    test.skipIf(process.getuid?.() !== 0)(
-        'a staged DKIM key that shows another owner than the stage is still swapped in',
-        async () => {
-            const dir = install();
-            expect((await stage(dir, basename(fullArchive))).code).toBe(0);
-            chownSync(join(dir, 'data/.restoring/data/dkim/eigen.txt'), 4321, 4321);
-            const swapped = await swap(dir);
-            expect(swapped.stderr).toBe('');
-            expect(swapped.code).toBe(0);
-            expect(readFileSync(join(dir, 'data/dkim/eigen.private'), 'utf8')).toBe(DKIM_KEY);
-            // With no file here to take after, it keeps the owner it showed.
-            expect(statSync(join(dir, 'data/dkim/eigen.txt')).uid).toBe(4321);
-        },
-    );
+    // the stage wrote may not show its uid. Only root can give a file another owner, so this swap believes it is root,
+    // is shown the other owner, and what it gives away is printed.
+    test('a staged DKIM key that shows another owner than the stage is still swapped in', async () => {
+        const dir = install();
+        expect((await stage(dir, basename(fullArchive))).code).toBe(0);
+        const swapped = await restoreCli(dir, ['--swap'], {
+            preamble: [
+                `import { spyOn } from 'bun:test';`,
+                `import * as fs from 'node:fs';`,
+                'process.getuid = () => 0;',
+                'const lstat = fs.lstatSync;',
+                `spyOn(fs, 'lstatSync').mockImplementation((path, options) => { const stat = lstat(path, options); if (stat && String(path) === 'data/.restoring/data/dkim/eigen.txt') stat.uid = 4321; return stat; });`,
+                `spyOn(fs, 'chownSync').mockImplementation((path, uid) => console.log('given: ' + path + ' to ' + uid));`,
+            ],
+        });
+        expect(swapped.stderr).toBe('');
+        expect(swapped.code).toBe(0);
+        expect(readFileSync(join(dir, 'data/dkim/eigen.private'), 'utf8')).toBe(DKIM_KEY);
+        // With no file here to take after, it keeps the owner it showed.
+        expect(swapped.stdout).toMatch(/^given: \S*dkim\S*\/eigen\.txt to 4321$/m);
+    });
 
     test.each([
         {

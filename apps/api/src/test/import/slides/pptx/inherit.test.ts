@@ -8,13 +8,14 @@ import type { SlideTheme } from '../../../../lib/import/slides/pptx/inherit';
 import * as inherit from '../../../../lib/import/slides/pptx/inherit';
 import { withWorkBudget } from '../../../../lib/import/slides/pptx/lookup';
 import { paintOf } from '../../../../lib/import/slides/pptx/paint';
-import { A_NS, parseOoxml } from '../../../../lib/ooxml/ooxml';
+import { A_NS } from '../../../../lib/ooxml/ooxml';
 import type { PptxFixture } from '../../../fixtures/pptx';
 import {
     box,
     buildPptx,
     buildPptxWithBadPictures,
     countVisits,
+    elementOf,
     NS,
     PIXEL_PNG,
     para,
@@ -29,7 +30,6 @@ import {
     zipParts,
 } from '../../../fixtures/pptx';
 import { countXmlScans } from '../../../fixtures/xml-scans';
-import { present } from '../../../wait-test-helpers';
 
 // What a slide takes from its layout, master and theme: placeholder geometry, the shapes drawn beneath, the color
 // map and the background.
@@ -410,7 +410,6 @@ describe('color', () => {
 });
 
 describe('a shared fill', () => {
-    const parse = (xml: string) => present(parseOoxml(xml), `the element of ${xml}`);
     const themeOf = (accent1: string): SlideTheme => ({
         colors: {
             scheme: new Map([
@@ -426,7 +425,7 @@ describe('a shared fill', () => {
     const junk = '<a:x/>'.repeat(100);
 
     test('is scanned once and resolved once for each color map, however many shapes it paints', () => {
-        const fill = parse(`<a:solidFill ${NS}>${junk}<a:schemeClr val="accent1"/></a:solidFill>`);
+        const fill = elementOf(`<a:solidFill ${NS}>${junk}<a:schemeClr val="accent1"/></a:solidFill>`);
         const count = countVisits(fill);
         const [mapped, remapped] = [themeOf('accent1'), themeOf('accent2')];
         for (let i = 0; i < 1000; i++) {
@@ -437,10 +436,10 @@ describe('a shared fill', () => {
     });
 
     test("a style matrix entry's color and its gradient's stops are found once, however many phClr paint them", () => {
-        const solidEntry = parse(
+        const solidEntry = elementOf(
             `<a:solidFill ${NS}>${junk}<a:schemeClr val="phClr">${junk}<a:shade val="50000"/></a:schemeClr></a:solidFill>`,
         );
-        const entry = parse(
+        const entry = elementOf(
             `<a:gradFill ${NS}><a:gsLst>${junk}<a:gs pos="100000"><a:srgbClr val="00FF00"/></a:gs><a:gs pos="0">${junk}<a:schemeClr val="phClr"/></a:gs><a:gs pos="50000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>`,
         );
         const stops = xml.xmlChild(entry, A_NS, 'gsLst');
@@ -451,7 +450,7 @@ describe('a shared fill', () => {
         const theme = themeOf('accent1');
         for (let i = 0; i < 1000; i++) {
             const hex = (0x100000 + i).toString(16);
-            const reference = parse(`<a:fillRef ${NS} idx="1"><a:srgbClr val="${hex}"/></a:fillRef>`);
+            const reference = elementOf(`<a:fillRef ${NS} idx="1"><a:srgbClr val="${hex}"/></a:fillRef>`);
             expect(paintOf(entry, theme, { lost, reference })).toEqual({
                 type: 'gradient',
                 from: `#${hex}`,
@@ -469,15 +468,15 @@ describe('a shared fill', () => {
             { length: 1000 },
             (_, i) => `<a:gs pos="${i * 100}"><a:schemeClr val="phClr"/></a:gs>`,
         );
-        const entry = parse(`<a:gradFill ${NS}><a:gsLst>${stops.join('')}</a:gsLst></a:gradFill>`);
-        const fixed = parse(
+        const entry = elementOf(`<a:gradFill ${NS}><a:gsLst>${stops.join('')}</a:gsLst></a:gradFill>`);
+        const fixed = elementOf(
             `<a:solidFill ${NS}><a:srgbClr val="123456">${'<a:lumMod val="99000"/>'.repeat(20)}</a:srgbClr></a:solidFill>`,
         );
         const theme = themeOf('accent1');
         // Every stop resolved for every phClr would be a million units, the fixed color's 20 transforms 21,000.
         withWorkBudget(20_000, () => {
             for (let i = 0; i < 1000; i++) {
-                const reference = parse(
+                const reference = elementOf(
                     `<a:fillRef ${NS} idx="1"><a:srgbClr val="${(0x100000 + i).toString(16)}"/></a:fillRef>`,
                 );
                 expect(paintOf(entry, theme, { lost, reference })?.type).toBe('gradient');

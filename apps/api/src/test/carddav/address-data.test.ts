@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { projectAddressData } from '../../lib/carddav/address-data';
 import { parseVCardLines } from '../../lib/vcard';
-
-// A vCard is CRLF-joined and CRLF-terminated; fixtures are written as physical lines so folding is literal.
-const vcard = (lines: string[]) => `${lines.join('\r\n')}\r\n`;
+import { vcard } from '../ics-test-helpers';
 
 // Apple-Contacts-shaped vCard 3.0: UID, N/FN, ORG, two folded properties (TITLE, NOTE), a grouped
 // item1.EMAIL + item1.X-ABLabel pair, two TEL and two ADR lines, an X-SOCIALPROFILE, BDAY, CATEGORIES,

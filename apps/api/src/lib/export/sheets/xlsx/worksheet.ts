@@ -2,7 +2,7 @@
 // columns, the filter's span, the merges, the rules, the links and the drawing, in the order CT_Worksheet sets, since
 // Excel repairs a file that breaks it.
 
-import { quoteSheetName, toA1 } from '@workspace/formula/text';
+import { quoteSheetName, rectToA1, toA1 } from '@workspace/formula/text';
 import { pxToPt } from '@workspace/lib/docs/eigendoc';
 import type { CellLink } from '@workspace/lib/sheets';
 import {
@@ -25,7 +25,7 @@ import { filterArea, spanWalk } from '../book';
 import { trackLength } from '../cell-style';
 import type { LookColumns } from '../looks';
 import type { GridContext } from './cells';
-import { rectToA1, sheetGrid } from './cells';
+import { sheetGrid } from './cells';
 import { rulesXml } from './rules';
 import type { StyleRegistry } from './styles';
 import { argbOf } from './styles';

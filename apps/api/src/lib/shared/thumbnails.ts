@@ -3,6 +3,7 @@
 // file keeps in its mount's thumbnails folder after an upload or an overwrite, and the rest copy, read and delete it.
 
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import type { BunFile } from 'bun';
 import { Semaphore } from '../../utils/semaphore';
@@ -30,16 +31,14 @@ export async function generateImagePreview(
     source: ImageSource,
     mimeType: string,
     fileName: string,
-    tmpDir: string,
     pathId: string,
     options?: Partial<WorkerInput['options']>,
     signal?: AbortSignal,
 ): Promise<ImageResult | null> {
     if (!isExiftoolCandidate(mimeType, fileName) && !isVideoCandidate(mimeType)) return null;
 
-    // A file on local disk goes to the Worker as its path, so sharp reads it there. Bytes in memory, and an S3 object
-    // read into memory, go as an ArrayBuffer that postMessage hands over rather than copies. A Buffer is copied into
-    // one of its own first, because it may share its memory with other Buffers.
+    // postMessage hands an ArrayBuffer over rather than copying it. A Buffer is copied into one of its own first,
+    // because it may share its memory with other Buffers.
     let resolvedSource: string | ArrayBuffer;
     if (typeof source === 'string') {
         resolvedSource = source;
@@ -51,59 +50,54 @@ export async function generateImagePreview(
         resolvedSource = await readStorageFile(source);
     }
 
-    if (tmpDir) {
-        fs.mkdirSync(tmpDir, { recursive: true });
-    }
+    return imageWorkerSemaphore.run(async () => {
+        // The Worker makes it when it needs one. It is removed here, as a Worker terminated at its timeout can't.
+        const scratchDir = path.join(os.tmpdir(), `eigen-thumb-${crypto.randomUUID()}`);
+        try {
+            return await runWorker({
+                source: resolvedSource,
+                mimeType,
+                scratchDir,
+                pathId,
+                options: { ...DEFAULT_OPTIONS, ...options },
+            });
+        } finally {
+            await fs.promises.rm(scratchDir, { recursive: true, force: true });
+        }
+    }, signal);
+}
 
-    return imageWorkerSemaphore.run(
-        () =>
-            new Promise<ImageResult | null>((resolve) => {
-                const worker = new Worker(new URL('./thumbnail-worker', import.meta.url).href);
+function runWorker(input: WorkerInput): Promise<ImageResult | null> {
+    return new Promise((resolve) => {
+        const worker = new Worker(new URL('./thumbnail-worker', import.meta.url).href);
 
-                const cleanup = () => {
-                    clearTimeout(timeout);
-                    worker.terminate();
-                };
+        const finish = (result: ImageResult | null) => {
+            clearTimeout(timeout);
+            worker.terminate();
+            resolve(result);
+        };
 
-                const timeout = setTimeout(() => {
-                    console.error(`[thumbnail-worker] Timeout for ${pathId}`);
-                    cleanup();
-                    resolve(null);
-                }, THUMBNAIL_TIMEOUT_SECONDS * 1000);
+        const timeout = setTimeout(() => {
+            console.error(`[thumbnail-worker] Timeout for ${input.pathId}`);
+            finish(null);
+        }, THUMBNAIL_TIMEOUT_SECONDS * 1000);
 
-                worker.onmessage = (event: MessageEvent<WorkerOutput>) => {
-                    cleanup();
-                    if (!event.data.ok) {
-                        resolve(null);
-                        return;
-                    }
-                    const { ok: _ok, data, ...rest } = event.data;
-                    resolve({ ...rest, data: Buffer.from(data) });
-                };
+        worker.onmessage = (event: MessageEvent<WorkerOutput>) => {
+            if (!event.data.ok) {
+                finish(null);
+                return;
+            }
+            const { ok: _ok, data, ...rest } = event.data;
+            finish({ ...rest, data: Buffer.from(data) });
+        };
 
-                worker.onerror = (err) => {
-                    console.error(`[thumbnail-worker] Error for ${pathId}:`, err);
-                    cleanup();
-                    resolve(null);
-                };
+        worker.onerror = (err) => {
+            console.error(`[thumbnail-worker] Error for ${input.pathId}:`, err);
+            finish(null);
+        };
 
-                const message: WorkerInput = {
-                    source: resolvedSource,
-                    mimeType,
-                    fileName,
-                    tmpDir,
-                    pathId,
-                    options: { ...DEFAULT_OPTIONS, ...options },
-                };
-
-                if (resolvedSource instanceof ArrayBuffer) {
-                    worker.postMessage(message, [resolvedSource]);
-                } else {
-                    worker.postMessage(message);
-                }
-            }),
-        signal,
-    );
+        worker.postMessage(input, input.source instanceof ArrayBuffer ? [input.source] : []);
+    });
 }
 
 // `signal` drops the thumbnail while it still waits for a Worker, such as when its mount closes.
@@ -116,7 +110,7 @@ export async function saveThumbnail(
     signal: AbortSignal,
 ): Promise<(ImageResult & { fileName: string }) | null> {
     // A Drive thumbnail is a still, so a grid of GIFs doesn't play. The screen preview keeps the animation.
-    const result = await generateImagePreview(source, mimeType, fileName, thumbsDir, pathId, { still: true }, signal);
+    const result = await generateImagePreview(source, mimeType, fileName, pathId, { still: true }, signal);
     if (!result) return null;
 
     await Bun.write(thumbnailPath(thumbsDir, pathId), result.data);

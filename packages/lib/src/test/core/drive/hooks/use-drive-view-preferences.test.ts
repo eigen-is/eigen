@@ -1,9 +1,8 @@
 import { afterAll, expect, mock, test } from 'bun:test';
-import { QueryClient } from '@tanstack/react-query';
 import type { UserSettings } from '@workspace/lib/types/settings';
-import { spaceKeys } from '../../../../core/space/hooks/keys';
 import { installHappyDom } from '../../../happy-dom';
 import { renderHook } from '../../../render-hook';
+import { settingsClient } from '../../../settings-client';
 
 installHappyDom();
 
@@ -37,21 +36,15 @@ afterAll(() => {
 const { act } = await import('react');
 const { useDriveViewPreferences } = await import('../../../../core/drive/hooks/use-drive-view-preferences');
 
-function client(settings?: UserSettings): QueryClient {
-    const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
-    if (settings) queryClient.setQueryData(spaceKeys.settings(OWNER), settings);
-    return queryClient;
-}
-
 test("the loaded settings replace this browser's copy, so another device's view draws first on the next open", async () => {
     window.localStorage.clear();
     stored = { driveView: { mode: 'grid', sortKey: 'size', sortDir: 'desc' } };
-    const loaded = await renderHook(() => useDriveViewPreferences(), client(stored));
+    const loaded = await renderHook(() => useDriveViewPreferences(), settingsClient(OWNER, stored));
     expect(loaded.latest.mode).toBe('grid');
     await loaded.unmount();
 
     // Opened again before the settings load.
-    const reopened = await renderHook(() => useDriveViewPreferences(), client());
+    const reopened = await renderHook(() => useDriveViewPreferences(), settingsClient(OWNER));
     expect([reopened.latest.mode, reopened.latest.sortKey, reopened.latest.sortDir]).toEqual(['grid', 'size', 'desc']);
     await reopened.unmount();
 });
@@ -59,7 +52,7 @@ test("the loaded settings replace this browser's copy, so another device's view 
 test("a chat's files open as a grid with the newest first, and neither their view nor Drive's changes the other", async () => {
     window.localStorage.clear();
     stored = {};
-    const queryClient = client(stored);
+    const queryClient = settingsClient(OWNER, stored);
     const both = () => ({ files: useDriveViewPreferences('chatFilesView'), drive: useDriveViewPreferences() });
     const first = await renderHook(both, queryClient);
     expect(first.latest.files).toMatchObject({ mode: 'grid', sortKey: 'modified', sortDir: 'desc' });
@@ -68,7 +61,7 @@ test("a chat's files open as a grid with the newest first, and neither their vie
     await act(async () => first.latest.drive.setMode('grid'));
     await first.unmount();
 
-    const reopened = await renderHook(both, client());
+    const reopened = await renderHook(both, settingsClient(OWNER));
     expect([reopened.latest.files.mode, reopened.latest.drive.mode]).toEqual(['list', 'grid']);
     await reopened.unmount();
 });

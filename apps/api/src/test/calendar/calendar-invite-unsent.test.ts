@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
-import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar';
+import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import type { Notification } from '@workspace/lib/types/notification';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import { eq } from 'drizzle-orm';
@@ -11,7 +11,7 @@ import { getServerSettings, updateServerSettings } from '../../lib/config/server
 import { getHome } from '../../lib/home';
 import * as relay from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
-import { drawnFrom, eventsUrl } from '../calendar-test-helpers';
+import { defaultCalendarOf, drawnFrom, eventsUrl } from '../calendar-test-helpers';
 import { restoreEnvAfterEach } from '../env-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { addMember, assertJson, call, createTeam, freshAddress, freshUser, getTestContext } from '../setup';
@@ -47,11 +47,6 @@ beforeEach(() => {
 });
 
 afterEach(() => smtp.stop());
-
-async function defaultCalendarOf(user: TestUser, ownerId: string): Promise<string> {
-    const calendars = await assertJson<CalendarItem[]>(await call(user, 'GET', `/calendar/${ownerId}/calendars`));
-    return findOrFail(calendars, (calendar) => calendar.isDefault).id;
-}
 
 const outsider = (name: string): Guest => ({ name, email: `guest-${crypto.randomUUID()}@else.test` });
 const attendees = (guests: readonly Guest[]) =>

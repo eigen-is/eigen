@@ -8,6 +8,7 @@ import { statusOf } from '../rejection-test-helpers';
 import { securityLogLines, securityLogLinesSince } from '../security-log-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
+    appPasswordOf,
     authedRequest,
     createTestGuest,
     createTestUser,
@@ -21,13 +22,6 @@ import { PASSWORD, trustDevice, trustedDevices, turnOnTwoFactor, twoFactorState 
 
 function signOutAs(sessionToken: string, userId: string): Promise<Response> {
     return authedRequest(sessionToken, `/settings/user/${userId}/sign-ins`, { method: 'DELETE' });
-}
-
-async function appPasswordOf(person: TestUser): Promise<{ key: string }> {
-    return auth.api.createApiKey({
-        body: { name: 'phone' },
-        headers: { cookie: `better-auth.session_token=${person.sessionToken}` },
-    });
 }
 
 describe('DELETE /settings/user/:userId/sign-ins', () => {

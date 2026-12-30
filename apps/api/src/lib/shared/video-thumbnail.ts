@@ -2,8 +2,6 @@
 // which the thumbnail Worker then resizes like any image. Each call is killed at a deadline the Worker sets before
 // its own end, and none starts after it. Without ffmpeg on the host a video simply gets no thumbnail.
 
-import * as fs from 'node:fs/promises';
-import * as path from 'node:path';
 import { isRecord } from '@workspace/lib/guards';
 import { parseJson } from '@workspace/lib/validation';
 
@@ -14,35 +12,19 @@ export type VideoFrameResult = {
     duration: number;
 };
 
-export async function extractVideoFrame(
-    localPath: string,
-    tmpDir: string,
-    pathId: string,
-    deadline: number,
-): Promise<VideoFrameResult | null> {
+export async function extractVideoFrame(localPath: string, deadline: number): Promise<VideoFrameResult | null> {
     if (!(await isFfmpegAvailable())) return null;
 
     const probed = await probe(localPath, deadline);
     if (!probed) return null;
 
-    const outPath = path.join(tmpDir, `${pathId}-video-frame.jpg`);
-    try {
-        let ok = await extractFrame(localPath, outPath, 1, deadline);
-        if (!ok) ok = await extractFrame(localPath, outPath, 0, deadline);
-        if (!ok) return null;
-
-        const data = await fs.readFile(outPath);
-        return { data, ...probed };
-    } finally {
-        try {
-            await fs.unlink(outPath);
-        } catch {}
-    }
+    const data = (await extractFrame(localPath, 1, deadline)) ?? (await extractFrame(localPath, 0, deadline));
+    return data && { data, ...probed };
 }
 
 let cachedAvailable: boolean | null = null;
 
-export async function isFfmpegAvailable(): Promise<boolean> {
+async function isFfmpegAvailable(): Promise<boolean> {
     if (cachedAvailable !== null) return cachedAvailable;
 
     try {
@@ -76,7 +58,7 @@ async function probe(localPath: string, deadline: number): Promise<Omit<VideoFra
         localPath,
     ]);
     if (run?.exitCode !== 0) return null;
-    const parsed = parseJson(run.stdout);
+    const parsed = parseJson(run.stdout.toString());
     if (!isRecord(parsed) || !Array.isArray(parsed['streams']) || !isRecord(parsed['format'])) return null;
     const stream: unknown = parsed['streams'][0];
     if (!isRecord(stream)) return null;
@@ -87,12 +69,7 @@ async function probe(localPath: string, deadline: number): Promise<Omit<VideoFra
     return { width, height, duration };
 }
 
-async function extractFrame(
-    localPath: string,
-    outPath: string,
-    seekSeconds: number,
-    deadline: number,
-): Promise<boolean> {
+async function extractFrame(localPath: string, seekSeconds: number, deadline: number): Promise<Buffer | null> {
     const run = await runBefore(deadline, [
         'ffmpeg',
         // Same protocol pin as probe(): keep -i local, before the input.
@@ -105,27 +82,20 @@ async function extractFrame(
         '-frames:v',
         '1',
         '-f',
-        'image2',
+        'image2pipe',
         '-vcodec',
         'mjpeg',
-        '-y',
-        outPath,
+        'pipe:1',
     ]);
-    if (run?.exitCode !== 0) return false;
-    try {
-        const stat = await fs.stat(outPath);
-        return stat.size > 0;
-    } catch {
-        return false;
-    }
+    return run?.exitCode === 0 && run.stdout.length > 0 ? run.stdout : null;
 }
 
 // The call's timer lives in the Worker, which terminate() stops without stopping the child, so `deadline`, a
 // Date.now() time, falls before the Worker's end. Null when it has passed: Bun reads a timeout of 0 as none.
-async function runBefore(deadline: number, argv: string[]): Promise<{ exitCode: number; stdout: string } | null> {
+async function runBefore(deadline: number, argv: string[]): Promise<{ exitCode: number; stdout: Buffer } | null> {
     const left = deadline - Date.now();
     if (left <= 0) return null;
     const proc = Bun.spawn(argv, { stdout: 'pipe', stderr: 'ignore', timeout: left, killSignal: 'SIGKILL' });
-    const [exitCode, stdout] = await Promise.all([proc.exited, new Response(proc.stdout).text()]);
-    return { exitCode, stdout };
+    const [exitCode, stdout] = await Promise.all([proc.exited, new Response(proc.stdout).arrayBuffer()]);
+    return { exitCode, stdout: Buffer.from(stdout) };
 }

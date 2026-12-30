@@ -1,12 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
-import { importDocxBody, marksOfType, nodesOfType } from '../../../fixtures/golden-docx';
+import { importDocxBody, marksOfType, nodesOfType, paragraph, run } from '../../../fixtures/golden-docx';
 
 // The body font is the doc's Normal font, through the font map, so no run in it is marked; an unknown one is Inter. A
 // monospace body is a font, never code.
 
-const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
-const paragraph = (inner: string) => `<w:p>${inner}</w:p>`;
 const BODY = `${paragraph(`${run('First line ')}${run('of the body.')}`)}${paragraph(run('Second line.'))}`;
 const bodyFont = (fonts: string) =>
     `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts ${fonts}/></w:rPr></w:rPrDefault></w:docDefaults>`;

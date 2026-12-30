@@ -40,14 +40,14 @@ If you own the drawing, turn off **Editors can share** to make sure only you can
 ## Comment on an object
 
 1. Right-click a shape, an arrow, or a text box and choose **Add comment**.
-2. In the **New comment** dialog, give the comment a title and, if you like, a description, a color, and someone to assign it to.
+2. In the **Add comment** dialog, give the comment a title and, if you like, a description, a color, and someone to assign it to.
 3. Click **Add comment**.
 
 A small colored triangle appears in the top-right corner of the object. Rest your mouse on it to read the comment, or click it to open the thread in the comments column on the right. There you can reply, edit the comment, or mark it as resolved.
 
 ## View all comments
 
-Click **Comments** (the speech bubble icon) in the toolbar to see every comment on the drawing. Click one to select its object and open its thread. The **New comment** button (plus icon) at the top adds a comment on the drawing as a whole.
+Click **Comments** (the speech bubble icon) in the toolbar to see every comment on the drawing. Click one to select its object and open its thread. The **Add comment** button (plus icon) at the top adds a comment on the drawing as a whole.
 
 Resolved comments are hidden from the list. To see them, use the filter button (funnel icon) and set **Status** to **Resolved** or **All**. The same filter narrows the list by who a comment is **Assigned to** or by color.
 

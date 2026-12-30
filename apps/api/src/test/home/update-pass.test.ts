@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { FAILED_RESTORE_SUFFIX, PRE_RESTORE_SUFFIX } from '@workspace/lib/validation';
 import { buildRestoreStagingDir } from '../../lib/backup/paths';
@@ -30,6 +30,7 @@ import {
     registryRows,
     share,
     sharesIn,
+    stateOf,
     writeAccounts,
     writeOldCalendar,
     writeOldMount,
@@ -58,9 +59,6 @@ function dataRoot(name: string): string {
 }
 
 const pass = (root: string) => onDataRoot(root, runUpdatePass);
-
-// The bytes and the write time of a file, which a database nobody wrote to keeps.
-const stateOf = (filePath: string) => `${Bun.hash(readFileSync(filePath))} ${statSync(filePath).mtimeMs}`;
 
 function quiet(method: 'log' | 'warn' | 'error') {
     return spyOn(console, method).mockImplementation(() => {});

@@ -2,13 +2,15 @@
 // calendar and the access the user has. Save keeps the user's own color, or none
 // when it is the owner's, and closes, and a save the server refuses stays open with no unhandled rejection. Remove
 // asks first, on top of the open dialog. A team's calendar can't be removed and lists no people.
+
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { SharedCalendar } from '@workspace/lib/types/calendar';
 import type { Person } from '@workspace/lib/types/public';
 import { expectFormContract } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { testRef } from '@workspace/ui/test/reference';
+import { click, nextTask } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
@@ -131,13 +133,6 @@ const button = (dialog: Element | undefined, label: string) =>
     [...(dialog?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
         (b) => (b.textContent || b.getAttribute('aria-label')) === label,
     );
-const click = (target: HTMLButtonElement | undefined) =>
-    act(async () => {
-        if (!target) throw new Error('nothing to click');
-        target.click();
-    });
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-
 // Opens the swatch and picks a color the calendar doesn't have. The popover gives the focus back to the swatch a tick
 // after it closes.
 const pickOtherColor = async () => {
@@ -179,7 +174,7 @@ test('free/busy access reads as the share editor says it', async () => {
 test("Save with the owner's color stores none, and the dialog closes", async () => {
     await open(shared({}));
     await click(button(settings(), 'Save'));
-    await settle();
+    await nextTask();
     expect(updateShared.mutateAsync.mock.calls).toEqual([[{ id: 'sc1', color: null }]]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
@@ -187,7 +182,7 @@ test("Save with the owner's color stores none, and the dialog closes", async () 
 test("Save keeps the user's own color", async () => {
     await open(shared({ color: '#f97316' }));
     await click(button(settings(), 'Save'));
-    await settle();
+    await nextTask();
     expect(updateShared.mutateAsync.mock.calls).toEqual([[{ id: 'sc1', color: '#f97316' }]]);
 });
 
@@ -197,7 +192,7 @@ test('a save the server refuses keeps the dialog open, with no unhandled rejecti
     });
     await open(shared({}));
     await click(button(settings(), 'Save'));
-    await settle();
+    await nextTask();
     expect(updateShared.mutateAsync).toHaveBeenCalledTimes(1);
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(unhandled).toEqual([]);
@@ -216,7 +211,7 @@ test('Remove asks on top of the open dialog, and a yes removes it and closes', a
 
     await click(button(settings(), 'Remove calendar'));
     await click(button(dialogTitled('Remove shared calendar'), 'Remove'));
-    await settle();
+    await nextTask();
     expect(deleteShared.mutateAsync.mock.calls).toEqual([['sc1']]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
     expect(dialogs()).toEqual([]);

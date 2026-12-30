@@ -8,6 +8,8 @@ import { afterAll, beforeAll, spyOn } from 'bun:test';
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EmailSummary, MailboxPage } from '@workspace/lib/types/mail';
+import { teamOwnerId } from '@workspace/lib/types/owner';
+import type { TeamAddress } from '@workspace/lib/types/settings';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import { SSEventType } from '@workspace/lib/types/sse';
 import { homeDirUnder } from '../lib/config/paths';
@@ -17,7 +19,7 @@ import { getMailIDfromFileName, maildirFolder } from '../lib/mail/mailutils';
 import type { OutboundMail } from '../lib/mailer/mailer';
 import * as mailer from '../lib/mailer/mailer';
 import type { SSECollector } from './setup';
-import { assertJson, sendJson } from './setup';
+import { assertJson, call, getTestContext, sendJson } from './setup';
 import { TEST_DATA_DIR } from './test-env';
 import { findOrFail, present } from './wait-test-helpers';
 
@@ -25,6 +27,13 @@ import { findOrFail, present } from './wait-test-helpers';
 export const mailRootOf = (ownerId: string) => join(homeDirUnder(TEST_DATA_DIR, ownerId), 'eigen.mail');
 export const maildirOf = (ownerId: string) => join(mailRootOf(ownerId), 'Maildir');
 export const boxDir = (ownerId: string, mailbox: string) => maildirFolder(maildirOf(ownerId), mailbox);
+
+// The team's address as an admin sets it, with or without a mailbox of its own behind it.
+export async function setAddress(teamId: string, address: string | null, mailbox: boolean): Promise<void> {
+    const { alice } = await getTestContext();
+    const body: TeamAddress = { address, mailbox, internalOnly: false };
+    await assertJson(await call(alice.user, 'PUT', `/team/${teamOwnerId(teamId)}/address`, body));
+}
 
 // For a file that reads many HTML messages back and isn't about the child: the same cleaning, without a process each.
 export function cleanMailInProcess(): void {

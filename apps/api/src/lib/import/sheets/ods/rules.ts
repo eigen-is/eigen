@@ -10,7 +10,6 @@ import type {
     DataValidationRule,
     RuleLook,
     ScaleStop,
-    SingleRange,
     ValueCondition,
 } from '@workspace/lib/sheets';
 import { coalescedRanges, listOptions, MAX_CONDITIONAL_FORMATS, MAX_RULE_RANGES } from '@workspace/lib/sheets';
@@ -33,7 +32,6 @@ import {
     listRule,
     placeFormats,
     placeValidations,
-    rectOf,
     ruleText,
     stopLimit,
     unquoted,
@@ -206,15 +204,14 @@ function mappedFormats(worn: WornRules['mapped'], context: RulesContext): Format
         if (spans) spans.push(span);
         else places.set(span.worn, [span]);
     }
-    const known = new Map<string, { ranges: SingleRange[]; format: ReadFormat }>();
+    const known = new Map<string, { ranges: Rect[]; format: ReadFormat }>();
     const order: string[] = [];
     for (const [look, spans] of places) {
-        const [{ rows, columns }] = spans;
-        const first: Rect = [rows[0], columns[0], rows[1], columns[1]];
+        const rects = spans.map(rectOf);
         let at = 0;
         for (const map of context.maps.get(look) ?? []) {
             const applied = 'style:apply-style-name';
-            const format = styledFormat(map, 'style:condition', { name: applied, first }, context);
+            const format = styledFormat(map, 'style:condition', { name: applied, first: rects[0] }, context);
             const key = `${format?.conditionName} ${format?.conditionValue} ${odfAttr(map, applied)}`;
             const found = known.get(key);
             if (!format || (!found && known.size === MAX_CONDITIONAL_FORMATS)) {
@@ -228,24 +225,27 @@ function mappedFormats(worn: WornRules['mapped'], context: RulesContext): Format
             }
             at = order.indexOf(key) + 1;
             // The place is looked for among the others.
-            context.charge(spans.length, order.length);
-            for (const { rows, columns } of spans) rule.ranges.push({ row: [...rows], column: [...columns] });
+            context.charge(rects.length, order.length);
+            for (const rect of rects) rule.ranges.push(rect);
         }
     }
     return order.flatMap((key) => {
         const rule = known.get(key);
-        return rule ? [{ ranges: coalescedRanges(rule.ranges).map(rectOf), format: rule.format }] : [];
+        return rule ? [{ ranges: coalescedRanges(rule.ranges), format: rule.format }] : [];
     });
+}
+
+function rectOf({ rows, columns }: WornSpan<unknown>): Rect {
+    return [rows[0], columns[0], rows[1], columns[1]];
 }
 
 // The validations in the order of their first cells.
 function sheetValidations(worn: WornRules['validations'], context: RulesContext): SheetRules {
-    const places = new Map<string, SingleRange[]>();
-    for (const { rows, columns, worn: name } of worn) {
-        const range: SingleRange = { row: [...rows], column: [...columns] };
-        const ranges = places.get(name);
-        if (ranges) ranges.push(range);
-        else places.set(name, [range]);
+    const places = new Map<string, Rect[]>();
+    for (const span of worn) {
+        const ranges = places.get(span.worn);
+        if (ranges) ranges.push(rectOf(span));
+        else places.set(span.worn, [rectOf(span)]);
     }
     const placed = placeValidations(context.id, context.lost);
     for (const [name, ranges] of places) {

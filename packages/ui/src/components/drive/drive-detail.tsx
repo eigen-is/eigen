@@ -8,12 +8,10 @@ import { useAuth } from '@workspace/lib/auth';
 import { formatDateTime } from '@workspace/lib/date';
 import { useBreadcrumb, usePathInfo } from '@workspace/lib/drive';
 import { formatFileSize } from '@workspace/lib/format';
-import { usePerson } from '@workspace/lib/public';
 import type { DrivePath } from '@workspace/lib/types/drive';
-import { isDocumentType, sharedChainHead, stripEigenExtension } from '@workspace/lib/types/drive';
+import { isDocumentType, stripEigenExtension } from '@workspace/lib/types/drive';
 import type { DriveActionId } from '@workspace/lib/types/drive-actions';
 import type { FileActionId } from '@workspace/lib/types/file-subject';
-import { parseReference } from '@workspace/lib/types/owner';
 import { Button } from '@workspace/ui/components/button';
 import { DropdownMenu, DropdownMenuContent } from '@workspace/ui/components/dropdown-menu';
 import { KebabTrigger } from '@workspace/ui/components/layout/toolbar';
@@ -25,11 +23,11 @@ import { TooltipButton } from '../layout/toolbar/tooltip-button';
 import { DriveAccessList } from './drive-access-list';
 import type { DriveActionRunner } from './drive-action-runner';
 import { DriveItemMenuItems } from './drive-item-menu';
-import { useMountLabel } from './drive-mount-list';
 import { DrivePreview } from './drive-preview';
 import { getFilePresentation } from './file-presentation';
 import { RecentActivity } from './recent-activity';
 import { useDriveFileActionRunner } from './use-drive-file-action-runner';
+import { useDriveLocationLabel } from './use-drive-location-label';
 
 type DriveDetailProps = {
     path: DrivePath;
@@ -145,14 +143,7 @@ function DetailsSection({
     const details = path.details;
     const extraEntries = details ? Object.entries(details).filter(([key]) => !EXTRA_DETAIL_HIDDEN_KEYS.has(key)) : [];
 
-    const mountLabel = useMountLabel(path.ownerId, path.mountId);
-    const { displayName: ownerName } = usePerson(parseReference(path.ownerId)?.ref);
-    // Cut short above the viewer's reach, the chain no longer starts at the drive, so the owner stands in for it.
-    const fromRoot = chain.length > 0 && !sharedChainHead(chain);
-    const location = [
-        fromRoot ? mountLabel : ownerName,
-        ...chain.slice(fromRoot ? 1 : 0).map((folder) => stripEigenExtension(folder.name)),
-    ].join(' › ');
+    const location = useDriveLocationLabel(path.ownerId, path.mountId, chain);
     const parent = chain.at(-1);
     const parentHref = parent && getDriveItemUrl(parent);
 

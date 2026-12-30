@@ -4,11 +4,11 @@
 // after-delete step runs for the ones that went, and the failures go to the dialog's owner, which narrows it to them.
 // When the server refuses all of it, the dialog closes.
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

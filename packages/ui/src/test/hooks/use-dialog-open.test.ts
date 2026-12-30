@@ -1,14 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { installHappyDom } from '../happy-dom';
+import { nextTask } from '../pointer-press';
 
 installHappyDom();
 
 const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { useDialogOpen, useMenuOpen } = await import('../../hooks/use-dialog-open');
-
-// happy-dom delivers mutation records on a later task, like the browser.
-const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
 function mount(useOpen = useDialogOpen) {
     let latest: boolean | null = null;
@@ -36,15 +34,15 @@ describe('useDialogOpen', () => {
         dialog.setAttribute('role', 'dialog');
         dialog.setAttribute('data-state', 'open');
         document.body.appendChild(dialog);
-        await settle();
+        await nextTask();
         expect(h.open).toBe(true);
 
         dialog.setAttribute('data-state', 'closed');
-        await settle();
+        await nextTask();
         expect(h.open).toBe(false);
 
         dialog.remove();
-        await settle();
+        await nextTask();
         expect(h.open).toBe(false);
         h.unmount();
     });
@@ -57,7 +55,7 @@ describe('useDialogOpen', () => {
         expect(h.open).toBe(true);
 
         wrapper.remove();
-        await settle();
+        await nextTask();
         expect(h.open).toBe(false);
         h.unmount();
     });
@@ -70,11 +68,11 @@ describe('useMenuOpen', () => {
         listbox.setAttribute('role', 'listbox');
         listbox.setAttribute('data-state', 'open');
         document.body.appendChild(listbox);
-        await settle();
+        await nextTask();
         expect(h.open).toBe(true);
 
         listbox.setAttribute('data-state', 'closed');
-        await settle();
+        await nextTask();
         expect(h.open).toBe(false);
         listbox.remove();
         h.unmount();

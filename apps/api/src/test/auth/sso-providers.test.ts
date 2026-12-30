@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import * as dns from 'node:dns/promises';
+import { testRef } from '@workspace/lib/test/reference';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { SsoDnsStep, SsoProvider, SsoProviderInput } from '@workspace/lib/types/sso';
 import { eq } from 'drizzle-orm';
@@ -11,7 +12,6 @@ import { getPublicApiUrl } from '../../lib/config/env';
 import { isMemberDomainAddress, updateServerConfig } from '../../lib/config/server-config';
 import { addRegistryEntry, getEntriesForTarget } from '../../lib/share/registry';
 import { getUserByEmail, getUserById } from '../../lib/user';
-import { testRef } from '../reference-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestContext } from '../setup';
 import {

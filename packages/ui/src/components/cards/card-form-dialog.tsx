@@ -1,8 +1,8 @@
-// The dialog that adds a card, to a document as a comment or to a board's column: the card form under the host's
-// title, such as "Add comment" in docs or "Add card" on a board. It is as wide as the dialog an existing card opens
-// into, so a card looks the same being made as being read. The host saves the card; the dialog closes once that
-// resolves, or stays open with what was typed when it resolves false, and every close waits while it runs. Esc, the X
-// and a click outside ask "Discard changes?" once the form changed; Cancel drops it.
+// The dialog that adds a card, to a document as a comment or to a board's column: the card form, whose title and
+// button both read `submitLabel`, such as "Add comment" in Docs or "Add card" on a board. It is as wide as the dialog
+// an existing card opens into, so a card looks the same being made as being read. The host saves the card; the dialog
+// closes once that resolves, or stays open with what was typed when it resolves false, and every close waits while it
+// runs. Esc, the X and a click outside ask "Discard changes?" once the form changed; Cancel drops it.
 
 import type { AttachmentDraft } from '@workspace/lib/types/chat';
 import type { CardFormPatch } from '@workspace/lib/types/comments';
@@ -18,7 +18,6 @@ import { CardForm } from './card-form';
 type CardFormDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    dialogTitle: string;
     submitLabel: string;
     initialTitle?: string;
     allowAttachments?: boolean;
@@ -30,7 +29,7 @@ type CardFormDialogProps = {
     ) => ReturnType<DialogAction>;
 };
 
-export function CardFormDialog({ open, onOpenChange, onSave, ...rest }: CardFormDialogProps) {
+export function CardFormDialog({ open, onOpenChange, onSave, submitLabel, ...rest }: CardFormDialogProps) {
     const { pending, run } = useDialogPending({ open, onOpenChange });
     const [changed, setChanged] = useState(false);
     const discard = useDiscardChanges({ open, changed, pending, onDiscard: () => onOpenChange(false) });
@@ -41,6 +40,8 @@ export function CardFormDialog({ open, onOpenChange, onSave, ...rest }: CardForm
                     {open && (
                         <CardForm
                             {...rest}
+                            dialogTitle={submitLabel}
+                            submitLabel={submitLabel}
                             onSave={(patch, attachments, assignee) => run(() => onSave(patch, attachments, assignee))}
                             pending={pending}
                             onCancel={() => onOpenChange(false)}

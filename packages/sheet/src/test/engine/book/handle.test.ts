@@ -4,7 +4,7 @@ import type { CellContent, FilterColumnRecord, Placed, RecordOp, Rect } from '@w
 import { covers, meets } from '@workspace/lib/sheets/rect';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { ListedSheet } from '@workspace/lib/test/sheet-runs';
-import { bookFrom, sheetAdd } from '@workspace/lib/test/sheet-runs';
+import { sheetAdd } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { textOf } from '../../../engine/book/extras';
 import type { Sheet } from '../../../engine/book/handle';
@@ -14,18 +14,13 @@ import { reader, workbookOf } from '../../book';
 import { DrawnCases, seedChunks } from '../../seeds';
 import { land } from './apply-laws';
 import { batchOf, randomBookContent, randomRecordOp } from './batches';
-import type { Book } from './book-fixtures';
-import { randomOf } from './book-fixtures';
+import { randomOf, uncomputedBookOf } from './book-fixtures';
 import type { Model, ModelSheet } from './model';
 import { contentOfModel, modelAfter, modelOf } from './model';
 import { LAST_COLUMN, LAST_ROW, refusalOf, sheetOf } from './room-fixtures';
 
 // A formula into another workbook, which this build cannot evaluate: its value is given with it.
 const KEPT = "='[b.xlsx]S'!R1C1";
-
-function bookOf(...sheets: ListedSheet[]): Book {
-    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
-}
 
 function only(book: Workbook, id = 'a'): Sheet {
     const sheet = cellsOf(book, book.engine).sheet(id);
@@ -38,7 +33,7 @@ function record(...ops: RecordOp[]): RecordOp[] {
 }
 
 describe('engine/book/handle — identity', () => {
-    const content = bookOf(
+    const content = uncomputedBookOf(
         sheetOf('a', {
             looks: [{ bl: 1 }],
             bands: [0, 1, 0, 1],
@@ -95,7 +90,7 @@ describe('engine/book/handle — identity', () => {
     });
 
     test('a line’s keys are the stored run’s', () => {
-        const book = new Workbook(bookOf(sheetOf('a', { rows: [[[2, 5], { size: 30 }]] })));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a', { rows: [[[2, 5], { size: 30 }]] })));
         expect(only(book).row(2)).toBe(only(book).row(5));
         expect(only(book).row(2)).toEqual({ size: 30 });
         expect(only(book).row(6)).toEqual({});
@@ -115,7 +110,7 @@ describe('engine/book/handle — identity', () => {
             l: { filter: 'f', column: 1, rows: [[6, 6]] },
         };
         const book = new Workbook(
-            bookOf(
+            uncomputedBookOf(
                 sheetOf('a', {
                     rows: [[[3, 3], { size: 30 }]],
                     records: { filter: { f: { rect: [0, 0, 20, 1] } }, filterColumn },
@@ -154,7 +149,9 @@ describe('engine/book/handle — identity', () => {
 describe('engine/book/handle — tab order', () => {
     test('sheets come by order, and sheets of one order by id', () => {
         const order = (id: string, at: string) => sheetOf(id, { fields: { name: `N${id}`, order: at } });
-        const book = new Workbook(bookOf(order('c', 'a1'), order('b', 'a0'), order('z', 'a0'), order('a', 'a1')));
+        const book = new Workbook(
+            uncomputedBookOf(order('c', 'a1'), order('b', 'a0'), order('z', 'a0'), order('a', 'a1')),
+        );
         expect(
             cellsOf(book, book.engine)
                 .sheets()
@@ -163,7 +160,7 @@ describe('engine/book/handle — tab order', () => {
     });
 
     test('a record op that moves a tab onto the order of another puts the two by id', () => {
-        const book = new Workbook(bookOf(sheetOf('z'), sheetOf('b', { fields: { name: 'b', order: 'a1' } })));
+        const book = new Workbook(uncomputedBookOf(sheetOf('z'), sheetOf('b', { fields: { name: 'b', order: 'a1' } })));
         expect(
             cellsOf(book, book.engine)
                 .sheets()
@@ -179,7 +176,7 @@ describe('engine/book/handle — tab order', () => {
 
     test('the sheets come as the workbook holds them, after a move, an add and the undo of a delete', () => {
         const at = (id: string, order: string) => sheetOf(id, { fields: { name: id, order } });
-        const book = new Workbook(bookOf(at('a', 'a0'), at('b', 'a1'), at('c', 'a2')));
+        const book = new Workbook(uncomputedBookOf(at('a', 'a0'), at('b', 'a1'), at('c', 'a2')));
         const holds = (ids: string[]) => {
             expect([...book.sheets.keys()]).toEqual(ids);
             expect(
@@ -202,7 +199,7 @@ describe('engine/book/handle — tab order', () => {
 describe('engine/book/handle — a book held across batches', () => {
     const fresh = () =>
         new Workbook(
-            bookOf(
+            uncomputedBookOf(
                 sheetOf('a', {
                     looks: [{ bl: 1 }],
                     bands: [0, 1, 0, 1],
@@ -270,7 +267,7 @@ describe('engine/book/handle — a cell', () => {
         [14, 0, { v: '#N/A', e: 1 }],
     ];
     const book = new Workbook(
-        bookOf(
+        uncomputedBookOf(
             sheetOf('a', {
                 cells,
                 looks: [{ fa: '0.00' }, { fa: '@" pcs"' }],
@@ -343,7 +340,7 @@ describe('engine/book/handle — a cell', () => {
         // An error, an empty result and an empty text are cells; a link alone and a look alone are not.
         const row = only(
             new Workbook(
-                bookOf(
+                uncomputedBookOf(
                     sheetOf('a', {
                         cells: [
                             [0, 0, { v: '#DIV/0!', e: 1 }],
@@ -381,7 +378,7 @@ describe('engine/book/handle — a cell', () => {
     test('values stop at the rectangle’s bottom row, however far the next cell lies', () => {
         const far = only(
             new Workbook(
-                bookOf(
+                uncomputedBookOf(
                     sheetOf('a', {
                         cells: [
                             [0, 0, { v: 1 }],
@@ -433,7 +430,7 @@ describe('engine/book/handle — a date and the rules', () => {
     });
     const sheet = only(
         new Workbook(
-            bookOf(
+            uncomputedBookOf(
                 sheetOf('a', {
                     cells: [
                         [0, 0, { v: 45_000 }],
@@ -481,7 +478,7 @@ describe('engine/book/handle — display follows Excel', () => {
         { f: '=""' },
     ];
     const book = new Workbook(
-        bookOf(
+        uncomputedBookOf(
             sheetOf('a', {
                 cells: kinds.flatMap((cell, r): Placed<CellContent>[] => [0, 1, 2].map((c) => [r, c, cell])),
                 looks: [{ fa: '0;-0;0;"T:"@' }, { fa: '@" kg"' }, { fa: ';;;' }],
@@ -508,7 +505,7 @@ describe('engine/book/handle — display follows Excel', () => {
 
     test('a boolean under General is TRUE or FALSE', () => {
         const plain = new Workbook(
-            bookOf(
+            uncomputedBookOf(
                 sheetOf('a', {
                     cells: [
                         [0, 0, { v: true }],
@@ -526,18 +523,24 @@ describe('engine/book/handle — extent', () => {
     test('joins the styled part with the cells', () => {
         const styled = { looks: [{ bl: 1 }], bands: [0, 0, 3, 1, 9, 1, 4, 0] } satisfies Partial<ListedSheet>;
         const cells: Placed<CellContent>[] = [[20, 1, { v: 1 }]];
-        expect(only(new Workbook(bookOf(sheetOf('a', styled)))).extent()).toEqual({ lastRow: 9, lastColumn: 3 });
-        expect(only(new Workbook(bookOf(sheetOf('a', { cells })))).extent()).toEqual({ lastRow: 20, lastColumn: 1 });
-        expect(only(new Workbook(bookOf(sheetOf('a', { ...styled, cells })))).extent()).toEqual({
+        expect(only(new Workbook(uncomputedBookOf(sheetOf('a', styled)))).extent()).toEqual({
+            lastRow: 9,
+            lastColumn: 3,
+        });
+        expect(only(new Workbook(uncomputedBookOf(sheetOf('a', { cells })))).extent()).toEqual({
+            lastRow: 20,
+            lastColumn: 1,
+        });
+        expect(only(new Workbook(uncomputedBookOf(sheetOf('a', { ...styled, cells })))).extent()).toEqual({
             lastRow: 20,
             lastColumn: 3,
         });
         const far: Placed<CellContent>[] = [[2, 7, { v: 1 }]];
-        expect(only(new Workbook(bookOf(sheetOf('a', { ...styled, cells: far })))).extent()).toEqual({
+        expect(only(new Workbook(uncomputedBookOf(sheetOf('a', { ...styled, cells: far })))).extent()).toEqual({
             lastRow: 9,
             lastColumn: 7,
         });
-        expect(only(new Workbook(bookOf(sheetOf('a')))).extent()).toEqual({ lastRow: -1, lastColumn: -1 });
+        expect(only(new Workbook(uncomputedBookOf(sheetOf('a')))).extent()).toEqual({ lastRow: -1, lastColumn: -1 });
     });
 });
 

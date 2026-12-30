@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { GRID_ROWS } from '@workspace/formula/text';
+import { GRID_ROWS, MAX_STORED_LENGTH } from '@workspace/formula/text';
 import type { CellAttrs, FormatOp, InputOp, LinesOp, Op, RecordOp, Rect, Span } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
 import type { CellLink } from '@workspace/lib/sheets/types';
@@ -23,7 +23,7 @@ import {
     someSheet,
 } from './batches';
 import type { Book, Random } from './book-fixtures';
-import { below, randomOf } from './book-fixtures';
+import { below, randomOf, sheetOf } from './book-fixtures';
 import { bytes } from './bytes';
 import type { Model } from './model';
 import { modelOf } from './model';
@@ -36,11 +36,6 @@ function lines(rows: boolean, insert: boolean, index: number, count = 1, sheet =
     return { kind: 'lines', sheet, rows, insert, spans: [[index, index + count - 1]], ...(beside && { like: beside }) };
 }
 
-function sheetOf(id: string, order: string, part: Partial<ListedSheet> = {}): ListedSheet {
-    const fields = { name: id, order };
-    return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
-}
-
 function twoSheets(): Book {
     const cells: ListedSheet['cells'] = [];
     for (let row = 0; row < 12; row += 1) cells.push([row, 0, { v: row }]);
@@ -49,7 +44,7 @@ function twoSheets(): Book {
         now: 45_000,
         seed: 3,
         computed: false,
-        sheets: [sheetOf('a', 'a0', { cells }), sheetOf('b', 'a1', { cells })],
+        sheets: [sheetOf('a', { order: 'a0' }, { cells }), sheetOf('b', { order: 'a1' }, { cells })],
     });
 }
 
@@ -102,6 +97,29 @@ describe('engine/book/shift-ops — shiftOps', () => {
             ];
             expect(shiftOps(ops, lines(true, false, 3, 2))).toBeNull();
             expect(shiftOps(ops, lines(true, false, 3, 1))).toHaveLength(2);
+        });
+
+        // The insert takes the reference from row 9 to row 11, a digit more. Keeping the rest would undo half a step.
+        test.each<[string, (f: string) => Op]>([
+            ['a listed cell', (f) => input([[0, 2, { f }]])],
+            ['a filled run', (f) => fill([[[0, 2, 1, 2], { f }]])],
+            [
+                'a conditional format',
+                (f) => ({
+                    kind: 'record',
+                    sheet: 'a',
+                    type: 'conditionalFormat',
+                    id: 'r',
+                    set: formulaRule([[0, 2, 1, 2]], f),
+                    whole: 1,
+                }),
+            ],
+        ])('an entry is null when the formula of %s would be too long to store', (_, holding) => {
+            const formula = (length: number) => `="${'a'.repeat(length - '=""&R9C1'.length)}"&R9C1`;
+            const entry = (length: number) => [input([[0, 0, { v: 1 }]]), holding(formula(length))];
+            const edit = lines(true, true, 4, 2);
+            expect(shiftOps(entry(MAX_STORED_LENGTH - 1), edit)).toHaveLength(2);
+            expect(shiftOps(entry(MAX_STORED_LENGTH), edit)).toBeNull();
         });
 
         test('an entry of another sheet with no formula comes back as it is', () => {

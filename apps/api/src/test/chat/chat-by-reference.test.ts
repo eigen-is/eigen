@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { chatActivityTag } from '@workspace/lib/notification/tags';
+import { testRef } from '@workspace/lib/test/reference';
 import type { ChatMatch, ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_DOC } from '@workspace/lib/types/drive';
@@ -14,13 +15,12 @@ import { CONTAINER_DATA_DB } from '../../lib/mount/container-dbs';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { lyingReferences } from '../lying-references';
 import { mailing } from '../mail-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
+    annaAndHerSuccessor,
     assertJson,
     call,
     createTestGuest,
-    createTestUser,
     driveGet,
     drivePost,
     firstMountId,
@@ -115,18 +115,6 @@ async function writeOldAcl(chatId: string, acl: DriveACL[]): Promise<void> {
     const { drive } = await getHome(alice().id);
     const mount = findOrFail(drive.getMounts(), (m) => m.id === mountId);
     await mount.updatePath(chatId, { acl });
-}
-
-async function annaAndHerSuccessor(): Promise<{ oldAnna: TestUser; newAnna: () => Promise<TestUser> }> {
-    const email = `anna-${crypto.randomUUID()}@test.eigen.is`;
-    const oldAnna = await createTestUser(email, 'testpassword123', 'Anna Jansen');
-    return {
-        oldAnna,
-        newAnna: async () => {
-            await deleteUserCompletely(oldAnna.id);
-            return createTestUser(email, 'testpassword123', 'Anna Bakker');
-        },
-    };
 }
 
 describe('New Anna gets nothing of old Anna in a chat', () => {

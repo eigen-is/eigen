@@ -1,7 +1,7 @@
 // A sheet's conditional formats and data validations as the xlsx writer writes them, the reader's mirror: each rule in
 // the 2007 schema's form, which the reader reads as the rule it was. What Excel can't hold is dropped and counted.
 
-import { quoteSheetName, rangeToA1, toA1 } from '@workspace/formula/text';
+import { quoteSheetName, rectToA1, toA1 } from '@workspace/formula/text';
 import type { DataValidationRule, RuleLook, ScaleStop } from '@workspace/lib/sheets';
 import { isRuleNumber, isValueCondition, stopValue, VALUE_COUNT } from '@workspace/lib/sheets';
 import type { ConditionalFormatRecord, SheetRef, ValidationRecord } from '@workspace/lib/sheets/ops';
@@ -17,7 +17,7 @@ import {
 } from '../../../ooxml/spreadsheetml';
 import { apartValidations } from '../validations';
 import type { GridContext } from './cells';
-import { formulaText, rectToA1 } from './cells';
+import { formulaText } from './cells';
 import { argbOf } from './styles';
 
 // A sheet's conditional formats and data validations: the slot CT_Worksheet keeps for them after mergeCells. A text
@@ -149,7 +149,7 @@ function dataValidationsXml(
     const validations: string[] = [];
     for (const { rule, ranges } of apartValidations(rules, lost)) {
         // Excel reads a relative reference from the first range's top-left cell.
-        const validation = validationOf(rule, toA1(ranges[0].row[0], ranges[0].column[0]), sheetName);
+        const validation = validationOf(rule, toA1(ranges[0][0], ranges[0][1]), sheetName);
         if (!validation) {
             lost('validations-dropped');
             continue;
@@ -160,7 +160,7 @@ function dataValidationsXml(
             lost('validation-prompts-cut');
         }
         const { type, operator, formulas } = validation;
-        const sqref = ranges.map((range) => rangeToA1(range)).join(' ');
+        const sqref = ranges.map((range) => rectToA1(range)).join(' ');
         validations.push(
             `<dataValidation type="${type}"${operator ? ` operator="${operator}"` : ''} allowBlank="1"` +
                 `${prompt ? ' showInputMessage="1"' : ''}${rule.reject ? ' showErrorMessage="1"' : ''}` +

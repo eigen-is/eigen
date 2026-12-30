@@ -470,6 +470,13 @@ export function field(label: string): HTMLElement {
     throw new Error(`no field labelled ${label}`);
 }
 
+// The error a field stands with, tied to it for a screen reader, or undefined when it has none.
+export function messageUnder(label: string): string | undefined {
+    const id = field(label).getAttribute('aria-describedby')?.split(' ').at(-1);
+    const message = id ? document.getElementById(id) : null;
+    return message?.dataset['slot'] === 'field-error' ? (message.textContent ?? undefined) : undefined;
+}
+
 // Types into a field, or the field a label names, as a keystroke does: React reads the value off its own tracker, so
 // the native setter is what reaches it.
 export async function type(target: string | HTMLElement, value: string): Promise<void> {

@@ -403,6 +403,23 @@ describe('state/modules/text — measure cache', () => {
     });
 });
 
+// Cells beside each other share a baseline: a mark such as ( or , reaches less deep than a g and deeper than an a.
+test.each([
+    ['middle', 0],
+    ['bottom', 2],
+])('texts of any depth sit level in %s-aligned cells', (_, vt) => {
+    clearMeasureTextCache();
+    const canvas = measuringCanvas((text) => ({
+        width: text.length * 7,
+        ascent: 8,
+        descent: /[gjpqy]/.test(text) ? 3 : /[(,]/.test(text) ? 1.2 : 0.1,
+    }));
+    const top = (text: string) =>
+        getCellTextInfo({ value: text, display: text, look: { vt } }, canvas, { cellWidth: 40, cellHeight: 60 })
+            ?.values[0]?.top;
+    expect([top('('), top('1,2'), top('g')]).toEqual([top('a'), top('a'), top('a')]);
+});
+
 // The measure runs for every cell of every frame, so it stays a cache lookup. The grid hears about a slice that
 // arrives from the page's font faces, not from the measure.
 test('measuring text asks the page fonts for nothing', () => {

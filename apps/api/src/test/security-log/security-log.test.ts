@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import { existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { testRef } from '@workspace/lib/test/reference';
 import type { SecurityLogEvent, SignInMethod } from '@workspace/lib/types/security-log';
 import { getServerDataPath, SERVER_FILES } from '../../lib/config/paths';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
@@ -14,7 +15,6 @@ import {
     UNKNOWN_ADDRESS_FAILURES_PER_DAY,
     writeSecurityLog,
 } from '../../lib/security-log/security-log';
-import { testRef } from '../reference-test-helpers';
 import { securityLogDayFile, securityLogLines, securityLogText } from '../security-log-test-helpers';
 
 // Each test sets a day of its own, so its file and the day's counters hold only its lines.

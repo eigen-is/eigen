@@ -4,7 +4,7 @@ import { afterEach, expect, mock, test } from 'bun:test';
 import type { SlidePage } from '@workspace/lib/vector';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { pickOption, pressTrigger } from '@workspace/ui/test/pointer-press';
+import { click, pickOption, pressTrigger } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
@@ -28,12 +28,6 @@ const controls = () => [
         '[role="radio"], [role="combobox"], input:not([aria-hidden])',
     ) ?? []),
 ];
-
-const click = (element: HTMLElement | undefined) =>
-    act(async () => {
-        if (!element) throw new Error('nothing to click');
-        element.click();
-    });
 
 let unmount = async () => {};
 afterEach(() => unmount());

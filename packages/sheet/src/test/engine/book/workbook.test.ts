@@ -11,17 +11,22 @@ import {
 } from '@workspace/lib/sheets/limits';
 import type { Placed, SheetContent, SheetOp } from '@workspace/lib/sheets/ops';
 import { Refusal } from '@workspace/lib/sheets/refusal';
-import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
+import type { ListedCell } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, isSheetContent, listedBook, listedOf, withSheets } from '@workspace/lib/test/sheet-runs';
 import { applyOps } from '../../../engine/book/apply-ops';
 import { Workbook } from '../../../engine/book/workbook';
 import type { Book } from './book-fixtures';
-import { canonical, engineTabs, FORMULAS, randomBook, randomOf, reversed, TAB_PLACE } from './book-fixtures';
+import {
+    canonical,
+    engineTabs,
+    FORMULAS,
+    randomBook,
+    randomOf,
+    reversed,
+    TAB_PLACE,
+    uncomputedBookOf,
+} from './book-fixtures';
 import { LAST_ROW, sheetOf } from './room-fixtures';
-
-function bookOf(...sheets: ListedSheet[]): Book {
-    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
-}
 
 function refusalOf(load: () => unknown): unknown {
     try {
@@ -34,8 +39,8 @@ function refusalOf(load: () => unknown): unknown {
 
 describe('engine/book/workbook — a load and the walk back', () => {
     test('a sheet with nothing on it walks back plain', () => {
-        const book = new Workbook(bookOf(sheetOf('a')));
-        expect(book.content()).toEqual({ ...bookOf(sheetOf('a', { bands: [0, 0] })), computed: true });
+        const book = new Workbook(uncomputedBookOf(sheetOf('a')));
+        expect(book.content()).toEqual({ ...uncomputedBookOf(sheetOf('a', { bands: [0, 0] })), computed: true });
         expect(book.weight()).toEqual({ slots: 0, runs: 0, bands: 1, extras: 0, text: 0, records: 0, sheets: 1 });
     });
 
@@ -56,7 +61,7 @@ describe('engine/book/workbook — a load and the walk back', () => {
             [9, 1, { qp: 1 }],
             [4, 3, { link: { type: 'range', ref: { sheet: 'a', rect: [0, 0, 0, 0] } } }],
         ];
-        const book = new Workbook(bookOf(sheetOf('a', { cells })));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a', { cells })));
         expect(listedBook(book.content()).sheets[0].cells).toEqual(cells);
         expect(book.engine.valueOf('a', 1, 1)).toBe('ab');
         expect(book.engine.valueOf('a', 5, 0)).toBeNull();
@@ -70,13 +75,13 @@ describe('engine/book/workbook — a load and the walk back', () => {
     test('a cell’s spill mark loads and walks back dropped', () => {
         const cells: Placed<ListedCell>[] = [[0, 0, { v: 1, spill: 1 }]];
         expect(isSheetContent(sheetOf('a', { cells }))).toBe(true);
-        expect(listedBook(new Workbook(bookOf(sheetOf('a', { cells }))).content()).sheets[0].cells).toEqual([
+        expect(listedBook(new Workbook(uncomputedBookOf(sheetOf('a', { cells }))).content()).sheets[0].cells).toEqual([
             [0, 0, { v: 1 }],
         ]);
     });
 
     test('a formula walks back in the spelling the engine keeps', () => {
-        const book = new Workbook(bookOf(sheetOf('a', { cells: [[0, 0, { v: 3, f: '=sum(RC[1],1.0)' }]] })));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a', { cells: [[0, 0, { v: 3, f: '=sum(RC[1],1.0)' }]] })));
         expect(listedBook(book.content()).sheets[0].cells).toEqual([[0, 0, { v: 3, f: '=SUM(RC[1],1)' }]]);
     });
 
@@ -87,7 +92,7 @@ describe('engine/book/workbook — a load and the walk back', () => {
             // Columns 0 and 1 hold equal lists in two bands, said in equal neighbouring runs; column 5 is plain twice.
             bands: [0, 3, 2, 1, 4, 3, 6, 4, 1, 2, 2, 3, 6, 0, 5, 2, 0, 4, 9, 0, 7, 1, 3, 2],
         });
-        const book = new Workbook(bookOf(long));
+        const book = new Workbook(uncomputedBookOf(long));
         expect(listedBook(book.content()).sheets[0]).toEqual(
             sheetOf('a', { looks: [bold, { it: 1 }], bands: [0, 3, 0, 0, 2, 1, 6, 0, 5, 0, 7, 2, 0, 0, 3, 2] }),
         );
@@ -97,7 +102,7 @@ describe('engine/book/workbook — a load and the walk back', () => {
     test('line keys the bytes say in pieces load joined, and a line with no key is in no run', () => {
         const tall = { size: 30, custom: 1 as const };
         const book = new Workbook(
-            bookOf(
+            uncomputedBookOf(
                 sheetOf('a', {
                     rows: [
                         [[0, 1], tall],
@@ -116,7 +121,7 @@ describe('engine/book/workbook — a load and the walk back', () => {
     test('sheets walk back in tab order, ties by id, and the engine holds them in that order', () => {
         const at = (id: string, order: string) =>
             sheetOf(id, { fields: { name: id, order }, cells: [[0, 0, { f: TAB_PLACE }]] });
-        const book = new Workbook(bookOf(at('z', 'a1'), at('b', 'a2'), at('a', 'a2'), at('m', 'a0')));
+        const book = new Workbook(uncomputedBookOf(at('z', 'a1'), at('b', 'a2'), at('a', 'a2'), at('m', 'a0')));
         expect(listedBook(book.content()).sheets.map((sheet) => sheet.id)).toEqual(['m', 'z', 'a', 'b']);
         expect(engineTabs(book)).toEqual(['m', 'z', 'a', 'b']);
         expect([...book.sheets.keys()]).toEqual(['m', 'z', 'a', 'b']);
@@ -136,15 +141,19 @@ describe('engine/book/workbook — a load and the walk back', () => {
     });
 
     test('two sheets with one id or one name are the engine’s to refuse, by its own error', () => {
-        expect(refusalOf(() => new Workbook(bookOf(sheetOf('a'), sheetOf('a'))))).toEqual(new Error('Sheet a exists'));
+        expect(refusalOf(() => new Workbook(uncomputedBookOf(sheetOf('a'), sheetOf('a'))))).toEqual(
+            new Error('Sheet a exists'),
+        );
         const named = sheetOf('b', { fields: { name: 'A', order: 'a1' } });
-        expect(refusalOf(() => new Workbook(bookOf(sheetOf('a'), named)))).toEqual(new Error('Sheet name A is in use'));
+        expect(refusalOf(() => new Workbook(uncomputedBookOf(sheetOf('a'), named)))).toEqual(
+            new Error('Sheet name A is in use'),
+        );
     });
 
     test('the formula texts of the random books are the engine’s own spelling', () => {
         const cells = FORMULAS.map((f, row): Placed<ListedCell> => [row, 0, { f }]);
-        const book = new Workbook(bookOf(sheetOf('s0', { cells })));
-        expect(book.content()).toEqual(canonical(bookOf(sheetOf('s0', { cells }))));
+        const book = new Workbook(uncomputedBookOf(sheetOf('s0', { cells })));
+        expect(book.content()).toEqual(canonical(uncomputedBookOf(sheetOf('s0', { cells }))));
     });
 
     for (const seed of [1, 2, 3, 2026]) {
@@ -223,12 +232,12 @@ describe('engine/book/workbook — the runs a sheet walks back in', () => {
     });
 
     test('a sheet a peer added in split runs walks back in the longest runs, as one loaded whole does', () => {
-        const book = new Workbook(bookOf(sheetOf('b', { fields: { name: 'b', order: 'a1' } })));
+        const book = new Workbook(uncomputedBookOf(sheetOf('b', { fields: { name: 'b', order: 'a1' } })));
         const add: SheetOp = { kind: 'sheet', texts: ['=R[-1]C+1'], add: [split()] };
         applyOps(book, [add]);
         const loaded = new Workbook(
             withSheets(
-                bookOf(sheetOf('b', { fields: { name: 'b', order: 'a1' } })),
+                uncomputedBookOf(sheetOf('b', { fields: { name: 'b', order: 'a1' } })),
                 ...listedOf([joined()], ['=R[-1]C+1']),
             ),
         );
@@ -275,7 +284,7 @@ describe('engine/book/workbook — the limits at the door', () => {
         // An engine checks its clock before it allocates a cell, so without one a book that got as far as its engine
         // says so, where the slots of this one would take over 200 GB.
         const clockless = (cells: Placed<ListedCell>[]) => () =>
-            new Workbook({ ...bookOf(sheetOf('a', { cells })), now: Number.NaN });
+            new Workbook({ ...uncomputedBookOf(sheetOf('a', { cells })), now: Number.NaN });
         expect(clockless([[0, 0, { v: 1 }]])).toThrow('No clock');
         expect(refusalOf(clockless(farCells))).toBe('too-many-cells');
     });
@@ -290,23 +299,27 @@ describe('engine/book/workbook — the limits at the door', () => {
                 [0, columns, { v: 1 }],
                 [rest - 1 + extra, columns, last],
             ];
-            const book = new Workbook(bookOf(sheetOf('a', { cells: cells(0) })));
+            const book = new Workbook(uncomputedBookOf(sheetOf('a', { cells: cells(0) })));
             expect(book.engine.slots()).toBe(MAX_VALUE_SLOTS);
-            expect(refusalOf(() => new Workbook(bookOf(sheetOf('a', { cells: cells(1) }))))).toBe('too-many-cells');
+            expect(refusalOf(() => new Workbook(uncomputedBookOf(sheetOf('a', { cells: cells(1) }))))).toBe(
+                'too-many-cells',
+            );
             // A cell that holds only a link or a mark takes no slot, wherever it stands.
             const marked: Placed<ListedCell>[] = [
                 ...cells(0),
                 [rest, columns, { qp: 1 }],
                 [LAST_ROW, columns + 1, { qp: 1 }],
             ];
-            expect(new Workbook(bookOf(sheetOf('a', { cells: marked }))).engine.slots()).toBe(MAX_VALUE_SLOTS);
+            expect(new Workbook(uncomputedBookOf(sheetOf('a', { cells: marked }))).engine.slots()).toBe(
+                MAX_VALUE_SLOTS,
+            );
         }
     });
 
     test('the slots count per sheet: sheets that each end column A on the last row count a column each', () => {
         const columns = Math.floor(MAX_VALUE_SLOTS / GRID_ROWS);
         const far = (count: number) =>
-            bookOf(
+            uncomputedBookOf(
                 ...Array.from({ length: count }, (_, at) => sheetOf(`s${at}`, { cells: [[LAST_ROW, 0, { v: 1 }]] })),
             );
         expect(new Workbook(far(columns)).weight().slots).toBe(columns * GRID_ROWS);
@@ -315,7 +328,7 @@ describe('engine/book/workbook — the limits at the door', () => {
 
     test('the weight sums every sheet', () => {
         const book = new Workbook(
-            bookOf(
+            uncomputedBookOf(
                 sheetOf('a', { cells: [[0, 0, { v: 1 }]] }),
                 sheetOf('b', {
                     fields: { name: 'b', order: 'a1' },
@@ -330,7 +343,7 @@ describe('engine/book/workbook — the limits at the door', () => {
 
     test('the weight counts the most records of a type on one sheet, so a write past the loader’s cap is refused', () => {
         const comments = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [`c${i}`, { row: i, column: 0 }]));
-        const book = new Workbook(bookOf(sheetOf('a', { records: { comment: comments } }), sheetOf('b')));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a', { records: { comment: comments } }), sheetOf('b')));
         expect(book.weight()).toMatchObject({ records: 5, sheets: 2 });
         for (let i = 0; i <= MAX_RECORDS_PER_TYPE; i += 1) {
             book.records.write({
@@ -358,29 +371,31 @@ describe('engine/book/workbook — the limits at the door', () => {
         ];
         const banded = (runs: number) =>
             sheetOf('a', { cells: cells(runs), looks: [{ bl: 1 }, { it: 1 }], bands: [0, 3, 0, 1, 1, 2, 2, 1] });
-        const book = new Workbook(bookOf(banded(1)));
+        const book = new Workbook(uncomputedBookOf(banded(1)));
         expect(book.weight()).toMatchObject({ runs: 3, bands: 1, extras: 2 * marks + 3 });
         expect(3 + BAND_WEIGHT + (2 * marks + 3) * EXTRA_WEIGHT).toBe(MAX_STYLE_RUNS);
-        expect(refusalOf(() => new Workbook(bookOf(banded(2))))).toBe('too-many-formats');
+        expect(refusalOf(() => new Workbook(uncomputedBookOf(banded(2))))).toBe('too-many-formats');
         // A write past the budget is weighed as the load weighs it.
         book.sheets.get('a')?.extras.write(5, 1000, { qp: 1 });
         expect(fits(book.weight())).toBe('too-many-formats');
     });
 
     test('a book over the format limit does not open', () => {
-        expect(refusalOf(() => new Workbook(bookOf(sheetOf('a', striped))))).toBe('too-many-formats');
+        expect(refusalOf(() => new Workbook(uncomputedBookOf(sheetOf('a', striped))))).toBe('too-many-formats');
     });
 
     test('the limits weigh the bands as rebuilt: runs the bytes say twice count once', () => {
         const twice = stripes.map((n, at) => (at % (2 + MAX_STYLE_RUNS / 2) > 1 && at % 2 === 1 ? 1 : n));
-        const book = new Workbook(bookOf(sheetOf('a', { ...striped, bands: twice })));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a', { ...striped, bands: twice })));
         expect(book.weight()).toEqual({ slots: 0, runs: 1, bands: 1, extras: 0, text: 0, records: 0, sheets: 1 });
     });
 
     test('the limits are weighed before the engine reads a sheet: a book over one with two sheets of one id is refused for its weight', () => {
         const heavy = sheetOf('a', { cells: farCells.slice(0, 5) });
-        expect(refusalOf(() => new Workbook(bookOf(heavy, sheetOf('a'))))).toBe('too-many-cells');
-        expect(refusalOf(() => new Workbook(bookOf(sheetOf('a', striped), sheetOf('a'))))).toBe('too-many-formats');
+        expect(refusalOf(() => new Workbook(uncomputedBookOf(heavy, sheetOf('a'))))).toBe('too-many-cells');
+        expect(refusalOf(() => new Workbook(uncomputedBookOf(sheetOf('a', striped), sheetOf('a'))))).toBe(
+            'too-many-formats',
+        );
     });
 });
 
@@ -389,7 +404,7 @@ describe('engine/book/workbook — the look sweep', () => {
     const red = { fc: '#ff0000' };
     const loaded = () =>
         new Workbook(
-            bookOf(
+            uncomputedBookOf(
                 sheetOf('a', { looks: [bold, red], bands: [0, 2, 0, 1, 5, 2, 3, 1, 0, 2] }),
                 sheetOf('b', { fields: { name: 'b', order: 'a1' }, looks: [red], bands: [2, 1, 4, 1] }),
             ),
@@ -411,11 +426,11 @@ describe('engine/book/workbook — the look sweep', () => {
 
     test('the load holds only the looks a band wears, so the next sweep counts from those', () => {
         const unworn = Array.from({ length: 200 }, (_, at) => ({ fs: 100 + at }));
-        const raw = bookOf(sheetOf('a', { looks: [...unworn, bold], bands: [0, 1, 0, 201] }));
+        const raw = uncomputedBookOf(sheetOf('a', { looks: [...unworn, bold], bands: [0, 1, 0, 201] }));
         const book = new Workbook(raw);
         expect(book.looks.size).toBe(2);
         expect(book.content()).toEqual({
-            ...bookOf(sheetOf('a', { looks: [bold], bands: [0, 1, 0, 1] })),
+            ...uncomputedBookOf(sheetOf('a', { looks: [bold], bands: [0, 1, 0, 1] })),
             computed: true,
         });
         wearUnused(book, 63);
@@ -469,7 +484,7 @@ describe('engine/book/workbook — the look sweep', () => {
 
 describe('engine/book/workbook — the clock', () => {
     test('a formula the load computes reads the snapshot’s clock', () => {
-        const book = new Workbook(bookOf(sheetOf('a', { cells: [[0, 0, { f: '=NOW()' }]] })));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a', { cells: [[0, 0, { f: '=NOW()' }]] })));
         book.engine.recalc();
         expect(book.engine.valueOf('a', 0, 0)).toBe(45_000.5);
     });
@@ -483,7 +498,7 @@ describe('engine/book/workbook — the snapshot says whether it is computed', ()
     ];
 
     test('a load that is not computed computes every formula, and walks back computed once a pass finished', () => {
-        const book = new Workbook(bookOf(sheetOf('a', { cells: chain })));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a', { cells: chain })));
         expect(book.content().computed).toBe(false);
         book.engine.recalc();
         const content = book.content();
@@ -494,14 +509,14 @@ describe('engine/book/workbook — the snapshot says whether it is computed', ()
     });
 
     test('a computed load is trusted whole: its values stand and a formula with no value is a blank result', () => {
-        const book = new Workbook({ ...bookOf(sheetOf('a', { cells: chain })), computed: true });
+        const book = new Workbook({ ...uncomputedBookOf(sheetOf('a', { cells: chain })), computed: true });
         expect(book.engine.recalc().changed).toEqual([]);
         expect([1, 2].map((row) => book.engine.valueOf('a', row, 0))).toEqual([99, null]);
         expect(new Workbook(book.content()).content()).toEqual(book.content());
     });
 
     test('a write that no pass followed walks back not computed, and that snapshot heals', () => {
-        const book = new Workbook(bookOf(sheetOf('a', { cells: chain })));
+        const book = new Workbook(uncomputedBookOf(sheetOf('a', { cells: chain })));
         book.engine.recalc();
         book.engine.setValue('a', 0, 0, 10);
         const content = book.content();

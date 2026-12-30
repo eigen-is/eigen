@@ -1,10 +1,10 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { MAILBOX_INBOX } from '@workspace/lib/constants/mailboxes';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Email } from '@workspace/lib/types/mail';
 import { updateServerConfig } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home';
 import { makeEml } from '../mail-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import { assertJson, authedRequest, createTestUser, getTestContext } from '../setup';
 import { eventually } from '../wait-test-helpers';
