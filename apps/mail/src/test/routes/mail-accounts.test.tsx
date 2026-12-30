@@ -97,7 +97,7 @@ const INBOX: Record<string, { id: string; subject: string }> = {
     [SALES]: { id: 'ours', subject: 'A quote' },
 };
 
-// Only the limit that mail, contacts and calendar share, with a Drive that is nearly empty.
+// Only the limit that mail, contacts and calendar share is nearly full; Drive is nearly empty.
 const NEARLY_FULL = {
     homeData: { used: 9, max: 10 },
     drive: { default: { used: 1, max: 90 } },

@@ -1,8 +1,9 @@
 // The calendar's pages as the URL names them: the month, the schedule and the time grid with the events they draw, and
 // how a person moves between them and through an event, by click, drag, key, sidebar or link. What fails to load says so
-// in its place.
+// in its place. The sidebar warns when the storage that mail, contacts and calendar share is nearly full.
 
 import { afterAll, afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
+import { present } from '@workspace/lib/test/present';
 import type {
     CalendarEventOccurrence,
     CalendarItem,
@@ -11,7 +12,7 @@ import type {
     SharedCalendar,
     UpdateEventInput,
 } from '@workspace/lib/types/calendar';
-import type { UserSettings } from '@workspace/lib/types/settings';
+import type { HomeSizeResponse, UserSettings } from '@workspace/lib/types/settings';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { expectKeyboardReveal } from '@workspace/ui/test/hover-reveal';
@@ -130,10 +131,23 @@ const deleteEvent = {
     isPending: false,
 };
 
+// Home data is nearly full and Drive nearly empty.
+const MB = 1024 * 1024;
+const homeSize: { data: HomeSizeResponse; isLoading: boolean } = {
+    data: {
+        homeData: { used: 90 * MB, max: 100 * MB },
+        drive: { default: { used: 50 * MB, max: 500 * MB } },
+        total: { used: 140 * MB },
+    },
+    isLoading: false,
+};
+
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realCalendar = { ...(await import('@workspace/lib/calendar')) };
 const realApi = { ...(await import('@workspace/lib/api')) };
+const realHome = { ...(await import('@workspace/lib/home')) };
+mock.module('@workspace/lib/home', () => ({ ...realHome, useHomeSize: () => homeSize }));
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session }));
 // The user's settings hold nothing, and a view switch saves into them.
 const savedSettings: UserSettings[] = [];
@@ -170,6 +184,7 @@ afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/calendar', () => realCalendar);
     mock.module('@workspace/lib/api', () => realApi);
+    mock.module('@workspace/lib/home', () => realHome);
 });
 
 const { act, createElement, useSyncExternalStore } = await import('react');
@@ -1472,4 +1487,10 @@ test('with the focus in the open event the view keys do nothing, and with it on 
     await act(async () => block.focus());
     await typeKey('m');
     expect(path()).toBe('/view/month/2026-10-14');
+});
+
+test('the storage warning is about the storage that mail, contacts and calendar share', async () => {
+    await open();
+    const bar = present(document.querySelector('[role="progressbar"]'), 'the storage bar');
+    expect(bar.closest('button')?.textContent).toBe('Storage90.00 MB / 100.00 MB');
 });

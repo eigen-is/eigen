@@ -5,12 +5,15 @@
 // belongs to one room, so neither a draft nor an attachment follows the user to the next. A toggle in the room's bar
 // opens a column with the files posted in the room, which the URL names: beside the messages, or over them on a phone.
 // What waits to be sent stays, and the files never take the keyboard by themselves. A file there leads to its message.
+// The sidebar warns when Drive is nearly full.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { present } from '@workspace/lib/test/present';
 import { testRef } from '@workspace/lib/test/reference';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_CHAT } from '@workspace/lib/types/drive';
+import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { messageBox, pressInBox, shownText, typeInBox } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -122,10 +125,23 @@ const messageReads = mock((_ownerId: string, _mountId: string, _chatId: string) 
 // The setter of the room on screen. A send that ends after its room was left calls the setter of that room.
 const roomAttachments: { set: (attachments: string[]) => void } = { set: () => {} };
 
+// Drive is nearly full and home data nearly empty.
+const MB = 1024 * 1024;
+const homeSize: { data: HomeSizeResponse; isLoading: boolean } = {
+    data: {
+        homeData: { used: 10 * MB, max: 100 * MB },
+        drive: { default: { used: 450 * MB, max: 500 * MB } },
+        total: { used: 460 * MB },
+    },
+    isLoading: false,
+};
+
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realChat = { ...(await import('@workspace/lib/chat')) };
 const realDrive = { ...(await import('@workspace/lib/drive')) };
+const realHome = { ...(await import('@workspace/lib/home')) };
+mock.module('@workspace/lib/home', () => ({ ...realHome, useHomeSize: () => homeSize }));
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => guest.value }));
 mock.module('@workspace/lib/chat', () => ({
     ...realChat,
@@ -158,6 +174,7 @@ afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/chat', () => realChat);
     mock.module('@workspace/lib/drive', () => realDrive);
+    mock.module('@workspace/lib/home', () => realHome);
 });
 
 const { act, createElement, useState } = await import('react');
@@ -643,4 +660,10 @@ test('on a phone the files take the whole screen, and the back in their bar show
     await goBackFromColumn();
     expect(fileNames()).toEqual([]);
     expect(messagesHidden()).toBe(false);
+});
+
+test("the storage warning is about Drive's storage", async () => {
+    await open('/me@test.eigen.is/default/c1');
+    const bar = present(document.querySelector('[role="progressbar"]'), 'the storage bar');
+    expect(bar.closest('button')?.textContent).toBe('Storage450.00 MB / 500.00 MB');
 });

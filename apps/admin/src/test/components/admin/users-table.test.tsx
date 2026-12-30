@@ -186,7 +186,6 @@ test('only a member who signs in with SSO has a badge beside the role', async ()
     expect(roleCells).toEqual([['Member'], ['Member', 'SSO'], ['Member']]);
 });
 
-// The badges in each row's name cell, the first, which every page and width shows.
 // Each row's name as the eye sees it, struck through or not, and what a screen reader hears beside it.
 const nameStates = (container: HTMLElement) =>
     [...container.querySelectorAll('button.eigen-list-item')].map((row) => ({
