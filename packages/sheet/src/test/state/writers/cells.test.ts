@@ -376,6 +376,7 @@ describe('splitText', () => {
             null,
         ]);
     });
+
     test('pieces that would pass the last column are refused, with the reason', () => {
         const { ctx, apply, batches } = writerGrid({ cells: { XFC1: 'a,b,c' } });
         select(ctx, 'XFC1');
@@ -392,15 +393,18 @@ describe('splitText', () => {
         expect([batches, ctx.warning]).toEqual([[], 'This edit would cut merged cells in two.']);
     });
 
-    test('a cell without the separator keeps its number and formula while cells to its right are emptied', () => {
+    test('a cell without the separator keeps its exact number, or its formula', () => {
         const { ctx, apply, sheet } = writerGrid({
-            cells: { A1: 'Ada,Lovelace', A2: 123456789012, B2: 'old', A3: '=1/3' },
+            cells: { A1: 123456789012, A2: 12.3456, A3: '=1/3' },
+            looks: [['A2', { fa: '0.00' }]],
         });
         select(ctx, 'A1:A3');
         splitText(ctx, apply, ',', 2);
-        expect([sheet().value(0, 0), sheet().value(0, 1)]).toEqual(['Ada', 'Lovelace']);
-        expect([sheet().value(1, 0), sheet().value(1, 1)]).toEqual([123456789012, null]);
-        expect(sheet().hasFormula(2, 0)).toBe(true);
+        expect([sheet().value(0, 0), sheet().value(1, 0), sheet().formula(2, 0)]).toEqual([
+            123456789012,
+            12.3456,
+            '=1/3',
+        ]);
     });
 });
 

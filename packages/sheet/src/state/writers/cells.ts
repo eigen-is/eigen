@@ -113,8 +113,8 @@ export function splitText(ctx: Context, apply: Apply, pattern: string, width: nu
     for (const [first, last] of runsOutside(top, bottom, filteredRows(sheet))) {
         for (const { r } of sheet.values([first, column, last, column])) {
             const pieces = split(r);
-            for (let at = pieces.length === 1 ? 1 : 0; at < width; at += 1)
-                typed.push([r, column + at, pieces[at] ?? '']);
+            if (pieces.length > 1) typed.push([r, column, pieces[0]]);
+            for (let at = 1; at < width; at += 1) typed.push([r, column + at, pieces[at] ?? '']);
         }
     }
     const ops = typedCells(ctx.book, sheet, typed);
