@@ -13,7 +13,7 @@ The two budgets follow what a Home holds. A Home is the data folder of one user 
 | Home data | Mail, contacts and calendar of one Home, together | `quotas.homeDataMaxMB` |
 | Drive mount | One mount; each mount has its own | `quotas.defaultMountMaxSizeMB` |
 
-An email-heavy user is not blocked from uploading files, and a file-heavy user can still receive mail. Code, stored settings and wire alike say `homeData`: the server's `quotas.homeDataMaxMB`, a team's `memberOverrides.homeDataMaxMB` and `HomeSizeResponse.homeData`. The size answer gives each budget its own `used` and `max`, while `HomeSizeResponse.total` holds only `used`, for Admin's Disk column: a sum of the maximums is a limit nothing enforces. The settings themselves are in [SERVER-SETTINGS.md](SERVER-SETTINGS.md).
+An email-heavy user is not blocked from uploading files, and a file-heavy user can still receive mail. Code, stored settings and wire alike say `homeData`: the server's `quotas.homeDataMaxMB`, a team's `memberOverrides.homeDataMaxMB` and `HomeSizeResponse.homeData`. `HomeSizeResponse.total` holds only `used`, for Admin's Disk column ([§ The storage bar](#the-storage-bar-shows-one-budget-never-the-sum)). The settings themselves are in [SERVER-SETTINGS.md](SERVER-SETTINGS.md).
 
 ## Teams can only raise a limit
 
@@ -104,7 +104,7 @@ The limits are soft. Every check reads usage and writes after, with no reservati
 
 ## The storage bar shows one budget, never the sum
 
-The storage bar in a sidebar (`packages/ui/src/components/home/usage.tsx`) measures one budget, never the sum: with the default limits, a full Drive beside an empty mailbox would read 83% while every upload answers 507. Mail, Calendar and Contacts show home data; Drive, the document apps, Space and Chat show the user's `default` mount. It is always the signed-in user's own, also in a team's drive. The bar clamps at full and turns red above 85%. Drive, the document apps and Space always show it; the others show it only above 85%, so it warns before a write is refused without taking their sidebars' room otherwise. A click on it lists both budgets, except on a tablet's narrow sidebar, which shows the bar alone and gives its numbers to a screen reader. Admin's page of a user draws a bar for each.
+No write is checked against a sum: with the default limits, a full Drive beside empty home data would read 83% while every upload into it answers 507. So each bar (`packages/ui/src/components/home/usage.tsx`) is for one budget, and Admin's page of a user draws two. Drive, the document apps and Space always show the user's own `default` mount, also in a team's drive. Chat shows that same bar, and Mail, Calendar and Contacts one for home data, only above 85%, where it turns red: it warns before a write is refused without taking their sidebars' room otherwise. A guest has no storage of their own, so no bar. A click lists both budgets, except on a tablet's narrow sidebar: the bar has no text beside it there and nothing opens, so the bar itself gives a screen reader its numbers.
 
 ## See also
 
