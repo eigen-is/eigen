@@ -16,7 +16,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Tables in Docs** — a table no longer fills up with empty columns when several people add rows, columns and text at the same moment
 - **Moving pictures and shapes** — in Docs, Sheets, Slides and Vector, a click with a shaky hand no longer moves what you click. In Sheets, the arrow keys move a selected picture or chart 1 pixel, or 5 with Shift
 - **Names with accents** — in address fields, chat mentions, comments and Admin, typing zoe also finds Zoë
-- **Searching dates in a Sheets filter** — typing a date such as `2023-04` or `2023-03-16` in a column's filter box shows the matching days, where only the first date of each year could be found
+- **Dates in a Sheets filter** — type `2023-04` or `2023-03-16` in the **Filter by values** box, and every matching day shows. Before, only the first date of each year did. Thanks to [Jay](https://github.com/jay23606)
 
 ## [0.6.0] - 2026-12-29
 
