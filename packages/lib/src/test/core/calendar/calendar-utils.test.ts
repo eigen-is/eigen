@@ -294,7 +294,10 @@ describe('rruleToText', () => {
         ['FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-2', 'Every month on the 2nd last weekday'],
         ['FREQ=MONTHLY;BYDAY=TU;BYSETPOS=2', 'Every month on the 2nd Tuesday'],
         ['FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-1', 'Every month on the last Friday'],
+        ['FREQ=MONTHLY;BYDAY=SA,SU;BYSETPOS=1', 'Every month on the 1st weekend day'],
+        ['FREQ=MONTHLY;BYDAY=SU,MO,TU,WE,TH,FR,SA;BYSETPOS=-1', 'Every month on the last day'],
         ['FREQ=YEARLY;BYMONTH=5;BYDAY=SU;BYSETPOS=2', 'Every May on the 2nd Sunday'],
+        ['FREQ=YEARLY;INTERVAL=2;BYMONTH=5;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=1', 'Every 2 years in May on the 1st weekday'],
     ])('the position in %s is in the words', (rrule, text) => {
         expect(rruleToText(rrule, null)).toBe(text);
     });
@@ -305,7 +308,8 @@ describe('rruleToText', () => {
         ['FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR', 'Every month on weekdays'],
         ['FREQ=MONTHLY;BYDAY=-1FR', 'Every month on the last Friday'],
         ['FREQ=MONTHLY;BYDAY=TU;BYSETPOS=1,3', 'Every month on Tuesday'],
-        ['FREQ=MONTHLY;BYDAY=SA,SU;BYSETPOS=-1', 'Every month on Saturday, Sunday'],
+        ['FREQ=MONTHLY;BYDAY=TU,TH;BYSETPOS=-1', 'Every month on Tuesday, Thursday'],
+        ['FREQ=MONTHLY;BYDAY=2TU;BYSETPOS=1', 'Every month on the 2nd Tuesday'],
         ['FREQ=MONTHLY;BYMONTHDAY=1,2;BYDAY=TU;BYSETPOS=1', 'Every month on Tuesday the 1st or 2nd'],
         ['FREQ=WEEKLY;BYDAY=TU;BYSETPOS=1', 'Every week on Tuesday'],
         ['FREQ=YEARLY;BYDAY=SU;BYSETPOS=2', 'Every year on Sunday'],
