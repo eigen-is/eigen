@@ -21,6 +21,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Dates in a Sheets filter** — type `2023-04` or `2023-03-16` in the **Filter by values** box, and every matching day shows. Before, only the first date of each year did. Thanks to [Jay](https://github.com/jay23606)
 - **Split text in Sheets** — a cell without the separator stays as it is, so a long number keeps all its digits and a formula stays a formula. Thanks to [Jeba Kishore J](https://github.com/jebakishore509-sys)
 
+### Fixed
+
+- **Progress bars** — a screen reader says how full an upload's or a backup's bar is, and how strong a new password is
+
 ## [0.6.0] - 2026-12-29
 
 You can now see who else has a document open, and one click shows you the part they are looking at. You can also crop pictures, choose exactly how an event repeats, make your own folders in Mail and give a shared link an end date. We fixed many bugs, mostly in Sheets, Docs and Calendar, and several security problems, so update soon. Do you run a server? Then first read the two lines marked "breaking", about spreadsheets and about signing in through your organization.
