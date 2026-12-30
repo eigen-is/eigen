@@ -24,6 +24,13 @@ async function percentage() {
     return container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext');
 }
 
+// Chrome reads a bar inside a button as its percentage alone, so the word has to be the button's own text.
+test('the narrow sidebar, which shows only the bar, still says Storage', async () => {
+    size = undefined;
+    const { container } = await renderInDocument(<StorageUsage condensed />);
+    expect(container.querySelector('button')?.textContent).toBe('Storage');
+});
+
 test('the storage bar says how much of the quota is used', async () => {
     size = { total: { used: 3, max: 10 }, homeData: { used: 1, max: 5 }, drive: { default: { used: 2, max: 5 } } };
     expect(await percentage()).toBe('30%');

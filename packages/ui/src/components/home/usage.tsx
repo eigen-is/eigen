@@ -37,7 +37,9 @@ export function StorageUsage({ className, condensed = false, onlyWhenNearlyFull 
             onClick={() => setShowDetails(!showDetails)}
         >
             <div>
-                {!condensed && (
+                {condensed ? (
+                    <span className="sr-only">Storage</span>
+                ) : (
                     <div className="flex justify-between items-center mb-1">
                         <span className="text-xs font-normal text-muted-foreground">Storage</span>
                         <span className="text-xs text-muted-foreground">
