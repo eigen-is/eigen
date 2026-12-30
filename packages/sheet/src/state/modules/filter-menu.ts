@@ -222,7 +222,6 @@ export function getFilterColumnValues(
                     dateValues: [],
                 };
                 dates.push(yearValue);
-                flattenValues.push(dateStr);
             }
 
             let monthValue = yearValue.children.find((node) => node.value === month);
@@ -252,6 +251,7 @@ export function getFilterColumnValues(
                     dateValues: [],
                 };
                 monthValue.children.push(dayValue);
+                flattenValues.push(dateStr);
             }
 
             yearValue.rows.push(r);
