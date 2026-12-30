@@ -8,6 +8,7 @@
 // whoever last whispered to the viewer. The message a file came with is looked for page by page, and a search nobody
 // waits for any more stops and stays silent. A deleted message leaves the room by a reload, so a scroll up never
 // cancels one. A comment thread loads its older replies by itself. Messages and files that fail to load hand on why.
+
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { QueryClient } from '@tanstack/react-query';
 import type { ChatMessage, SendOutcome } from '../../../../types/chat';
@@ -15,12 +16,11 @@ import type { DrivePath } from '../../../../types/drive';
 import { DRIVE_MIME_DOC } from '../../../../types/drive';
 import type { EffectiveMember } from '../../../../types/drive-access';
 import { toAttachmentReference } from '../../../../types/drive-reference';
-import type { Reference } from '../../../../types/owner';
-import { parseReference } from '../../../../types/owner';
 import type { Person } from '../../../../types/public';
 import { SSEventType } from '../../../../types/sse';
 import { formatMention } from '../../../../validation';
 import { installHappyDom } from '../../../happy-dom';
+import { testRef } from '../../../reference';
 import { renderHook } from '../../../render-hook';
 import { waitUntil } from '../../../wait-until';
 
@@ -55,17 +55,11 @@ afterEach(() => {
     bodies.length = 0;
 });
 
-function ref(value: string): Reference {
-    const parsed = parseReference(value);
-    if (!parsed) throw new Error(`${value} is no reference`);
-    return parsed.ref;
-}
-
 // The viewer, then a member of the room and a guest on it, each with the address the lookup gives, and a share that only writes.
-const ADA = ref('ada00000000000000000000000000000');
-const BOB = ref('bob00000000000000000000000000000');
-const JAN = ref('jan@other.org');
-const WREN = ref('wren0000000000000000000000000000');
+const ADA = testRef('ada00000000000000000000000000000');
+const BOB = testRef('bob00000000000000000000000000000');
+const JAN = testRef('jan@other.org');
+const WREN = testRef('wren0000000000000000000000000000');
 const MEMBERS: EffectiveMember[] = [
     { ref: BOB, read: true, write: true },
     { ref: JAN, read: true, write: true },

@@ -1,10 +1,10 @@
 // The dialog that adds a card keeps the dialog contract: Esc, the X and a click outside ask "Discard changes?" once
 // something was typed, Cancel drops it, and Save with no title says "Add a title" under the field.
 import { afterAll, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CardFormPatch } from '@workspace/lib/types/comments';
 import { expectFormContract, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

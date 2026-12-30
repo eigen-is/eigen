@@ -2,20 +2,25 @@
 // (equal neighbouring runs and bands, looks listed twice or never worn, sheets out of tab order), and the canonical
 // form of a snapshot worked out here from plain data, without the workbook's own parts.
 
+import { expect } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { BookContent } from '@workspace/lib/sheets/book-codec';
 import type {
+    Batch,
     CellAttrs,
     LineAttrs,
     LinesOp,
     MoveOp,
+    Op,
     Placed,
     Rect,
     Run,
     SheetContent,
+    SheetFields,
     Span,
 } from '@workspace/lib/sheets/ops';
 import { LOOK_KEYS } from '@workspace/lib/sheets/ops';
+import { readBatch } from '@workspace/lib/sheets/ops-validate';
 import type { CellLink } from '@workspace/lib/sheets/types';
 import type { ListedCell, ListedSheet } from '@workspace/lib/test/sheet-runs';
 import { bookFrom, listedBook } from '@workspace/lib/test/sheet-runs';
@@ -41,6 +46,23 @@ export function engineTabs(book: Workbook): string[] {
         return at;
     };
     return [...book.sheets.keys()].toSorted((a, b) => place(a) - place(b));
+}
+
+// An empty sheet named by its id, first among the tabs, with whatever fields and parts the test gives it.
+export function sheetOf(id: string, fields: Partial<SheetFields> = {}, part: Partial<ListedSheet> = {}): ListedSheet {
+    const all = { name: id, order: 'a0', ...fields };
+    return { id, fields: all, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
+}
+
+// A stored book of these sheets whose cells hold no answers yet; `bookOf` of room-fixtures.ts holds them.
+export function uncomputedBookOf(...sheets: ListedSheet[]): Book {
+    return bookFrom({ g: 1, now: 45_000.5, seed: 7, computed: false, sheets });
+}
+
+// The ops pass the validators and come back from the text of a batch as they went in.
+export function expectValid(ops: readonly Op[]): void {
+    const text = JSON.stringify({ g: 1, now: 1, seed: 1, ops: [...ops] } satisfies Batch);
+    expect(readBatch(text)).toEqual(JSON.parse(text));
 }
 
 export function randomOf(seed: number): Random {

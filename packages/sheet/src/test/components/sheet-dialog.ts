@@ -167,3 +167,12 @@ function field(label: string) {
     if (!(input instanceof HTMLInputElement)) throw new Error(`no field ${label}`);
     return input;
 }
+
+// A format dialog's row by its first text. A browser clicks a focused button on Enter or Space, and type="button" keeps
+// that click from submitting the form, so a row that is such a button can be picked from the keyboard.
+export const presetRow = (text: string) =>
+    [...document.querySelectorAll('[role="dialog"] .eigen-list-item')].find(
+        (row) => row.firstChild?.textContent === text,
+    );
+export const pickableByKeyboard = (row: Element | undefined) =>
+    row instanceof HTMLButtonElement && row.type === 'button';

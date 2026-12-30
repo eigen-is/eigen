@@ -6,6 +6,7 @@
 // opens a column with the files posted in the room, which the URL names: beside the messages, or over them on a phone.
 // What waits to be sent stays, and the files never take the keyboard by themselves. A file there leads to its message.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -15,7 +16,6 @@ import { messageBox, pressInBox, shownText, typeInBox } from '@workspace/ui/test
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, menuRows } from '@workspace/ui/test/menu-rows';
 import { nextTask, pressKeyAtFocus, pressTrigger } from '@workspace/ui/test/pointer-press';
-import { testRef } from '@workspace/ui/test/reference';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // A desktop window, where the sidebar shows its labels.

@@ -1,6 +1,7 @@
 // The calendar's pages as the URL names them: the month, the schedule and the time grid with the events they draw, and
 // how a person moves between them and through an event, by click, drag, key, sidebar or link. What fails to load says so
 // in its place.
+
 import { afterAll, afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:test';
 import type {
     CalendarEventOccurrence,
@@ -14,6 +15,7 @@ import type { UserSettings } from '@workspace/lib/types/settings';
 import { type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { expectKeyboardReveal } from '@workspace/ui/test/hover-reveal';
+import { pointerClick } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // A desktop window, so the toolbar shows its buttons rather than a kebab. happy-dom lays nothing out, so open() fires
@@ -235,14 +237,6 @@ async function open(url = OCTOBER) {
     };
 }
 
-const click = (element: Element | null | undefined) =>
-    act(async () => {
-        if (!element) throw new Error('nothing to click');
-        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-
 // The grid's event pills by title, in the order the days and their slots draw them.
 const pills = (container: HTMLElement) =>
     [...container.querySelectorAll('.grid-cols-7 [title]')].map((pill) => pill.getAttribute('title'));
@@ -367,7 +361,7 @@ test('the previous and next buttons are named for the view', async () => {
 
 test('the next button moves to the same day of the next month', async () => {
     const { container, path } = await open();
-    await click(container.querySelector('button[aria-label="Next month"]'));
+    await pointerClick(container.querySelector('button[aria-label="Next month"]'));
     expect(path()).toBe('/view/month/2026-11-15');
 });
 
@@ -382,7 +376,7 @@ test("a deep link opens the event it names, by its organizer's id too", async ()
 test('a free/busy block opens no detail', async () => {
     ownEvents.data = [event({ id: '', title: 'Busy until 10:00', startTime: at(22, 9) })];
     const { container } = await open();
-    await click(pill(container, 'Busy until 10:00'));
+    await pointerClick(pill(container, 'Busy until 10:00'));
     expect(detail()).toBeNull();
 });
 
@@ -391,10 +385,10 @@ test('deleting one occurrence of a series cancels that day and keeps the series'
         event({ title: 'Weekly', startTime: at(22, 9), rrule: 'FREQ=WEEKLY', occurrenceDate: '2026-10-22' }),
     ];
     const { container } = await open();
-    await click(pill(container, 'Weekly'));
-    await click(barButton('Delete event'));
+    await pointerClick(pill(container, 'Weekly'));
+    await pointerClick(barButton('Delete event'));
     expect(dialogTitle()).toBe('Delete recurring event');
-    await click(button('OK'));
+    await pointerClick(button('OK'));
 
     expect(createEvent.mutateAsync).not.toHaveBeenCalled();
     expect(deleteEvent.mutateAsync.mock.calls).toEqual([
@@ -407,14 +401,14 @@ async function createOnDay(container: HTMLElement, date: string, beforeSave = as
     const day = [...container.querySelectorAll('.grid-cols-7 > div.cursor-pointer')].find(
         (cell) => cell.firstElementChild?.textContent === date,
     );
-    await click(day);
+    await pointerClick(day);
     expect(dialogTitle()).toBe('New event');
 
     const title = document.querySelector<HTMLInputElement>('input[placeholder="Add title"]');
     if (!title) throw new Error('the dialog has no title field');
     await type(title, '  Dentist  ');
     await beforeSave();
-    await click(button('Create'));
+    await pointerClick(button('Create'));
     return createEvent.mutateAsync.mock.calls[0]?.[0];
 }
 
@@ -459,9 +453,9 @@ test('turning all day off late in the evening gives an hour that ends on the nex
     const { container } = await open();
     const allDay = () => document.querySelector('[role="dialog"] [role="checkbox"]');
     const input = await createOnDay(container, '9', async () => {
-        await click(allDay());
+        await pointerClick(allDay());
         setSystemTime(new Date(2026, 9, 27, 23, 35));
-        await click(allDay());
+        await pointerClick(allDay());
     });
 
     expect(input?.allDay).toBe(false);
@@ -508,11 +502,11 @@ test("on a computer the toolbar's select switches the view and keeps the day, an
     const { container, path } = await open('/view/month/2026-11-04');
     expect(VIEW_LABELS.filter((label) => viewLink(label))).toEqual([]);
 
-    await click(document.querySelector('[data-slot="select-trigger"]'));
+    await pointerClick(document.querySelector('[data-slot="select-trigger"]'));
     const options = [...document.querySelectorAll('[role="option"]')];
     expect(options.map((option) => option.textContent)).toEqual(VIEW_LABELS);
 
-    await click(options.find((option) => option.textContent === 'Week'));
+    await pointerClick(options.find((option) => option.textContent === 'Week'));
     expect(path()).toBe('/view/week/2026-11-04');
     expect(container.textContent).toContain('2 – 8 Nov 2026');
 });
@@ -529,13 +523,13 @@ test("on a phone the sidebar's views keep the focused day and mark the view, and
         ]);
         expect(viewLink('Month')?.getAttribute('data-status')).toBe('active');
 
-        await click(document.querySelector('button[aria-label="View options"]'));
+        await pointerClick(document.querySelector('button[aria-label="View options"]'));
         expect(
             [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].map((item) => item.textContent),
         ).toEqual(['Today']);
         expect(document.querySelector('[data-slot="select-trigger"]')).toBeNull();
 
-        await click(viewLink('Week'));
+        await pointerClick(viewLink('Week'));
         expect(path()).toBe('/view/week/2026-11-04');
         expect(viewLink('Week')?.getAttribute('data-status')).toBe('active');
         expect(viewLink('Month')?.getAttribute('data-status')).toBeNull();
@@ -544,8 +538,10 @@ test("on a phone the sidebar's views keep the focused day and mark the view, and
 test('the start page opens the view last picked on a computer, and a phone keeps its own', async () => {
     setSystemTime(new Date(2026, 10, 24, 9));
     await open('/view/week/2026-11-24');
-    await click(document.querySelector('[data-slot="select-trigger"]'));
-    await click([...document.querySelectorAll('[role="option"]')].find((option) => option.textContent === 'Month'));
+    await pointerClick(document.querySelector('[data-slot="select-trigger"]'));
+    await pointerClick(
+        [...document.querySelectorAll('[role="option"]')].find((option) => option.textContent === 'Month'),
+    );
     expect(savedSettings).toEqual([{ calendarView: { desktop: 'month' } }]);
     await unmount();
 
@@ -559,7 +555,7 @@ test('the start page opens the view last picked on a computer, and a phone keeps
 test('the arrows on a deep-linked view save nothing, so the start page keeps the view last picked', async () => {
     setSystemTime(new Date(2026, 10, 24, 9));
     await open('/view/month/2026-11-24');
-    await click(document.querySelector('button[aria-label="Next month"]'));
+    await pointerClick(document.querySelector('button[aria-label="Next month"]'));
     expect(savedSettings).toEqual([]);
     await unmount();
     expect((await open('/')).path()).toBe('/view/week/2026-11-24');
@@ -569,9 +565,9 @@ test("a phone's view link is the view its start page opens next, and the arrows 
     onPhone(async () => {
         setSystemTime(new Date(2026, 10, 24, 9));
         await open('/view/3day/2026-11-24');
-        await click(document.querySelector('button[aria-label="Next 3 days"]'));
+        await pointerClick(document.querySelector('button[aria-label="Next 3 days"]'));
         expect(savedSettings).toEqual([]);
-        await click(viewLink('Schedule'));
+        await pointerClick(viewLink('Schedule'));
         expect(savedSettings).toEqual([{ calendarView: { phone: 'schedule' } }]);
         await unmount();
 
@@ -614,20 +610,20 @@ test('the mini month moves on to the new day after midnight', async () => {
 
 test('a click on a day of the mini month opens that day in the current view', async () => {
     const { path } = await open('/view/3day/2026-11-04');
-    await click(miniDay('2026-11-19'));
+    await pointerClick(miniDay('2026-11-19'));
     expect(path()).toBe('/view/3day/2026-11-19');
 });
 
 test("the mini month's arrows show another month and leave the view where it is", async () => {
     const { path } = await open('/view/week/2026-11-04');
-    await click(document.querySelector('button[aria-label="Show next month"]'));
+    await pointerClick(document.querySelector('button[aria-label="Show next month"]'));
     expect(miniCaption()).toBe('December 2026');
-    await click(document.querySelector('button[aria-label="Show previous month"]'));
-    await click(document.querySelector('button[aria-label="Show previous month"]'));
+    await pointerClick(document.querySelector('button[aria-label="Show previous month"]'));
+    await pointerClick(document.querySelector('button[aria-label="Show previous month"]'));
     expect(miniCaption()).toBe('October 2026');
     expect(path()).toBe('/view/week/2026-11-04');
 
-    await click(document.querySelector('button[aria-label="Next week"]'));
+    await pointerClick(document.querySelector('button[aria-label="Next week"]'));
     expect(path()).toBe('/view/week/2026-11-11');
     expect(miniCaption()).toBe('November 2026');
 });
@@ -684,7 +680,7 @@ test('3 days show the focused day and the two after it, and step by three', asyn
         true,
         false,
     ]);
-    await click(container.querySelector('button[aria-label="Next 3 days"]'));
+    await pointerClick(container.querySelector('button[aria-label="Next 3 days"]'));
     expect(path()).toBe('/view/3day/2026-10-16');
 });
 
@@ -733,7 +729,7 @@ test('a schedule lists only the days with events, all-day first, and a multi-day
 test("a click on a schedule row opens the event's detail", async () => {
     ownEvents.data = [event({ title: 'Review', startTime: at(22, 14) })];
     await open('/view/schedule/2026-10-13');
-    await click(scheduleRow('Review'));
+    await pointerClick(scheduleRow('Review'));
     expect(detailTitle()).toBe('Review');
 });
 
@@ -864,14 +860,14 @@ test('the all-day lane shows three rows and counts the rest, until "N more" open
     );
     const { container } = await open('/view/day/2026-10-13');
     expect(pill(container, 'Di')).toBeNull();
-    await click([...container.querySelectorAll('button')].find((b) => b.textContent === '2 more'));
+    await pointerClick([...container.querySelectorAll('button')].find((b) => b.textContent === '2 more'));
     expect(pill(container, 'Di')).not.toBeNull();
 });
 
 test("a click on a block opens the event's detail", async () => {
     ownEvents.data = [event({ title: 'Review', startTime: at(13, 14) })];
     const { container } = await open('/view/day/2026-10-13');
-    await click(pill(container, 'Review'));
+    await pointerClick(pill(container, 'Review'));
     expect(detailTitle()).toBe('Review');
 });
 
@@ -885,7 +881,7 @@ test('a click on an occurrence names it in the URL, opens it in the column and r
     ownEvents.data = [weekly(13), weekly(16)];
     const { container, search } = await open('/view/week/2026-10-14');
     expect(weeklyBlocks(container).map(ringed)).toEqual([false, false]);
-    await click(weeklyBlocks(container)[1]);
+    await pointerClick(weeklyBlocks(container)[1]);
     expect(search()).toEqual({ eventId: 'Weekly', occurrence: '2026-10-16' });
     expect(detailTitle()).toBe('Weekly');
     expect(weeklyBlocks(container).map(ringed)).toEqual([false, true]);
@@ -894,15 +890,15 @@ test('a click on an occurrence names it in the URL, opens it in the column and r
 test('X after a click closes the column by going back, and back after a click closes it too', async () => {
     ownEvents.data = [event({ title: 'Review', startTime: at(13, 14) })];
     const { container, search, index, back } = await open('/view/day/2026-10-13');
-    await click(pill(container, 'Review'));
+    await pointerClick(pill(container, 'Review'));
     expect([search(), index()]).toEqual([{ eventId: 'Review' }, 1]);
 
-    await click(barButton('Close'));
+    await pointerClick(barButton('Close'));
     await settle();
     expect(detail()).toBeNull();
     expect([search(), index()]).toEqual([{}, 0]);
 
-    await click(pill(container, 'Review'));
+    await pointerClick(pill(container, 'Review'));
     await back();
     expect(detail()).toBeNull();
     expect(search()).toEqual({});
@@ -912,7 +908,7 @@ test('X on a deep link replaces its entry and clears the event from the URL', as
     ownEvents.data = [weekly(13), weekly(16)];
     const { search, index } = await open('/view/week/2026-10-14?eventId=Weekly&occurrence=2026-10-13');
     expect(detailTitle()).toBe('Weekly');
-    await click(barButton('Close'));
+    await pointerClick(barButton('Close'));
     expect(detail()).toBeNull();
     expect([search(), index()]).toEqual([{}, 0]);
 });
@@ -928,7 +924,7 @@ test("an event the view doesn't hold says so, and the column stays until X", asy
     const { search } = await open('/view/week/2026-10-21?eventId=Weekly');
     expect(detail()?.textContent).toContain("This event isn't in this view");
     expect(search()).toEqual({ eventId: 'Weekly' });
-    await click(barButton('Close'));
+    await pointerClick(barButton('Close'));
     expect(detail()).toBeNull();
 });
 
@@ -951,7 +947,7 @@ test('a link to a shared event waits while the shared events load, then opens it
 test('a refetch that no longer holds the open event keeps it in the column', async () => {
     ownEvents.data = [event({ title: 'Review', startTime: at(13, 14) })];
     const { container } = await open('/view/day/2026-10-13');
-    await click(pill(container, 'Review'));
+    await pointerClick(pill(container, 'Review'));
     await refetchOwnEvents([]);
     expect(pill(container, 'Review')).toBeNull();
     expect(detailTitle()).toBe('Review');
@@ -969,9 +965,9 @@ test('two free/busy blocks at one time leave the grid once they are gone', async
 test('deleting the open event closes the column', async () => {
     ownEvents.data = [event({ title: 'Review', startTime: at(13, 14) })];
     const { container, search } = await open('/view/day/2026-10-13');
-    await click(pill(container, 'Review'));
-    await click(barButton('Delete event'));
-    await click(button('Delete'));
+    await pointerClick(pill(container, 'Review'));
+    await pointerClick(barButton('Delete event'));
+    await pointerClick(button('Delete'));
     expect(deleteEvent.mutateAsync).toHaveBeenCalledTimes(1);
     expect(detail()).toBeNull();
     expect(search()).toEqual({});
@@ -980,9 +976,9 @@ test('deleting the open event closes the column', async () => {
 test('forward to a deleted event shows it is not in this view, not its last copy', async () => {
     ownEvents.data = [event({ title: 'Review', startTime: at(13, 14) })];
     const { container, search, forward } = await open('/view/day/2026-10-13');
-    await click(pill(container, 'Review'));
-    await click(barButton('Delete event'));
-    await click(button('Delete'));
+    await pointerClick(pill(container, 'Review'));
+    await pointerClick(barButton('Delete event'));
+    await pointerClick(button('Delete'));
     await settle();
     await refetchOwnEvents([]);
     await forward();
@@ -996,11 +992,11 @@ test('on a phone the event covers the grid, which stays mounted under it, and th
         ownEvents.data = [event({ title: 'Review', startTime: at(13, 14) })];
         const { container } = await open('/view/day/2026-10-13');
         const grid = dayColumn(container);
-        await click(pill(container, 'Review'));
+        await pointerClick(pill(container, 'Review'));
         expect(detailTitle()).toBe('Review');
         expect(grid.closest('.hidden')).not.toBeNull();
 
-        await click(barButton('Back'));
+        await pointerClick(barButton('Back'));
         expect(detail()).toBeNull();
         expect([grid.isConnected, grid === dayColumn(container), grid.closest('.hidden')]).toEqual([true, true, null]);
     }));
@@ -1103,7 +1099,7 @@ async function savedTimes() {
     const title = document.querySelector<HTMLInputElement>('input[placeholder="Add title"]');
     if (!title) throw new Error('the dialog has no title field');
     await type(title, 'Focus');
-    await click(button('Create'));
+    await pointerClick(button('Create'));
     const input = createEvent.mutateAsync.mock.calls[0]?.[0];
     return { startTime: input?.startTime, endTime: input?.endTime, allDay: input?.allDay };
 }
@@ -1278,7 +1274,7 @@ test('while a dialog is open the keys do nothing', async () => {
 test('while a menu or the view select is open the keys do nothing', async () => {
     for (const trigger of ['[aria-label="Calendar options"]', '[data-slot="select-trigger"]']) {
         const { path } = await open('/view/week/2026-10-14');
-        await click(document.querySelector(trigger));
+        await pointerClick(document.querySelector(trigger));
         expect(document.querySelector('[role="menu"], [role="listbox"]')).not.toBeNull();
         for (const key of ['d', 'ArrowRight']) await typeKey(key);
         expect(path()).toBe('/view/week/2026-10-14');
@@ -1293,15 +1289,15 @@ const review = () => event({ title: 'Review', startTime: at(13, 14) });
 test('a click on the open event opens Edit event, and one on an event the viewer may not change opens nothing', async () => {
     ownEvents.data = [review()];
     const { container } = await open('/view/week/2026-10-14');
-    await click(pill(container, 'Review'));
+    await pointerClick(pill(container, 'Review'));
     expect(detailTitle()).toBe('Review');
     expect(dialogTitle()).toBeUndefined();
-    await click(pill(container, 'Review'));
+    await pointerClick(pill(container, 'Review'));
     expect(dialogTitle()).toBe('Edit event');
 
-    await click(button('Cancel'));
-    await click(pill(container, 'Team sync'));
-    await click(pill(container, 'Team sync'));
+    await pointerClick(button('Cancel'));
+    await pointerClick(pill(container, 'Team sync'));
+    await pointerClick(pill(container, 'Team sync'));
     expect(detailTitle()).toBe('Team sync');
     expect(dialogTitle()).toBeUndefined();
 });
@@ -1348,19 +1344,19 @@ test('with an event open, a click on a day of the month only closes it', async (
     const day = [...container.querySelectorAll('.grid-cols-7 > div.cursor-pointer')].find(
         (cell) => cell.firstElementChild?.textContent === '9',
     );
-    await click(day);
+    await pointerClick(day);
     expect(detail()).toBeNull();
     expect(dialogTitle()).toBeUndefined();
 });
 
 // Edit event's Save on the open event with a place typed, at a scope when it is a series.
 async function saveOpenEvent(scope?: string) {
-    await click(barButton('Edit event'));
+    await pointerClick(barButton('Edit event'));
     await type('Location', 'Room 2');
-    await click(button('Save'));
+    await pointerClick(button('Save'));
     if (scope) {
         await act(async () => document.querySelector<HTMLButtonElement>(`#recurring-${scope}`)?.click());
-        await click(button('OK'));
+        await pointerClick(button('OK'));
     }
     await settle();
 }
@@ -1373,7 +1369,7 @@ test('a save that splits the series at the open occurrence follows it to the new
         return split;
     });
     const { container, search, index } = await open('/view/week/2026-10-14');
-    await click(weeklyBlocks(container)[1]);
+    await pointerClick(weeklyBlocks(container)[1]);
     await saveOpenEvent('this-and-following');
     expect([search(), index()]).toEqual([{ eventId: 'Split', occurrence: '2026-10-16' }, 1]);
     expect(detailTitle()).toBe('Weekly from Friday');
@@ -1384,7 +1380,7 @@ test('a save that keeps the open key leaves the URL and the column as they are',
     ownEvents.data = [review()];
     updateEvent.mutateAsync.mockImplementationOnce(async () => review());
     const { container, search, index } = await open('/view/week/2026-10-14');
-    await click(pill(container, 'Review'));
+    await pointerClick(pill(container, 'Review'));
     await saveOpenEvent();
     expect(updateEvent.mutateAsync).toHaveBeenCalledTimes(1);
     expect([search(), index(), detailTitle()]).toEqual([{ eventId: 'Review' }, 1, 'Review']);
@@ -1397,7 +1393,7 @@ test('a save after which the view holds nothing of the event closes the column',
         return review();
     });
     const { container, search } = await open('/view/week/2026-10-14');
-    await click(pill(container, 'Review'));
+    await pointerClick(pill(container, 'Review'));
     await saveOpenEvent();
     expect(detail()).toBeNull();
     expect(search()).toEqual({});
@@ -1412,22 +1408,28 @@ const toolbarButton = (container: HTMLElement, name: string) =>
     );
 
 test.each([
-    ['the next arrow', '/view/week/2026-10-21', (c: HTMLElement) => click(toolbarButton(c, 'Next week'))],
-    ['the previous arrow', '/view/week/2026-10-07', (c: HTMLElement) => click(toolbarButton(c, 'Previous week'))],
-    ['Today', '/view/week/2026-11-24', (c: HTMLElement) => click(toolbarButton(c, 'Today'))],
+    ['the next arrow', '/view/week/2026-10-21', (c: HTMLElement) => pointerClick(toolbarButton(c, 'Next week'))],
+    [
+        'the previous arrow',
+        '/view/week/2026-10-07',
+        (c: HTMLElement) => pointerClick(toolbarButton(c, 'Previous week')),
+    ],
+    ['Today', '/view/week/2026-11-24', (c: HTMLElement) => pointerClick(toolbarButton(c, 'Today'))],
     ['a view key', '/view/month/2026-10-14', () => typeKey('m')],
     [
         "a day's header",
         '/view/day/2026-10-13',
-        (c: HTMLElement) => click(c.querySelector('a[href^="/view/day/2026-10-13"]')),
+        (c: HTMLElement) => pointerClick(c.querySelector('a[href^="/view/day/2026-10-13"]')),
     ],
-    ['the mini month', '/view/week/2026-10-28', () => click(miniDay('2026-10-28'))],
+    ['the mini month', '/view/week/2026-10-28', () => pointerClick(miniDay('2026-10-28'))],
     [
         'the view select',
         '/view/month/2026-10-14',
         async () => {
-            await click(document.querySelector('[data-slot="select-trigger"]'));
-            await click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Month'));
+            await pointerClick(document.querySelector('[data-slot="select-trigger"]'));
+            await pointerClick(
+                [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Month'),
+            );
         },
     ],
 ])('%s keeps the open event', async (_, to, go) => {
@@ -1441,7 +1443,7 @@ test.each([
 test("a month date's link keeps the open event", async () => {
     ownEvents.data = [weekly(13), weekly(16)];
     const { container, path, search } = await open('/view/month/2026-10-15?eventId=Weekly&occurrence=2026-10-16');
-    await click(container.querySelector('a[href^="/view/day/2026-10-09"]'));
+    await pointerClick(container.querySelector('a[href^="/view/day/2026-10-09"]'));
     expect([path(), search(), detailTitle()]).toEqual(['/view/day/2026-10-09', WEEKLY_OPEN, 'Weekly']);
 });
 

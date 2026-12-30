@@ -23,7 +23,7 @@ import {
     someSheet,
 } from './batches';
 import type { Book, Random } from './book-fixtures';
-import { below, randomOf } from './book-fixtures';
+import { below, randomOf, sheetOf } from './book-fixtures';
 import { bytes } from './bytes';
 import type { Model } from './model';
 import { modelOf } from './model';
@@ -36,11 +36,6 @@ function lines(rows: boolean, insert: boolean, index: number, count = 1, sheet =
     return { kind: 'lines', sheet, rows, insert, spans: [[index, index + count - 1]], ...(beside && { like: beside }) };
 }
 
-function sheetOf(id: string, order: string, part: Partial<ListedSheet> = {}): ListedSheet {
-    const fields = { name: id, order };
-    return { id, fields, cells: [], looks: [], bands: [], rows: [], columns: [], records: {}, ...part };
-}
-
 function twoSheets(): Book {
     const cells: ListedSheet['cells'] = [];
     for (let row = 0; row < 12; row += 1) cells.push([row, 0, { v: row }]);
@@ -49,7 +44,7 @@ function twoSheets(): Book {
         now: 45_000,
         seed: 3,
         computed: false,
-        sheets: [sheetOf('a', 'a0', { cells }), sheetOf('b', 'a1', { cells })],
+        sheets: [sheetOf('a', { order: 'a0' }, { cells }), sheetOf('b', { order: 'a1' }, { cells })],
     });
 }
 

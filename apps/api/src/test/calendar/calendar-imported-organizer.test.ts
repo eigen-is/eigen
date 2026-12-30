@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
 import type { Reference } from '@workspace/lib/types/owner';
 import { teamOwnerId } from '@workspace/lib/types/owner';
@@ -9,7 +10,6 @@ import { makeSyntheticUser } from '../../lib/user';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { receiveMailed } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, authedRequest, createTestUser, ensureServer, freshUser } from '../setup';
 import { eventually, findOrFail, present } from '../wait-test-helpers';

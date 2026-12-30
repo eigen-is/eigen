@@ -3,12 +3,14 @@
 // fails or returns false, for another try. A dialog that is closing takes no second submit, and a dialog opened from
 // inside another form never submits that form. A changed form asks before Esc drops it, a dialog stacked on another
 // asks for itself only, and the focus goes back to what opened the dialog it discarded.
+
 import { afterEach, expect, mock, test } from 'bun:test';
 import type { ReactNode } from 'react';
 import type { DialogAction } from '../../hooks/use-dialog-pending';
 import { closingDialog, holdClosingDialogs } from '../closing-dialog';
 import { field } from '../form-contract';
 import { installHappyDom } from '../happy-dom';
+import { pressKeyAtFocus } from '../pointer-press';
 import { pressEnter } from '../press-enter';
 import { renderInDocument } from '../render-in-document';
 
@@ -91,14 +93,6 @@ const click = (label: string) =>
         target.click();
     });
 
-// Cancelable, as a browser's is, so a dialog that waits for a running submit can refuse it.
-const pressEscape = () =>
-    act(async () => {
-        document.activeElement?.dispatchEvent(
-            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
-        );
-    });
-
 test('Enter in a field submits, and the dialog closes', async () => {
     const onSubmit = mock(() => {});
     await render({ onSubmit });
@@ -117,7 +111,7 @@ test('Cancel closes without submitting', async () => {
 
 test('Escape closes it while no submit runs', async () => {
     await render();
-    await pressEscape();
+    await pressKeyAtFocus('Escape');
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
@@ -134,7 +128,7 @@ test('a slow submit keeps its label beside a spinner, ignores another click, and
     expect(document.activeElement).toBe(button('Save') ?? null);
     await click('Save');
     expect(onSubmit).toHaveBeenCalledTimes(1);
-    await pressEscape();
+    await pressKeyAtFocus('Escape');
     expect(onOpenChange).not.toHaveBeenCalled();
     await act(async () => finish());
     expect(onOpenChange.mock.calls).toEqual([[false]]);
@@ -170,7 +164,7 @@ test('a submit that returns or resolves false keeps the dialog open, and the nex
 test('a submit that returned false leaves Escape closing the dialog', async () => {
     await render({ onSubmit: () => false });
     await enter();
-    await pressEscape();
+    await pressKeyAtFocus('Escape');
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
 
@@ -428,13 +422,13 @@ test('a changed dialog over another asks for itself only, Esc on the question ke
     ({ unmount } = await renderInDocument(createElement(Stacked, { onMove })));
     await press('New folder');
     expect(titles()).toEqual(['Move', 'New folder']);
-    await pressEscape();
+    await pressKeyAtFocus('Escape');
     expect(titles()).toEqual(['Move', 'New folder', 'Discard changes?']);
-    await pressEscape();
+    await pressKeyAtFocus('Escape');
     await focusReturned();
     expect(titles()).toEqual(['Move', 'New folder']);
     expect(document.activeElement).toBe(field('Folder name'));
-    await pressEscape();
+    await pressKeyAtFocus('Escape');
     await press('Discard');
     await focusReturned();
     expect(titles()).toEqual(['Move']);
@@ -470,7 +464,7 @@ test('Keep editing goes back to the radio last in use, not to the one its group 
         ),
     });
     await act(async () => field('This event').click());
-    await pressEscape();
+    await pressKeyAtFocus('Escape');
     await press('Keep editing');
     await focusReturned();
     expect(document.activeElement).toBe(field('All events'));
@@ -503,7 +497,7 @@ test('Keep editing goes back to the first field once the one last in use is gone
 
 test('a form that says nothing changed closes at once, and a read-only one never asks', async () => {
     await render();
-    await pressEscape();
+    await pressKeyAtFocus('Escape');
     expect(onOpenChange.mock.calls).toEqual([[false]]);
     await unmount();
     onOpenChange.mockClear();
@@ -521,7 +515,7 @@ test('a form that says nothing changed closes at once, and a read-only one never
             }),
         }),
     ));
-    await pressEscape();
+    await pressKeyAtFocus('Escape');
     expect(titles()).not.toContain('Discard changes?');
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
@@ -530,7 +524,7 @@ test('after Discard the focus goes back to what opened the discarded dialog, onc
     letGo = holdClosingDialogs();
     ({ unmount } = await renderInDocument(createElement(Stacked, { onMove: () => {} })));
     await press('New folder');
-    await pressEscape();
+    await pressKeyAtFocus('Escape');
     await press('Discard');
     await focusReturned();
     expect(titles()).toEqual(['Move', 'New folder']);
@@ -566,7 +560,7 @@ test('a changed form that another view replaces leaves the dialog closing at onc
     onOpenChange.mockClear();
     ({ unmount } = await renderInDocument(createElement(Harness)));
     await act(async () => replace());
-    await pressEscape();
+    await pressKeyAtFocus('Escape');
     expect(titles()).toEqual(['Rename']);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
@@ -585,7 +579,7 @@ async function clickOutside() {
 
 test('while a submit runs on a changed form, Esc, the X and a click outside ask nothing and wait', async () => {
     const closes = {
-        Esc: pressEscape,
+        Esc: () => pressKeyAtFocus('Escape'),
         X: () =>
             act(async () => dialog()?.querySelector<HTMLButtonElement>(':scope > [data-slot="dialog-close"]')?.click()),
         outside: clickOutside,
@@ -623,7 +617,7 @@ test('a host that closes the dialog while it asks takes the question with it', a
         });
     }
     ({ unmount } = await renderInDocument(createElement(Harness)));
-    await pressEscape();
+    await pressKeyAtFocus('Escape');
     expect(titles()).toEqual(['Rename', 'Discard changes?']);
     await act(async () => setOpen(false));
     expect(titles()).not.toContain('Discard changes?');

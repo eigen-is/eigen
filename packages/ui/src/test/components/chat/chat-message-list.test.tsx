@@ -9,6 +9,7 @@
 // for, such as the one a file came with, scrolls to the middle and flashes. Messages that failed to load say why, above
 // the chat's own answers when there are some.
 import { afterAll, afterEach, beforeEach, expect, mock, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { Contact } from '@workspace/lib/types/contact';
@@ -18,7 +19,6 @@ import type { ComponentProps } from 'react';
 import { messageBox, pressInBox, shownText, typeInBox } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
 import { expectKeyboardReveal } from '../../hover-reveal';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 const resizeCallbacks: (() => void)[] = [];

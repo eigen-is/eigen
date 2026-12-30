@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { teamOwnerId } from '@workspace/lib/types';
 import { getPublicConfig } from '../../lib/config/server-config';
@@ -21,13 +21,12 @@ import {
     registryRows,
     share,
     sharesIn,
+    stateOf,
     writeOldNotifications,
 } from '../update-pass-test-helpers';
 
 // The update pass and the homes of a running install: a pass that runs again on converted data, and a drive from
 // before 0.5.0 that arrives after the pass.
-
-const stateOf = (filePath: string) => `${Bun.hash(readFileSync(filePath))} ${statSync(filePath).mtimeMs}`;
 
 // The metadata.db of every drive of every user's home under the worker's data root.
 function metadataFiles(): string[] {

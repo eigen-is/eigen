@@ -4,9 +4,11 @@
 // day that is no date opens today; on a phone and for a narrow list the kebab holds Today and the filter. An empty
 // day, a failed read, a cut day, lines that could not be read and a log the server can't write each say so, and only
 // All's cut day points at the filter.
+
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference, referenceKind } from '@workspace/lib/types/owner';
+import { referenceKind } from '@workspace/lib/types/owner';
 import type { SecurityLogDay, SecurityLogKind, SecurityLogLine } from '@workspace/lib/types/security-log';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -20,15 +22,9 @@ const elementPrototype = window.HTMLElement.prototype;
 const clientHeight = Object.getOwnPropertyDescriptor(elementPrototype, 'clientHeight');
 Object.defineProperty(elementPrototype, 'clientHeight', { configurable: true, get: () => 900 });
 
-function ref(value: string): Reference {
-    const parsed = parseReference(value);
-    if (!parsed) throw new Error(`${value} is not a reference`);
-    return parsed.ref;
-}
-
 const ME = 'u1'.padEnd(32, '0');
-const ADA = ref('a'.repeat(32));
-const BOB = ref('b'.repeat(32));
+const ADA = testRef('a'.repeat(32));
+const BOB = testRef('b'.repeat(32));
 const NAMES: Record<string, string> = { [ADA]: 'Ada Admin', [BOB]: 'Bob Member' };
 const session = { user: { id: ME, email: 'me@test.eigen.is', name: 'Me' } };
 const DAY = '2032-01-02';

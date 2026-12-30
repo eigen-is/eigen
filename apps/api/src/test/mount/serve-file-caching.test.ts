@@ -3,6 +3,7 @@ import type { DrivePath } from '@workspace/lib/types/drive';
 import { sql } from 'drizzle-orm';
 import { getHome } from '../../lib/home';
 import type { Mount } from '../../lib/mount/mount';
+import { sha256 } from '../mount-test-helpers';
 import { authedRequest, driveGet, driveUpload, getTestContext } from '../setup';
 
 describe('Serve-file caching', () => {
@@ -18,10 +19,6 @@ describe('Serve-file caching', () => {
         const root = await driveGet(token, ownerId, mountId, 'root');
         rootId = root.id;
     });
-
-    function sha256(content: string): string {
-        return new Bun.CryptoHasher('sha256').update(content).digest('hex');
-    }
 
     async function uploadTextFile(name: string, content: string): Promise<DrivePath> {
         const file = new File([content], name, { type: 'text/plain' });

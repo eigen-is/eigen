@@ -1,8 +1,8 @@
 // Counts the mechanical code standards that Biome can't express, over the workspaces, for `bun run check`. A hard
 // zero fails on any hit. A ratcheted count fails when it rises above its allowance in the baseline file: one total,
-// or one allowance per file, as for casts, `!`, a test's clock reads and sleeps, and an API or sheet test's timeouts
-// and loose asserts, so a new one can't hide behind a removal elsewhere. Every run lowers an allowance to a count that
-// fell, so a cleanup needs no second step. `--verbose` prints each file's counts.
+// or one allowance per file, as for casts, `!`, a test's clock reads, sleeps and `if (!x) throw`, and an API or sheet
+// test's timeouts and loose asserts, so a new one can't hide behind a removal elsewhere. Every run lowers an
+// allowance to a count that fell, so a cleanup needs no second step. `--verbose` prints each file's counts.
 
 import { dialogFooterHits } from './dialog-footer';
 import { sentenceCaseHits } from './sentence-case';
@@ -54,7 +54,7 @@ if (CANONICAL_MIMES.size === 0) {
 }
 
 // Every source file, tests and scripts included, since any of them may use a primitive. The metrics count in the
-// sources of apps and packages, the clock ratchets in their tests and the rest outside them.
+// sources of apps and packages, those marked `tests` in their tests and the rest outside them.
 const sources: SourceFile[] = [];
 for (const path of (await Bun.$`git ls-files --deduplicate apps packages scripts docker`.text()).split('\n')) {
     if (!/\.(?:ts|tsx|js|jsx|mjs)$/.test(path) || GENERATED.some((tail) => path.endsWith(tail))) continue;
@@ -281,14 +281,24 @@ const LIST_READ = /\bconst\s*\{([^{}]*\bdata(?:\s*:\s*\w+)?\s*=\s*\[\][^{}]*)\}\
 const LOADING_FLAG = /\bis(?:Loading|Pending|Fetching)\b/;
 const FAILURE_FLAG = /\b(?:error|isError|isLoadingError|isSuccess)\b/;
 
+// A guard in a test that throws when a value its own setup made is missing, such as `if (!row) throw`. A chain of them
+// counts once, and an answer's `ok` is no missing value. The leaves can't import the helper that replaces it.
+const OPERAND = String.raw`[\w$]+(?:\??\.[\w$]+|\[[^\]\n]*\])*`;
+const IS_MISSING = String.raw`(?:!(?!${OPERAND}\.ok\b)${OPERAND}|${OPERAND} ===? (?:undefined|null))`;
+const MISSING_THROW = new RegExp(String.raw`\bif \(${IS_MISSING}(?: \|\| ${IS_MISSING})*\)\s*\{?\s*throw\b`, 'g');
+const PRESENT = 'packages/lib/src/test/present.ts';
+const PRESENT_FIX =
+    "Take the value with present(value, 'what it is') from @workspace/lib/test/present, which fails naming what is missing.";
+const LEAF_PACKAGE = /^packages\/(?:math|formula)\//;
+
 type Metric = {
     id: string;
     label: string;
     hardZero: boolean;
     // Ratcheted per file: a file without an allowance is allowed none.
     perFile?: true;
-    // Counted in test files, and only there.
-    tests?: true;
+    // Counted in test files and only there, or with 'too' in the sources and the tests alike.
+    tests?: true | 'too';
     count: (file: SourceFile) => number;
     // What the author does about a hit, printed under the failure.
     fix?: string;
@@ -300,29 +310,40 @@ function countMatches(source: string, pattern: RegExp): number {
     return source.match(pattern)?.length ?? 0;
 }
 
+// `as unknown as T` is one escape hatch, not two.
+function casts({ code }: SourceFile): number {
+    return countMatches(
+        code
+            .replaceAll(MODULE_STATEMENT, '')
+            .replaceAll(KEY_REMAP, '')
+            .replaceAll(/\bas\s+unknown\s+as\b/g, 'as'),
+        /\bas\s+(?!const\b)/g,
+    );
+}
+
+// A postfix `!` after a name, a call or an index, not the start of `!=`; `let x!: T` counts too.
+function nonNullAssertions({ code }: SourceFile): number {
+    return countMatches(code, /[\w$)\]]!(?!=)/g);
+}
+
 const METRICS: readonly Metric[] = [
     {
         id: 'as-casts',
         label: '`as Type` casts',
         hardZero: false,
         perFile: true,
-        // `as unknown as T` is one escape hatch, not two.
-        count: ({ code }) =>
-            countMatches(
-                code
-                    .replaceAll(MODULE_STATEMENT, '')
-                    .replaceAll(KEY_REMAP, '')
-                    .replaceAll(/\bas\s+unknown\s+as\b/g, 'as'),
-                /\bas\s+(?!const\b)/g,
-            ),
+        tests: 'too',
+        count: casts,
+        fix: 'Narrow with instanceof or a type guard, or fix the type at its source. In a test, type the fixture as what it stands for, or parse an answer with assertJson<T>. See docs/CODE-EXAMPLES.md § Standards Gates.',
     },
     {
         id: 'non-null-assertions',
         label: '`!` non-null assertions',
         hardZero: false,
         perFile: true,
-        // A postfix `!` after a name, a call or an index, not the start of `!=`; `let x!: T` counts too.
-        count: ({ code }) => countMatches(code, /[\w$)\]]!(?!=)/g),
+        tests: 'too',
+        count: nonNullAssertions,
+        fix: `Narrow the value, or fix the type at its source. In a test: ${PRESENT_FIX}`,
     },
     {
         id: 'interface-decls',
@@ -504,6 +525,16 @@ const METRICS: readonly Metric[] = [
         fix: 'The engine keeps nothing between calls and computes the same on every machine: hold state on the Evaluator or a Frame, take a draw through the RANDOM parameter, and order and show text by rules of its own. See docs/CODE-EXAMPLES.md § Standards Gates.',
     },
     {
+        id: 'test-missing-throw',
+        label: '`if (!x) throw` in tests',
+        hardZero: false,
+        perFile: true,
+        tests: true,
+        count: ({ path, code }) =>
+            path === PRESENT || LEAF_PACKAGE.test(path) ? 0 : countMatches(code, MISSING_THROW),
+        fix: PRESENT_FIX,
+    },
+    {
         id: 'test-cpu-clocks',
         label: 'CPU-clock reads in tests',
         hardZero: false,
@@ -576,7 +607,7 @@ for (const file of sources) {
     if (!/\.tsx?$/.test(path) || path.endsWith('.d.ts')) continue;
     if (!workspaces.some((dir) => path.startsWith(`${dir}/`))) continue;
     for (const metric of METRICS) {
-        if (isTest(path) !== (metric.tests ?? false)) continue;
+        if (metric.tests !== 'too' && isTest(path) !== (metric.tests ?? false)) continue;
         const hits = metric.count(file);
         if (hits === 0) continue;
         counts.set(metric.id, (counts.get(metric.id) ?? 0) + hits);

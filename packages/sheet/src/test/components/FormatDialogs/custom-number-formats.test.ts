@@ -13,7 +13,7 @@ import type { SheetsContext } from '../../state/factories/context';
 installHappyDom();
 
 const { act, createElement } = await import('react');
-const { renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
+const { pickableByKeyboard, presetRow, renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
 const { CustomNumberFormats } = await import('../../../components/FormatDialogs/CustomNumberFormats');
 
 const PATTERN = 'Number format';
@@ -39,14 +39,6 @@ const A1_FORMATTED = {
 };
 const openNumberFormats = () =>
     renderSheetDialog((d) => d.showDialog(createElement(CustomNumberFormats)), A1_FORMATTED);
-
-// A preset row by its first text. A browser clicks a focused button on Enter or Space, and type="button" keeps that
-// click from submitting the form, so a row that is such a button can be picked from the keyboard.
-const presetRow = (text: string) =>
-    [...document.querySelectorAll('[role="dialog"] .eigen-list-item')].find(
-        (row) => row.firstChild?.textContent === text,
-    );
-const pickableByKeyboard = (row: Element | undefined) => row instanceof HTMLButtonElement && row.type === 'button';
 
 // The number format the last batch written set.
 const written = (batches: Op[][]) => {

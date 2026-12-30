@@ -1,5 +1,6 @@
 import type { Mock } from 'bun:test';
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CalendarEvent, CalendarEventOccurrence, CalendarItem } from '@workspace/lib/types/calendar';
 import type { ChatMessage, CommentEntry } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -15,7 +16,6 @@ import * as mailer from '../../lib/mailer/mailer';
 import { deleteUserCompletely } from '../../lib/user/delete-user';
 import { drawnFrom } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestUser } from '../setup';
 import {
     addMember,

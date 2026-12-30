@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CalendarEvent } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
 import type { CreateEventRequest, EventPatchRequest } from '../../lib/calendar/types';
@@ -8,7 +9,6 @@ import { parseIcs } from '../../lib/ical';
 import * as mailer from '../../lib/mailer/mailer';
 import type { User } from '../../lib/user';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import { freshUser } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';
 

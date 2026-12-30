@@ -1,9 +1,9 @@
 // A comment hit's context line names who last spoke in the thread. The server sends their reference, and the row
 // shows it as usePerson does: a member by name, an address as the address.
 import { afterAll, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Reference } from '@workspace/lib/types/owner';
 import { installHappyDom } from '../../../../happy-dom';
-import { testRef } from '../../../../reference';
 import { renderInDocument } from '../../../../render-in-document';
 
 installHappyDom();

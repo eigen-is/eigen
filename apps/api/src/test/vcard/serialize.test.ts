@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { createVCard, mergeVCard, parseVCard, parseVCardLines } from '../../lib/vcard';
-
-// A vCard is CRLF-joined and CRLF-terminated; fixtures are written as physical lines so folding is literal.
-const vcard = (lines: string[]) => `${lines.join('\r\n')}\r\n`;
+import { vcard } from '../ics-test-helpers';
 
 // True if any C0 control byte other than the three XML-legal ones (TAB/CR/LF) survives in the text — the
 // bytes that make an address-data REPORT invalid XML client-side.

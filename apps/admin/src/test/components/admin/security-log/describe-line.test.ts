@@ -1,21 +1,16 @@
 // A line of the security log reads as one sentence about what happened, with the people it names by name, and the
 // row names who did it apart: a member by name, ./eigen, the setup link and SCIM by what they are, a failure that
 // named no account as such.
+
 import { expect, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Reference } from '@workspace/lib/types/owner';
-import { parseReference } from '@workspace/lib/types/owner';
 import type { SecurityLogLine } from '@workspace/lib/types/security-log';
 import { describeLine, lineActor, lineReferences } from '../../../../components/admin/security-log/describe-line';
 
-function ref(value: string): Reference {
-    const parsed = parseReference(value);
-    if (!parsed) throw new Error(`${value} is not a reference`);
-    return parsed.ref;
-}
-
-const ADA = ref('a'.repeat(32));
-const BOB = ref('b'.repeat(32));
-const TEAM = ref(`team_${'c'.repeat(32)}`);
+const ADA = testRef('a'.repeat(32));
+const BOB = testRef('b'.repeat(32));
+const TEAM = testRef(`team_${'c'.repeat(32)}`);
 const NAMES: Record<string, string> = { [ADA]: 'Ada', [BOB]: 'Bob', [TEAM]: 'Support' };
 const nameOf = (reference: Reference) => NAMES[reference] ?? reference;
 const at = new Date('2032-01-02T10:00:00Z');

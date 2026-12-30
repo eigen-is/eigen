@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CalendarEvent, CalendarEventOccurrence } from '@workspace/lib/types/calendar';
 import ICAL from 'ical.js';
 import type { Calendar } from '../../lib/calendar/calendar';
@@ -9,7 +10,6 @@ import { drawnFrom } from '../calendar-test-helpers';
 import { davRequest } from '../dav-test-helpers';
 import { VTIMEZONE_NEW_YORK, vcal, veventOf } from '../ics-test-helpers';
 import { mailing } from '../mail-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import { rejectionOf } from '../rejection-test-helpers';
 import type { TestUser } from '../setup';
 import { assertJson, call, getTestContext } from '../setup';

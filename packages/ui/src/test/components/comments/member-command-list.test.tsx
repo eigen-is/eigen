@@ -1,9 +1,9 @@
 // The search over a document's members finds a person as every people list does: by a part of the name or the address,
 // without the accents. The rows pinned above the list stay whatever is typed.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import { type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

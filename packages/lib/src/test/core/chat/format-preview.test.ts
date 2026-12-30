@@ -2,18 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { BUILT_IN_EMOTES } from '../../../core/chat/built-in-emotes';
 import { emoteSentence, formatChatPreview, peopleInChatPreview } from '../../../core/chat/format-preview';
 import type { Reference } from '../../../types/owner';
-import { parseReference } from '../../../types/owner';
 import { formatMention, mentionsAsText } from '../../../validation';
+import { testRef } from '../../reference';
 
-function ref(value: string): Reference {
-    const parsed = parseReference(value);
-    if (!parsed) throw new Error(`${value} is not a reference`);
-    return parsed.ref;
-}
-
-const ALICE = ref('Alice123456789abcdefABCDEFghijkl');
-const BOB = ref('Bob0123456789abcdefABCDEFghijklm');
-const JAN = ref('jan@other.org');
+const ALICE = testRef('Alice123456789abcdefABCDEFghijkl');
+const BOB = testRef('Bob0123456789abcdefABCDEFghijklm');
+const JAN = testRef('jan@other.org');
 const names: Record<string, string> = { [ALICE]: 'Alice Test', [BOB]: 'Bob Jones', [JAN]: 'Jan Smit' };
 const nameOf = (person: Reference) => names[person];
 const is = (person: Reference) => (value: Reference) => value === person;
@@ -48,7 +42,7 @@ describe('emoteSentence', () => {
     });
 
     test('an address holding a replacement pattern such as $& names its guest as written', () => {
-        const guest = ref('a$&b@x.co');
+        const guest = testRef('a$&b@x.co');
         expect(emoteSentence(`$wave:${guest}`, ALICE, nobody)).toBe(
             `${formatMention(ALICE)} waves at ${formatMention(guest)}.`,
         );
@@ -82,11 +76,11 @@ describe('formatChatPreview', () => {
     });
 
     test('an old emote at old Anna’s address reads you for no member', () => {
-        const member = ref('Anna0123456789abcdefABCDEFghijkl');
+        const member = testRef('Anna0123456789abcdefABCDEFghijkl');
         expect(formatChatPreview('$dance:anna@acme.com', { nameOf, viewer: member })).toBe(
             'dances with @anna@acme.com.',
         );
-        expect(formatChatPreview('$dance:anna@acme.com', { nameOf, viewer: ref('anna@acme.com') })).toBe(
+        expect(formatChatPreview('$dance:anna@acme.com', { nameOf, viewer: testRef('anna@acme.com') })).toBe(
             'dances with you.',
         );
     });

@@ -1,11 +1,11 @@
 // The people list under a chat composer lists each room member once, by reference, though the user's contacts and
 // teams know the same person: an /invite's suggestions leave out who is in the room already.
 import { afterAll, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { RoomMember } from '@workspace/lib/types/chat';
 import type { ContactSuggestion } from '@workspace/lib/types/contact';
 import type { Reference } from '@workspace/lib/types/owner';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

@@ -47,14 +47,6 @@ Looks double and should stay two: the row and the column header; the upload and 
 
 **Slow**: `export/doc-export` takes 86 s in CI, as it starts Python about 46 times. 32 of those could share one that stays up, which saves about 14 s of computing but needs a second way to talk to Python, with a restart after a crash.
 
-**For the whole suite**
-
-- [ ] **A walk over the routes that proves each one uses its access check** (S, about 40 lines): `team-mailbox-routes.test.ts` does it for mail. `auth/scim.test.ts` does it for SCIM. The same for Drive's content routes would have caught three findings. `shared-drive-gating.test.ts` calls every method as a stranger; a second pass as a reader proves the write checks.
-- [ ] **Share `present()`** (S), which only the API's helpers have, then a ratchet on `if (!x) throw` in tests: about 900, slowly going down, with 159 new ones since 0.5.2.
-- [ ] **A ratchet on casts and `!` in tests** (XS): about 350 and 115 by a rough count, hardly any new. Count with the patterns of `check-standards.ts`.
-- [ ] **One line in the write-tests skill** (XS): a test for a refusal must be able to tell which guard refused, and a mock records who and which, not only what.
-- [ ] **101 test helpers stand in more than one file** (M): such as `bookOf` in 9 and `appPasswordOf` in 5.
-
 ## A habit to keep
 
 Literal copies are 0.18% of the code, so a tool finds little. What a reader found is two pieces of code that do one job, where one got a fix or a guard and the other did not. Once per minor release, read the areas that changed most with one question: **which sibling got a fix that this one did not?** Then list the places that got five fixes or more, and look for the cause.

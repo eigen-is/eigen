@@ -3,12 +3,12 @@
 // breaks as \n, a person as a mention token, the whole trimmed. A Radix dialog dismisses on Escape from a document
 // capture listener, which runs before the box hears the key, so Escape with a list open must close only the list.
 import { afterAll, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { RoomMember, SendOutcome } from '@workspace/lib/types/chat';
 import type { Reference } from '@workspace/lib/types/owner';
 import { formatMention } from '@workspace/lib/validation';
 import { deleteBackward, messageBox, pressInBox, shownText, typeInBox } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { DrivePath } from '@workspace/lib/types';
 import type { FileEvent, PathWatchStatus } from '@workspace/lib/types/file-history';
 import { CARD_TITLE_MAX_LENGTH } from '@workspace/lib/types/file-history';
@@ -13,7 +14,6 @@ import * as homeRelay from '../../lib/home/home-relay';
 import { getUserById } from '../../lib/user';
 import * as references from '../../lib/user/references';
 import { makeSpyConn, syncUpdateMessage } from '../collab-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,
@@ -31,16 +31,12 @@ import {
     driveUpload,
     driveUploadMultiple,
     getTestContext,
+    notificationsFor,
 } from '../setup';
 import { eventually, findOrFail, present } from '../wait-test-helpers';
 
 function fileEventTag(ownerId: string, mountId: string, pathId: string): string {
     return `file-event:${ownerId}:${mountId}:${pathId}`;
-}
-
-async function notificationsFor(userId: string): Promise<Notification[]> {
-    const home = await getHome(userId);
-    return home.notifications.list();
 }
 
 // The watcher deliveries run after the request answers, so wait until the rows the test needs have landed.

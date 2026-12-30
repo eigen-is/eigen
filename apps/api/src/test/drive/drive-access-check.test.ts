@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type {
     DriveACLDelta,
@@ -13,7 +14,6 @@ import { createGuestUser } from '../../lib/auth/guest-auth';
 import { getPublicConfig, updateServerConfig } from '../../lib/config/server-config';
 import { updateServerSettings } from '../../lib/config/server-settings';
 import { addRegistryEntry } from '../../lib/share/registry';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     addMember,

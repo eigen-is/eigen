@@ -18,7 +18,7 @@ import {
 } from '../../lib/storage/s3-storage';
 import { FakeS3Server } from '../fake-s3-server';
 import { createGetLocalDatabase, docSchema, pendingUploadCount } from '../fault-storage-helpers';
-import { overwriteFile, seedFile, TEST_ACTOR } from '../mount-test-helpers';
+import { overwriteFile, seedFile, sha256, TEST_ACTOR } from '../mount-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
 import { TEST_DATA_DIR } from '../test-env';
 
@@ -516,8 +516,6 @@ describe.skipIf(!live)('Mount (s3 storage, MinIO)', () => {
         rootId = (await mount.getRootFolder()).id;
     });
     const discard = (pathId: string): Promise<void> => mount.deletePath(pathId);
-    const sha256 = (bytes: Uint8Array): string => new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
-
     afterAll(async () => {
         // Stops the upload queue's self-scheduled retry timers.
         await mount?.closeAllDatabases();

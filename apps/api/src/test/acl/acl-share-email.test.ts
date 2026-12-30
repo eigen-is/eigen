@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { EigenDocType } from '@workspace/lib/types/drive';
 import type { Notification } from '@workspace/lib/types/notification';
 import { eventLoopTurn } from '../../lib/core';
@@ -6,7 +7,6 @@ import { getHome } from '../../lib/home';
 import { drainHomeDeliveries, pushToHomes } from '../../lib/home/home-relay';
 import * as composers from '../../lib/mailer/mail-composers';
 import { mailing } from '../mail-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     assertJson,

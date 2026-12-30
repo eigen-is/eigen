@@ -2,11 +2,11 @@
 // the line "This comment was deleted", in the card dialog and in the pane. Nothing on it acts: no reply, resolve,
 // assign or edit.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

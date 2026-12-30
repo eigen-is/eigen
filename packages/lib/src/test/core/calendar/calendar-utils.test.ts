@@ -15,13 +15,7 @@ import {
 import { WINDOWS_ZONES } from '../../../core/calendar/windows-zones';
 import type { Attendee, CalendarEventOccurrence, EventInRange } from '../../../types/calendar';
 import type { Reference } from '../../../types/owner';
-import { parseReference } from '../../../types/owner';
-
-function ref(value: string): Reference {
-    const parsed = parseReference(value);
-    if (!parsed) throw new Error(`${value} is not a reference`);
-    return parsed.ref;
-}
+import { testRef } from '../../reference';
 
 describe('isSeriesOccurrence', () => {
     const row = (rrule: string | null, parentEventId: string | null) => ({ rrule, parentEventId });
@@ -87,7 +81,7 @@ describe('occurrencesOf', () => {
 });
 
 describe('guestKey', () => {
-    const ZOE = ref('zoe'.padEnd(32, '0'));
+    const ZOE = testRef('zoe'.padEnd(32, '0'));
     const line = (email: string, ref?: Reference): Attendee => ({ email, status: 'pending', role: 'required', ref });
 
     test.each([
@@ -123,8 +117,8 @@ describe('guestKey', () => {
 });
 
 describe('getInviteStatus', () => {
-    const ME = ref('me'.padEnd(32, '0'));
-    const OLD_ME = ref('oldme'.padEnd(32, '0'));
+    const ME = testRef('me'.padEnd(32, '0'));
+    const OLD_ME = testRef('oldme'.padEnd(32, '0'));
     const me = { ref: ME, email: 'me@acme.com' };
     const on = (invitation: boolean, attendees: Attendee[]): CalendarEventOccurrence => ({
         id: 'e1',

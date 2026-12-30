@@ -4,12 +4,14 @@
 // its message. Enter in the days field never submits a form around the card, such as the mount dialog's. Once Save was
 // pressed, each required field left empty says so under itself, a saved secret excepted, and the form focuses the
 // first. A saved secret moved elsewhere says why it is asked for again, and the secret field keeps password managers out.
+
 import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { S3Config, S3ConfigView } from '@workspace/lib/types/mount';
 import { s3ConfigView } from '@workspace/lib/types/mount';
 import type { S3CheckResult, S3HardenResult } from '@workspace/lib/types/settings';
 import { field, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
+import { click, nextTask } from '../../pointer-press';
 import { pressEnter } from '../../press-enter';
 import { renderInDocument } from '../../render-in-document';
 
@@ -79,18 +81,11 @@ const daysField = () => {
     if (!(input instanceof HTMLInputElement)) throw new Error('the dialog has no days field');
     return input;
 };
-const click = (target: HTMLElement | undefined) =>
-    act(async () => {
-        if (!target) throw new Error('nothing to click');
-        target.click();
-    });
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-
 async function checkBucket(result: S3CheckResult) {
     onCheck.mockImplementation(async () => result);
     ({ unmount } = await renderInDocument(createElement(Harness)));
     await click(findButton(document, 'Test connection'));
-    await settle();
+    await nextTask();
 }
 
 const openSafeDefaults = () => click(findButton(document, 'Enable safe defaults'));
@@ -104,7 +99,7 @@ test('Make this bucket safe starts from the default days and enables with the da
     expect(findButton(dialog(), 'Cancel')).toBeDefined();
     await type('Expire old versions after (days)', '60');
     await click(findButton(dialog(), 'Enable'));
-    await settle();
+    await nextTask();
     expect(onHarden.mock.calls).toEqual([[bucket, 60]]);
     expect(dialog()).toBeNull();
     expect(document.body.textContent).toContain('Bucket is safe');
@@ -116,7 +111,7 @@ test('Enter in the days field hardens the bucket, and never submits the form aro
     await openSafeDefaults();
     await type('Expire old versions after (days)', '14');
     await act(async () => pressEnter(daysField()));
-    await settle();
+    await nextTask();
     expect(onHarden.mock.calls).toEqual([[bucket, 14]]);
     expect(outerSubmit).not.toHaveBeenCalled();
     expect(dialog()).toBeNull();
@@ -142,7 +137,7 @@ test("a safe bucket's Change opens Change retention on its own days, and Save sa
     expect(daysField().value).toBe('45');
     await type('Expire old versions after (days)', '120');
     await click(findButton(dialog(), 'Save'));
-    await settle();
+    await nextTask();
     expect(onHarden.mock.calls).toEqual([[bucket, 120]]);
     expect(dialog()).toBeNull();
 });
@@ -160,7 +155,7 @@ test('a refused harden closes the dialog, shows its message, and the manual step
     await openSafeDefaults();
     await type('Expire old versions after (days)', '21');
     await click(findButton(dialog(), 'Enable'));
-    await settle();
+    await nextTask();
     expect(onHarden.mock.calls).toEqual([[bucket, 21]]);
     expect(dialog()).toBeNull();
     expect(document.body.textContent).toContain('This key may not change bucket settings');
@@ -188,7 +183,7 @@ test('a refused save marks each missing field under itself and focuses the first
     expect(document.querySelector('[data-slot="field-error"]')).toBeNull();
 
     await click(findButton(document, 'Save'));
-    await settle();
+    await nextTask();
     expect(document.activeElement).toBe(field('Endpoint'));
     expect(message('Endpoint')?.textContent).toBe('Add an endpoint');
     expect(message('Access key ID')?.textContent).toBe('Add an access key ID');
@@ -203,7 +198,7 @@ test('a saved secret may stay empty', async () => {
         createElement(RefusingForm, { initial: { ...bucket, secretAccessKey: '' }, saved: s3ConfigView(bucket) }),
     ));
     await click(findButton(document, 'Save'));
-    await settle();
+    await nextTask();
     expect(document.querySelector('[aria-invalid="true"]')).toBeNull();
 });
 

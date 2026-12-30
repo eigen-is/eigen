@@ -7,7 +7,7 @@ import type { PageSetup } from '@workspace/lib/docs/eigendoc';
 import type { DocsTextWidth } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
-import { pickOption, pressTrigger } from '@workspace/ui/test/pointer-press';
+import { click, pickOption, pressTrigger } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
@@ -26,11 +26,6 @@ const button = (label: string) =>
     [...(dialog()?.querySelectorAll<HTMLButtonElement>('[data-slot="dialog-footer"] button') ?? [])].find(
         (b) => b.textContent === label,
     );
-const click = (element: HTMLElement | undefined) =>
-    act(async () => {
-        if (!element) throw new Error('nothing to click');
-        element.click();
-    });
 const pickPaper = (label: string) => pickOption(field('Paper size'), label);
 
 const margins = () =>

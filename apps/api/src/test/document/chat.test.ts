@@ -1,4 +1,5 @@
 import { beforeAll, expect, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { CHAT_ROOM_DB_CONFIG } from '../../lib/chat/db-config';
 import { messages } from '../../lib/chat/schema';
@@ -6,7 +7,6 @@ import { readChatContent } from '../../lib/document/chat';
 import { getHome } from '../../lib/home';
 import type { Mount } from '../../lib/mount';
 import { CONTENT_INDEX_MAX_BYTES } from '../../lib/search/limits';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import { driveGet, drivePost, firstMountId, getTestContext } from '../setup';
 import { present } from '../wait-test-helpers';

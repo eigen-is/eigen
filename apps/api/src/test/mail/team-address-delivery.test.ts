@@ -6,7 +6,6 @@ import type { CalendarEvent, CalendarItem } from '@workspace/lib/types/calendar'
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { Notification } from '@workspace/lib/types/notification';
 import { teamOwnerId } from '@workspace/lib/types/owner';
-import type { TeamAddress } from '@workspace/lib/types/settings';
 import { eq } from 'drizzle-orm';
 import { mailAddress } from '../../../auth-schema';
 import { getAuthDrizzleDb } from '../../lib/auth/auth';
@@ -15,7 +14,7 @@ import { getMailDomain, getPublicConfig } from '../../lib/config/server-config';
 import { evictHome, getTeamHome } from '../../lib/home';
 import * as mailer from '../../lib/mailer/mailer';
 import { restoreEnvAfterEach } from '../env-test-helpers';
-import { mailboxRows, mailing, makeEml } from '../mail-test-helpers';
+import { mailboxRows, mailing, makeEml, setAddress } from '../mail-test-helpers';
 import { statusOf } from '../rejection-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
@@ -99,11 +98,6 @@ async function makeTeam(): Promise<string> {
     const teamId = await createTeam(ctx, orgId, `Delivery ${crypto.randomUUID().slice(0, 8)}`);
     for (const member of [ctx.alice.user, ctx.bob.user]) await addMember(ctx, teamId, member.id);
     return teamId;
-}
-
-async function setAddress(teamId: string, address: string | null, mailbox: boolean): Promise<void> {
-    const body: TeamAddress = { address, mailbox, internalOnly: false };
-    expect((await call(ctx.alice.user, 'PUT', `/team/${teamOwnerId(teamId)}/address`, body)).status).toBe(200);
 }
 
 // Through the team's Home, where no member's access plays a part.

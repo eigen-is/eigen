@@ -2,6 +2,7 @@ import { describe, expect, mock, spyOn, test } from 'bun:test';
 import type { CellLink, CellLinkType } from '@workspace/lib/sheets';
 import type { Op } from '@workspace/lib/sheets/ops';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pressKeyAtFocus } from '@workspace/ui/test/pointer-press';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import type { SheetsContext } from '../../state/factories/context';
 
@@ -94,13 +95,6 @@ const clickOutside = () =>
         overlay?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
         overlay?.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
         overlay?.dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
-    });
-
-const pressEscape = () =>
-    act(async () => {
-        document.activeElement?.dispatchEvent(
-            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
-        );
     });
 
 const link = (context: SheetsContext) => context.sheets[0].data?.[0][0]?.link;
@@ -325,7 +319,7 @@ describe('the focus goes back to the grid', () => {
             },
         ],
         ['Cancel', (dialog) => dialog.click('Cancel')],
-        ['Escape', () => pressEscape()],
+        ['Escape', () => pressKeyAtFocus('Escape')],
         [
             'the X',
             () =>
@@ -376,7 +370,7 @@ describe('the range picker', () => {
 
     for (const [how, leave] of [
         ['Cancel', (dialog: Picker) => dialog.click('Cancel')],
-        ['Escape', () => pressEscape()],
+        ['Escape', () => pressKeyAtFocus('Escape')],
     ] as const) {
         test(`${how} brings the dialog back with the text as typed`, async () => {
             const dialog = await openPicker();

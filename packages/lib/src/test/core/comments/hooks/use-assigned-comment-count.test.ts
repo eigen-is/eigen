@@ -3,20 +3,14 @@ import { useAssignedCommentCount } from '../../../../core/comments/hooks/use-ass
 import type { CommentEntry } from '../../../../types/chat';
 import type { CommentCard } from '../../../../types/comments';
 import type { Reference } from '../../../../types/owner';
-import { parseReference } from '../../../../types/owner';
 import { installHappyDom } from '../../../happy-dom';
+import { testRef } from '../../../reference';
 
 installHappyDom();
 
-function ref(value: string): Reference {
-    const parsed = parseReference(value);
-    if (!parsed) throw new Error(`${value} is not a reference`);
-    return parsed.ref;
-}
-
-const OLD_ANNA = ref('oldanna'.padEnd(32, '0'));
-const NEW_ANNA = ref('newanna'.padEnd(32, '0'));
-const ANNA_ADDRESS = ref('anna@test.eigen.is');
+const OLD_ANNA = testRef('oldanna'.padEnd(32, '0'));
+const NEW_ANNA = testRef('newanna'.padEnd(32, '0'));
+const ANNA_ADDRESS = testRef('anna@test.eigen.is');
 
 function entry(chatName: string, assignee: Reference | null, status: 'open' | 'resolved' = 'open'): CommentEntry {
     return {

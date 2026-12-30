@@ -10,10 +10,8 @@ import { conditionalStyles } from '../../../state/modules/condition-format';
 import { RuleAnswers } from '../../../state/rule-answers';
 import { settleView } from '../../../state/view';
 import { workbookOf } from '../../book';
-import { byCell } from '../../cell-styles';
+import { stylesIn } from '../../cell-styles';
 import { bookContext } from '../factories/book-context';
-
-const stylesIn = (...args: Parameters<typeof conditionalStyles>) => byCell(conditionalStyles(...args));
 
 const RED = '#ff0000';
 const GREEN = '#00ff00';

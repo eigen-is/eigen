@@ -3,6 +3,7 @@ import type { Literal } from '../../index';
 import { CALC, DIV0, Engine, NA, VALUE } from '../../index';
 import type { Cells } from '../recalc/support';
 import { at, engineOf, evaluate, stored, valueAt } from '../recalc/support';
+import { random } from '../store/support';
 
 // One number added to a sum over and over, one addition at a time.
 function added(sum: number, value: number, times: number): number {
@@ -507,14 +508,6 @@ describe('a value is the same on a fresh load as after any history', () => {
     ];
     const ROWS = [0, 1, 2, 3, 500, 1048574, 1048575];
     const COLUMNS = [0, 1, 2, 3, 4, 5, 16382, 16383];
-
-    function random(seed: number): () => number {
-        let state = seed;
-        return () => {
-            state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-            return state / 2 ** 32;
-        };
-    }
 
     function answers(engine: Engine): unknown[] {
         engine.recalc();

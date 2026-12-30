@@ -2,10 +2,10 @@
 // The host's lifecycle decides whether that comment opens live or as deleted, so the panel never looks a card up.
 // Without a row it says so in text alone, and only once the list has loaded. A load that failed says what and why.
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { FileEvent } from '@workspace/lib/types/file-history';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

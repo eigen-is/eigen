@@ -5,13 +5,17 @@ import { MATH_LIMITS, writeMathml } from '@workspace/math';
 import { writeZip } from '../../../../lib/core/zip';
 import { CODE_LOOK, LINK_LOOK } from '../../../../lib/document/looks';
 import { docxToPmJson } from '../../../../lib/import/doc/docx/from-docx';
-import { GOLDEN_DOCX_IMAGE_RUN, importDocxBody, marksOfType, nodesOfType } from '../../../fixtures/golden-docx';
+import {
+    GOLDEN_DOCX_IMAGE_RUN,
+    importDocxBody,
+    marksOfType,
+    nodesOfType,
+    paragraph,
+    run,
+} from '../../../fixtures/golden-docx';
 
 // A run's look: which marks Word's formatting becomes, and which it doesn't.
 
-const run = (text: string, rPr = '') =>
-    `<w:r>${rPr && `<w:rPr>${rPr}</w:rPr>`}<w:t xml:space="preserve">${text}</w:t></w:r>`;
-const paragraph = (inner: string, pPr = '') => `<w:p>${pPr && `<w:pPr>${pPr}</w:pPr>`}${inner}</w:p>`;
 const font = (name: string) => `<w:rFonts w:ascii="${name}" w:hAnsi="${name}"/>`;
 const imported = async (body: string, parts = {}) => (await importDocxBody(body, parts)).json;
 const HYPERLINK = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink';

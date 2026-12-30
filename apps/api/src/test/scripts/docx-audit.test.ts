@@ -21,7 +21,7 @@ import {
 } from '../../scripts/docx-audit';
 import { sampleChartParts } from '../fixtures/chart-parts';
 import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../fixtures/golden-documents';
-import { buildDocxWithBody, GOLDEN_DOCX_IMAGE_RUN } from '../fixtures/golden-docx';
+import { buildDocxWithBody, GOLDEN_DOCX_IMAGE_RUN, run } from '../fixtures/golden-docx';
 import { PIXEL_PNG } from '../fixtures/pptx';
 import { rejectionOf } from '../rejection-test-helpers';
 
@@ -51,9 +51,6 @@ async function source(body: string, styles = ''): Promise<Tally> {
 function count(tally: Tally, feature: Feature): number {
     return tally.counts.get(feature) ?? 0;
 }
-
-const run = (text: string, rPr = '') =>
-    `<w:r>${rPr && `<w:rPr>${rPr}</w:rPr>`}<w:t xml:space="preserve">${text}</w:t></w:r>`;
 
 const paragraph = (text: string, pPr = '') => `<w:p>${pPr && `<w:pPr>${pPr}</w:pPr>`}${text && run(text)}</w:p>`;
 

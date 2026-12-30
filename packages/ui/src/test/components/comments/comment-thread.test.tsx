@@ -4,10 +4,10 @@
 // without a login reads the card alone, with no loader and no reply box. Only a thread with replies shows a loader,
 // and one whose messages failed to load says so under its card. An edit the server refuses keeps its box and its text.
 import { afterAll, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import { messageBox, pressInBox, shownText, typeInBox } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

@@ -6,7 +6,7 @@ import { EML_MIME } from '@workspace/lib/types/file-kinds';
 import type { DraftAttachmentUpload, Email, EmailSummary } from '@workspace/lib/types/mail';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { SearchResponse } from '@workspace/lib/types/search';
-import type { MyTeam, TeamAddress } from '@workspace/lib/types/settings';
+import type { MyTeam } from '@workspace/lib/types/settings';
 import { getPublicConfig } from '../../lib/config/server-config';
 import { getServerSettings, updateServerSettings } from '../../lib/config/server-settings';
 import { getTeamHome } from '../../lib/home';
@@ -14,7 +14,7 @@ import { atHome, clearHomeRestoring, evictHome, markHomeRestoring } from '../../
 import * as mailer from '../../lib/mailer/mailer';
 import { mailRouter } from '../../routes/mail';
 import { searchRouter } from '../../routes/search';
-import { mailboxRows, makeEml } from '../mail-test-helpers';
+import { mailboxRows, makeEml, setAddress } from '../mail-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import {
     addMember,
@@ -195,11 +195,6 @@ let teamId: string;
 let address: string;
 let teamBox: Mailbox;
 let sent: mailer.OutboundMail[];
-
-async function setAddress(team: string, to: string, mailbox: boolean): Promise<void> {
-    const body: TeamAddress = { address: to, mailbox, internalOnly: false };
-    expect((await call(ctx.alice.user, 'PUT', `/team/${teamOwnerId(team)}/address`, body)).status).toBe(200);
-}
 
 async function makeTeam(to: string, mailbox: boolean, members: TestUser[]): Promise<string> {
     const id = await createTeam(ctx, orgId, `Support ${crypto.randomUUID().slice(0, 8)}`);

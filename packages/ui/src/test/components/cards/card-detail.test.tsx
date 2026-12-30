@@ -4,6 +4,7 @@
 // stays, such as a column over its list, keeps its place. The thread hears from the comment's index row whether it has
 // replies, and without a row it has none. A Save whose attachments fail to land assigns nobody.
 import { afterAll, expect, mock, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { CommentEntry } from '@workspace/lib/types/chat';
 import type { CommentCard } from '@workspace/lib/types/comments';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -11,7 +12,6 @@ import type { ReactNode } from 'react';
 import type { CardDetailParts } from '../../../components/cards/card-detail';
 import { installHappyDom } from '../../happy-dom';
 import { pressTrigger } from '../../pointer-press';
-import { testRef } from '../../reference';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();

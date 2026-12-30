@@ -7,12 +7,14 @@
 // and described by its sentence. The days the security log keeps are a whole number between the allowed bounds. A quota
 // can be emptied and retyped, and Save refuses an empty one under its field. Only an owner with 2FA of their own gets
 // the switch that requires it.
+
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { UPLOAD_CAP_MAX_MB } from '@workspace/lib/constants/mount';
 import { SECURITY_LOG_DAYS_MAX, SECURITY_LOG_DAYS_MIN } from '@workspace/lib/constants/settings';
 import type { ServerSettingsView } from '@workspace/lib/types/settings';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pointerClick } from '@workspace/ui/test/pointer-press';
 import { pressEnter } from '@workspace/ui/test/press-enter';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
@@ -210,17 +212,12 @@ test('the default storage shows its secret as saved, and saves and tests the buc
     expect(save.mock.calls).toEqual([[{ orgName: undefined, settings: { defaults: { mount: { s3Config: blank } } } }]]);
 });
 
-const pick = (element: Element | null | undefined) =>
-    act(async () => {
-        if (!element) throw new Error('nothing to click');
-        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
 // The storage type is the page's only select.
 const pickStorageType = async (label: string) => {
-    await pick(document.querySelector('[role="combobox"]'));
-    await pick([...document.querySelectorAll('[role="option"]')].find((option) => option.textContent === label));
+    await pointerClick(document.querySelector('[role="combobox"]'));
+    await pointerClick(
+        [...document.querySelectorAll('[role="option"]')].find((option) => option.textContent === label),
+    );
 };
 
 test('the typed S3 fields survive a switch away from S3 and back', async () => {

@@ -12,7 +12,7 @@ import { pressEnter } from '@workspace/ui/test/press-enter';
 installHappyDom();
 
 const { act, createElement } = await import('react');
-const { renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
+const { pickableByKeyboard, presetRow, renderSheetDialog, sheetDialogForm } = await import('../sheet-dialog');
 const { CustomDateTimeFormats } = await import('../../../components/FormatDialogs/CustomDateTimeFormats');
 type SheetsContext = import('../../state/factories/context').SheetsContext;
 
@@ -21,14 +21,6 @@ const written = (batches: Op[][]) => {
     const op = batches.at(-1)?.[0];
     return op?.kind === 'format' && 'ranges' in op ? op.set?.fa : undefined;
 };
-
-// A preset row by its first text. A browser clicks a focused button on Enter or Space, and type="button" keeps that
-// click from submitting the form, so a row that is such a button can be picked from the keyboard.
-const presetRow = (text: string) =>
-    [...document.querySelectorAll('[role="dialog"] .eigen-list-item')].find(
-        (row) => row.firstChild?.textContent === text,
-    );
-const pickableByKeyboard = (row: Element | undefined) => row instanceof HTMLButtonElement && row.type === 'button';
 
 const SEPARATOR = 'Separator text';
 

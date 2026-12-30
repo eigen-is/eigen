@@ -1,5 +1,6 @@
 import type { Mock } from 'bun:test';
 import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import { teamOwnerId } from '@workspace/lib/types';
 import type {
     CalendarEvent,
@@ -15,7 +16,6 @@ import * as relay from '../../lib/home/home-relay';
 import * as mailer from '../../lib/mailer/mailer';
 import { putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { vcal, veventOf } from '../ics-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { addMember, assertJson, call, createTeam, freshUser, getTestContext } from '../setup';
 import { eventually, findOrFail } from '../wait-test-helpers';

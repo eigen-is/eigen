@@ -1,16 +1,9 @@
 import { expect, test } from 'bun:test';
 import { getLocalCommand, isCommand, parseCommand } from '../../../core/chat/commands';
-import type { Reference } from '../../../types/owner';
-import { parseReference } from '../../../types/owner';
 import { formatMention } from '../../../validation';
+import { testRef } from '../../reference';
 
-function ref(value: string): Reference {
-    const parsed = parseReference(value);
-    if (!parsed) throw new Error(`${value} is not a reference`);
-    return parsed.ref;
-}
-
-const ANNA = ref('Anna0123456789abcdefABCDEFghijkl');
+const ANNA = testRef('Anna0123456789abcdefABCDEFghijkl');
 const anna = formatMention(ANNA);
 
 test('a command the browser runs is unknown to the server, and the browser runs it', () => {

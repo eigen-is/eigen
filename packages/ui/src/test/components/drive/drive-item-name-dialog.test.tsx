@@ -1,6 +1,7 @@
 // The one-name dialog a Drive picker's New folder and every Rename open keeps the dialog contract. Create hands the
 // name on as typed, a blank name says "Add a name" under the field, and a name a sibling has already shows the
 // server's reason there until the name changes. The Location line names the folder it works in, from its drive down.
+
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -9,6 +10,7 @@ import { teamOwnerId } from '@workspace/lib/types/owner';
 import { drivePath } from '../../drive-path';
 import { expectFormContract, type } from '../../form-contract';
 import { installHappyDom } from '../../happy-dom';
+import { click, nextTask } from '../../pointer-press';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -79,13 +81,6 @@ const nameField = () => {
     if (!input) throw new Error('the dialog has no name field');
     return input;
 };
-const click = (target: HTMLButtonElement | undefined) =>
-    act(async () => {
-        if (!target) throw new Error('nothing to click');
-        target.click();
-    });
-const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
-
 test('New folder keeps the dialog contract', async () => {
     await expectFormContract({
         kind: 'dialog',
@@ -133,7 +128,7 @@ test('Create hands the typed name on and closes once it is saved', async () => {
     await openNewFolder();
     await type(nameField(), 'Invoices');
     await click(button('Create'));
-    await settle();
+    await nextTask();
     expect(onSave.mock.calls).toEqual([['Invoices']]);
     expect(onOpenChange.mock.calls).toEqual([[false]]);
 });
@@ -146,7 +141,7 @@ test('a name a sibling has already shows the reason under the field until the na
     await openNewFolder();
     await type(nameField(), 'Invoices');
     await click(button('Create'));
-    await settle();
+    await nextTask();
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(nameField().getAttribute('aria-invalid')).toBe('true');
     expect(document.activeElement).toBe(nameField());
@@ -170,7 +165,7 @@ test('the name opens selected whole, or up to where the caller ends the selectio
                 selectionEnd,
             }),
         ));
-        await settle();
+        await nextTask();
         selections.push([nameField().selectionStart, nameField().selectionEnd]);
         await unmount();
     }
@@ -213,10 +208,10 @@ test('opened from a context menu row, the field has the focus and the selection 
     ({ unmount } = await renderInDocument(createElement(Listing)));
     document.querySelector<HTMLElement>('[data-list]')?.focus();
     await act(async () => openMenu());
-    await settle();
+    await nextTask();
     const rename = document.querySelector<HTMLElement>('[role="menuitem"]');
     await act(async () => rename?.click());
-    await settle();
+    await nextTask();
     expect(document.querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(nameField());
     expect([nameField().selectionStart, nameField().selectionEnd]).toEqual([0, 5]);
@@ -260,10 +255,10 @@ async function renameFromKebab() {
     await act(async () => {
         trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
     });
-    await settle();
+    await nextTask();
     const rename = document.querySelector<HTMLElement>('[role="menuitem"]');
     await act(async () => rename?.click());
-    await settle();
+    await nextTask();
     return rename;
 }
 
@@ -286,7 +281,7 @@ test('opened from a ⋮ menu, the field keeps the selection as the pointer leave
             new PointerEvent('pointerout', { bubbles: true, pointerType: 'mouse', relatedTarget: nameField() }),
         );
     });
-    await settle();
+    await nextTask();
     exit.remove();
     expect(document.activeElement).toBe(nameField());
     expect([nameField().selectionStart, nameField().selectionEnd]).toEqual([0, 5]);

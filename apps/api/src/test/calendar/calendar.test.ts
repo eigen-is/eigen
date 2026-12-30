@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type {
     CalendarEvent,
     CalendarEventOccurrence,
@@ -26,7 +27,6 @@ import {
     vevent,
 } from '../calendar-test-helpers';
 import { vcal } from '../ics-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext, TestUser } from '../setup';
 import { assertJson, call, createTestGuest, freshUser, getTestContext } from '../setup';
 import { eventually, findOrFail, present } from '../wait-test-helpers';

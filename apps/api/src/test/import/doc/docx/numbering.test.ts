@@ -1,10 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import type { JSONContent } from '@tiptap/core';
-import { importDocxBody, nodesOfType } from '../../../fixtures/golden-docx';
+import { importDocxBody, nodesOfType, run } from '../../../fixtures/golden-docx';
 
 // Word's counters, in document order.
 
-const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const numbered = (numId: number, text: string, ilvl = 0, pPr = '') =>
     `<w:p><w:pPr>${pPr}<w:numPr><w:ilvl w:val="${ilvl}"/><w:numId w:val="${numId}"/></w:numPr></w:pPr>${run(text)}</w:p>`;
 const plain = (text: string) => `<w:p>${run(text)}</w:p>`;

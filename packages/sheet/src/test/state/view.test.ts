@@ -13,7 +13,6 @@ import type { Workbook } from '../../engine/book/workbook';
 import * as chartData from '../../engine/chart-data';
 import type { Context } from '../../state/context';
 import { sheetChartSvg } from '../../state/modules/chart';
-import { conditionalStyles } from '../../state/modules/condition-format';
 import { freezeOf, getFrozenHandleLeft, getFrozenHandleTop } from '../../state/modules/freeze';
 import { extendWholeLines } from '../../state/modules/selection';
 import { moveHighlightCell, moveHighlightRange } from '../../state/modules/selection-move';
@@ -22,11 +21,9 @@ import type { Changed } from '../../state/view';
 import { bothChanged, changeSheet, firstVisibleSheetId, reachView, settleView } from '../../state/view';
 import type { SheetSpec } from '../book';
 import { workbookOf } from '../book';
-import { byCell } from '../cell-styles';
+import { stylesIn } from '../cell-styles';
 import { bookContext } from './factories/book-context';
 import { listRule, tickBox } from './factories/validations';
-
-const stylesIn = (...args: Parameters<typeof conditionalStyles>) => byCell(conditionalStyles(...args));
 
 // A rule that styles the largest value of its ranges, unless `part` says another.
 const rule = (ranges: Rect[], part: Partial<DefaultRuleRecord> = {}): ConditionalFormatRecord => ({

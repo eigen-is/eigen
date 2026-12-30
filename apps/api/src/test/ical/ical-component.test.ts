@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { costRatio } from '@workspace/lib/test/cost-ratio';
 import { countCalls } from '@workspace/lib/test/count-calls';
+import { testRef } from '@workspace/lib/test/reference';
 import type { Attendee, CalendarEvent } from '@workspace/lib/types/calendar';
 import * as validation from '@workspace/lib/validation';
 import type ICAL from 'ical.js';
@@ -21,7 +22,6 @@ import {
 import type { VEventEdit, WriteContext } from '../../lib/ical/ical-component';
 import * as icalParse from '../../lib/ical/ical-parse';
 import { vcal } from '../ics-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import { findOrFail, present } from '../wait-test-helpers';
 
 // Stamps as Eigen writes them: a member's id, and one a client forged.

@@ -22,7 +22,6 @@ import type { Context } from '../../../state/context';
 import { handleCopy, handleCut } from '../../../state/events/copy';
 import { closeCellEditor } from '../../../state/modules/cell-editor';
 import { sheetChartSvg } from '../../../state/modules/chart';
-import { conditionalStyles } from '../../../state/modules/condition-format';
 import { createFilterOptions } from '../../../state/modules/filter';
 import { showLinkCard } from '../../../state/modules/hyperlink';
 import { calcSelectionInfo, extendWholeLines, selectAll } from '../../../state/modules/selection';
@@ -45,7 +44,7 @@ import { insertTickBox } from '../../../state/writers/rules';
 import { typeCell, typedCells } from '../../../state/writers/typing';
 import type { SheetSpec } from '../../book';
 import { inputOp, workbookOf } from '../../book';
-import { byCell } from '../../cell-styles';
+import { stylesIn } from '../../cell-styles';
 import { documentOf } from '../../document';
 import { batchOf, randomAnyOp, randomBookContent } from '../../engine/book/batches';
 import { linesOp, randomOf } from '../../engine/book/book-fixtures';
@@ -55,8 +54,6 @@ import { bookOf, refusalOf, sheetOf } from '../../engine/book/room-fixtures';
 import { DrawnCases, seedChunks } from '../../seeds';
 import { workers } from '../../workers';
 import { blankView, installFrames } from './frames';
-
-const stylesIn = (...args: Parameters<typeof conditionalStyles>) => byCell(conditionalStyles(...args));
 
 const frames = installFrames();
 // A grid that keeps the Session it runs: one handed in its place is never run.

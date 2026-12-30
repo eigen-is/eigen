@@ -13,10 +13,13 @@ import type { BulkResult } from '@workspace/lib/types/bulk';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DraftUpdateOptions, EmailDraft } from '@workspace/lib/types/mail';
 import type { MountInfo } from '@workspace/lib/types/mount';
+import type { Notification } from '@workspace/lib/types/notification';
 import { teamOwnerId } from '@workspace/lib/types/owner';
 import type { ServerStorageType } from '@workspace/lib/types/settings';
 import type { SSEvent } from '@workspace/lib/types/sse';
 import type { Snapshot } from '@workspace/lib/types/versioning';
+import { and, eq } from 'drizzle-orm';
+import { member as memberSchema } from '../../auth-schema';
 import { app } from '../app';
 import { auth } from '../lib/auth/auth';
 import { createGuestUser } from '../lib/auth/guest-auth';
@@ -25,6 +28,7 @@ import { getServerSettings, updateServerSettings } from '../lib/config/server-se
 import { getHome } from '../lib/home';
 import { drainHomeDeliveries } from '../lib/home/home-relay';
 import { createSetupToken } from '../lib/setup/setup-token';
+import { deleteUserCompletely } from '../lib/user/delete-user';
 
 type App = typeof app;
 
@@ -215,6 +219,37 @@ export async function createTestGuest(name: string): Promise<TestUser> {
 export async function guestSessionToken(guestId: string): Promise<string> {
     const { headers } = await auth.api.signInWithoutPassword({ body: { userId: guestId }, returnHeaders: true });
     return extractSessionToken(headers);
+}
+
+// An app password a person makes from their own session, as Space's preferences do.
+export async function appPasswordOf(person: TestUser): Promise<{ id: string; key: string }> {
+    return auth.api.createApiKey({
+        body: { name: 'phone' },
+        headers: { cookie: `better-auth.session_token=${person.sessionToken}` },
+    });
+}
+
+// Old Anna and, once a test asks for her, new Anna: a new account at the address of the deleted old one.
+export async function annaAndHerSuccessor(): Promise<{ oldAnna: TestUser; newAnna: () => Promise<TestUser> }> {
+    const email = freshAddress('anna');
+    const oldAnna = await createTestUser(email, 'testpassword123', 'Anna Jansen');
+    return {
+        oldAnna,
+        newAnna: async () => {
+            await deleteUserCompletely(oldAnna.id);
+            return createTestUser(email, 'testpassword123', 'Anna Bakker');
+        },
+    };
+}
+
+// The condition for a user's row in the server's one organization, which holds their server role.
+export function membership(userId: string) {
+    return and(eq(memberSchema.userId, userId), eq(memberSchema.organizationId, getPublicConfig().orgId));
+}
+
+export async function notificationsFor(userId: string): Promise<Notification[]> {
+    const home = await getHome(userId);
+    return home.notifications.list();
 }
 
 export async function signsIn(email: string, password: string): Promise<boolean> {

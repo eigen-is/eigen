@@ -67,6 +67,11 @@ export async function flushContentReindex(drive: Drive): Promise<void> {
     for (const mount of drive.getMounts()) await mount.reindexQueue?.drain();
 }
 
+// The content hash a mount stores beside a file's bytes.
+export function sha256(content: string | ArrayBuffer | Uint8Array): string {
+    return new Bun.CryptoHasher('sha256').update(content).digest('hex');
+}
+
 // Mount.copyPath records who copied each path, so a copy straight on a mount needs someone to name.
 export const TEST_ACTOR: User = {
     id: 'testActor00000000000000000000000',

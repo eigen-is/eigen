@@ -30,7 +30,7 @@ import {
 } from '../../../fixtures/doc-round-trip';
 import { buildAllFeaturesDocJson, buildAllFeaturesDocMedia } from '../../../fixtures/golden-documents';
 import type { DocxParts } from '../../../fixtures/golden-docx';
-import { importDocxBody, marksOfType, nodesOfType } from '../../../fixtures/golden-docx';
+import { importDocxBody, marksOfType, nodesOfType, paragraph, run } from '../../../fixtures/golden-docx';
 import { runSlow } from '../../../test-env';
 import { present } from '../../../wait-test-helpers';
 
@@ -1198,9 +1198,6 @@ describe('a Word file, imported, written and imported again', () => {
         ...(isStoryNode(node.type) && { attrs: { ...node.attrs, id: null } }),
         ...(node.content && { content: node.content.map(withoutIds) }),
     });
-    const run = (text: string, rPr = '') =>
-        `<w:r>${rPr && `<w:rPr>${rPr}</w:rPr>`}<w:t xml:space="preserve">${text}</w:t></w:r>`;
-    const paragraph = (inner: string, pPr = '') => `<w:p>${pPr && `<w:pPr>${pPr}</w:pPr>`}${inner}</w:p>`;
     const twice = async (body: string, parts: DocxParts = {}) => {
         const first = await importDocxBody(body, parts);
         const second = docxToPmJson(Buffer.from(writeDocx(first, { title: 'Word', media: [], lost: () => {} })));

@@ -6,11 +6,13 @@
 // saved login, with a button that copies it. Create with a field missing or wrong names the problem under each field
 // and creates nothing, an address the server already has shows under the username, the name stops at the length the
 // route takes, and the dialog shows no form until the server's config has loaded.
+
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import { MEMBER_NAME_MAX_LENGTH } from '@workspace/lib/constants/auth';
 import { FIELD_MESSAGES, MIN_PASSWORD_LENGTH } from '@workspace/lib/validation';
 import { expectFormContract, field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
+import { pointerClick } from '@workspace/ui/test/pointer-press';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
@@ -93,19 +95,14 @@ const SSO_ONLY = 'Signs in with SSO only';
 const SSO_ONLY_DESCRIPTION = 'No password. Their first sign-in with SSO opens this account.';
 const ssoSwitch = () => [...document.querySelectorAll('label')].find((label) => label.textContent === SSO_ONLY) ?? null;
 const domainBeside = () => document.querySelector('[role="dialog"] form')?.textContent?.includes('@example.org');
-const pick = (element: Element | null | undefined) =>
-    act(async () => {
-        if (!element) throw new Error('nothing to click');
-        element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
-        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
 const labels = () => [...document.querySelectorAll('[role="dialog"] form label')].map((label) => label.textContent);
 const description = (toggle: HTMLElement) =>
     document.getElementById(toggle.getAttribute('aria-describedby') ?? '')?.textContent;
 const makeAdmin = async () => {
-    await pick(document.querySelector('[role="combobox"]'));
-    await pick([...document.querySelectorAll('[role="option"]')].find((option) => option.textContent === 'Admin'));
+    await pointerClick(document.querySelector('[role="combobox"]'));
+    await pointerClick(
+        [...document.querySelectorAll('[role="option"]')].find((option) => option.textContent === 'Admin'),
+    );
 };
 
 test('a full address on the mail domain goes whole and hides the domain beside the field', async () => {
@@ -175,7 +172,7 @@ test('an address that neither SSO nor a password signs in is refused under the f
         });
     }
     expect(createUser).not.toHaveBeenCalled();
-    await pick(field(SSO_ONLY));
+    await pointerClick(field(SSO_ONLY));
     await type('Password', 'correct horse');
     await create();
     expect(messageUnder(USERNAME)).toBe(FIELD_MESSAGES.invalidEmail);
@@ -211,7 +208,7 @@ test('with the switch off, its description stays and the password field is back 
     await type('Name', 'Kai');
     await type(USERNAME, 'kai@acme.com');
     expect(labels()).toEqual(['Name', USERNAME, 'Role', SSO_ONLY]);
-    await pick(field(SSO_ONLY));
+    await pointerClick(field(SSO_ONLY));
     expect(description(field(SSO_ONLY))).toBe(SSO_ONLY_DESCRIPTION);
     expect(labels()).toEqual(['Name', USERNAME, 'Role', SSO_ONLY, 'Password']);
     await type('Password', 'correct horse');

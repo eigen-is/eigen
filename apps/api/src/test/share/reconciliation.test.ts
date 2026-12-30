@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { testRef } from '@workspace/lib/test/reference';
 import type { DrivePath } from '@workspace/lib/types';
 import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarItem } from '@workspace/lib/types/calendar';
@@ -13,7 +14,6 @@ import type { User } from '../../lib/user';
 import { getUserByEmail, getUserById } from '../../lib/user';
 import * as userRows from '../../lib/user/user';
 import { guestCodeIn, mailing } from '../mail-test-helpers';
-import { testRef } from '../reference-test-helpers';
 import type { TestContext } from '../setup';
 import {
     addMember,
