@@ -8,6 +8,7 @@ import {
     normalizeTimezone,
     nthWeekdayOfMonth,
     occurrenceDateToString,
+    POSITIONS,
     toLocalDateString,
     wallClockRule,
 } from '@workspace/lib/calendar';
@@ -34,20 +35,6 @@ export type CustomRecurrence = {
 };
 
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-
-const POSITIONS = new Map([
-    [1, 'first'],
-    [2, 'second'],
-    [3, 'third'],
-    [4, 'fourth'],
-    [5, 'fifth'],
-    [-1, 'last'],
-    // A last weekday moved a week earlier counts from the end still.
-    [-2, 'second to last'],
-    [-3, 'third to last'],
-    [-4, 'fourth to last'],
-    [-5, 'fifth to last'],
-]);
 
 const FREQUENCIES = {
     day: Frequency.DAILY,
