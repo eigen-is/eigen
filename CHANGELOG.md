@@ -17,6 +17,10 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Moving pictures and shapes** — in Docs, Sheets, Slides and Vector, a click with a shaky hand no longer moves what you click. In Sheets, the arrow keys move a selected picture or chart 1 pixel, or 5 with Shift
 - **Names with accents** — in address fields, chat mentions, comments and Admin, typing zoe also finds Zoë
 
+### Fixed
+
+- **Words of a repeating event in Calendar** — an event from another app that repeats on the last weekday of the month says so. Before, it said "Every month on weekdays"
+
 ## [0.6.0] - 2026-12-29
 
 You can now see who else has a document open, and one click shows you the part they are looking at. You can also crop pictures, choose exactly how an event repeats, make your own folders in Mail and give a shared link an end date. We fixed many bugs, mostly in Sheets, Docs and Calendar, and several security problems, so update soon. Do you run a server? Then first read the two lines marked "breaking", about spreadsheets and about signing in through your organization.

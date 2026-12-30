@@ -3,7 +3,7 @@
 // range read's events, and invitations.
 
 import type { Options } from 'rrule';
-import { RRule } from 'rrule';
+import { RRule, Weekday } from 'rrule';
 import { DEFAULT_CALENDAR_COLOR, LONGEST_REPEAT_GAP_YEARS } from '../../constants/calendar';
 import type {
     Attendee,
@@ -245,12 +245,32 @@ export function wallClockRule(rrule: string, tz: string | null): Partial<Options
     return options;
 }
 
+// Which of the weekdays a rule names in a month it repeats on, when BYSETPOS counts nothing else.
+function weekdayPosition(options: Partial<Options>): number | undefined {
+    const { freq, bymonth, byweekday, bymonthday, byyearday, byweekno, bysetpos } = options;
+    if (typeof bysetpos !== 'number' || bymonthday || byyearday || byweekno) return undefined;
+    const inOneMonth = freq === RRule.MONTHLY || (freq === RRule.YEARLY && [bymonth ?? []].flat().length === 1);
+    const isUncounted = [byweekday ?? []].flat().every((day) => day instanceof Weekday && !day.n);
+    return inOneMonth && isUncounted ? bysetpos : undefined;
+}
+
 // A file's RRULE is untrusted input, so a rule rrule cannot read is printed verbatim rather than swallowed.
 export function rruleToText(rrule: string | null | undefined, timezone: string | null | undefined): string | null {
     if (!rrule) return null;
     try {
-        const text = new RRule(wallClockRule(rrule, normalizeTimezone(timezone)))
+        const options = wallClockRule(rrule, normalizeTimezone(timezone));
+        // rrule leaves BYSETPOS out of its text, but says the count of a single weekday.
+        const position = weekdayPosition(options);
+        let weekdays = 'on weekdays';
+        if (position) {
+            const [named, ...others] = [options.byweekday ?? []].flat();
+            if (named instanceof Weekday && !others.length) options.byweekday = named.nth(position);
+            const nth = `${Math.abs(position)}${ordinalSuffix(Math.abs(position))}`;
+            weekdays = `on the ${position === -1 ? 'last' : position < 0 ? `${nth} last` : nth} weekday`;
+        }
+        const text = new RRule(options)
             .toText(undefined, undefined, (year, month, day) => `${day} ${month} ${year}`)
+            .replace('on weekdays', weekdays)
             .replace(ORDINAL_IN_TEXT, (_, digits: string) => `${digits}${ordinalSuffix(Number(digits))}`)
             // rrule leaves out a word: "every 2 years December on the 24th" and "every 2 weeks days".
             .replace(/(\d years) (?=[A-Z])/, '$1 in ')
