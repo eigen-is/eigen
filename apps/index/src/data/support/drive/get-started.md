@@ -7,7 +7,7 @@ tags: [drive, getting-started, files, folders]
 related: [drive/share-a-file, connect/mount-drive-on-your-computer]
 crossSections: [getting-started]
 order: 10
-updated: 2026-12-13
+updated: 2026-12-30
 ---
 
 Drive is where your files live in Eigen. You upload files from your computer, create documents and spreadsheets in the browser, organize everything into folders, and share any of it with other people.
@@ -26,6 +26,8 @@ Click **New** at the top of the sidebar to upload files, create a folder, or sta
 Click a file to see its details on the right, and click it again to open it. Documents, spreadsheets, and presentations open in their own editor. Other files, like images and PDFs, open in a preview.
 
 Right-click a file, or click its **⋮** button, for everything else you can do with it, such as **Quick preview**, **Rename**, and **Download**.
+
+You can also move through your files, open them, and delete them from the keyboard. See [Keyboard shortcuts in Drive](/support/drive/keyboard-shortcuts).
 
 ## Keep things organized
 
