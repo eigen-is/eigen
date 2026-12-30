@@ -559,6 +559,13 @@ describe('A rule kept on a series that moves to another day', () => {
         ['on two days of the month', 'FREQ=MONTHLY;BYMONTHDAY=1,15', ['01-15', '01-14T09'], 'all'],
         ['on the last day of the month', 'FREQ=MONTHLY;BYMONTHDAY=-1', ['01-31', '01-30T09'], 'all'],
         ['on the first and third Monday', 'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1,3', ['01-18', '01-20T09'], 'all'],
+        [
+            'on the first and third Tuesday, with another end',
+            'FREQ=MONTHLY;BYDAY=1TU,3TU',
+            ['01-19', '01-20T09'],
+            'all',
+            'FREQ=MONTHLY;BYDAY=1TU,3TU;COUNT=9',
+        ],
         ['on every Monday of a month', 'FREQ=MONTHLY;INTERVAL=2;BYDAY=MO', ['01-04', '01-02T09'], 'all'],
         ['on a Monday of two months', 'FREQ=YEARLY;BYMONTH=1,2;BYDAY=MO;BYSETPOS=2', ['01-11', '01-13T09'], 'all'],
         ['on the 11th day of the year', 'FREQ=YEARLY;BYYEARDAY=11', ['01-11', '01-13T09'], 'all'],
@@ -1241,6 +1248,43 @@ describe('A rule picked on one date of a series', () => {
         await remove(o, id, 'this', '2027-01-25');
         const typed = { startTime: new Date('2027-01-12T09:00:00Z'), endTime: new Date('2027-01-12T10:00:00Z') };
         await update(o, id, { scope: 'all', occurrence: '2027-01-11', ...typed, rrule: `FREQ=WEEKLY;BYDAY=TU${end}` });
+        expect(await shown(o)).toEqual(['01-05T09:00 Weekly', '01-12T09:00 Weekly', '01-19T09:00 Renamed']);
+    });
+
+    // A rule that names no day repeats on its start's, so the day it means moves with the series.
+    test.each<[string, string, RecurrenceScope, string[], string]>([
+        ['monthly', 'FREQ=MONTHLY', 'all', ['2027-01-24', '2027-02-24', '2027-02-26', '2027-04-24'], '2027-04-26'],
+        [
+            'monthly, and the dates after it',
+            'FREQ=MONTHLY',
+            'this-and-following',
+            ['2027-01-24', '2027-02-24', '2027-02-26', '2027-04-24'],
+            '2027-04-26',
+        ],
+        ['yearly', 'FREQ=YEARLY', 'all', ['2027-01-24', '2028-01-24', '2028-01-26', '2029-01-24'], '2029-01-26'],
+    ])('a rule that names no day, sent with another end, takes the edits along: %s', async (...row) => {
+        const [, rule, scope, [start, occurrence, moved, edited], expected] = row;
+        const o = await organizer();
+        const at = (day: string) => ({
+            startTime: new Date(`${day}T09:00:00Z`),
+            endTime: new Date(`${day}T10:00:00Z`),
+        });
+        const { id } = await series(o, { ...at(start), rrule: rule });
+        await update(o, id, { scope: 'this', occurrence: edited, title: 'Renamed' });
+        await update(o, id, { scope, occurrence, ...at(moved), rrule: `${rule};UNTIL=20291231` });
+        const renamed = findOrFail(storedEvents(o.calendar, o.calendarId), (event) => event.title === 'Renamed');
+        expect(renamed.recurrenceDate).toBe(expected);
+        const { startTime, rrule } = await master(o, renamed.uid);
+        expect([startTime.getUTCDate(), rrule]).toEqual([26, `${rule};UNTIL=20291231T225959Z`]);
+    });
+
+    test('"Weekly on Tuesday" takes a weekly series that names no day along to Tuesday', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY' });
+        await update(o, id, { scope: 'this', occurrence: '2027-01-18', title: 'Renamed' });
+        const typed = { startTime: new Date('2027-01-12T09:00:00Z'), endTime: new Date('2027-01-12T10:00:00Z') };
+        const rrule = 'FREQ=WEEKLY;BYDAY=TU;COUNT=3';
+        await update(o, id, { scope: 'all', occurrence: '2027-01-11', ...typed, rrule });
         expect(await shown(o)).toEqual(['01-05T09:00 Weekly', '01-12T09:00 Weekly', '01-19T09:00 Renamed']);
     });
 

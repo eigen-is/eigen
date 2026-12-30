@@ -28,6 +28,7 @@ import {
     lengthOf,
     movedRule,
     pickedMoves,
+    repeatsAlike,
     seriesMoves,
     settleRule,
     truncateRRule,
@@ -206,7 +207,7 @@ function seriesEdits(
     // The opened date's key in the new series, if that has the date.
     let day: string | undefined;
     // Tuesdays picked for a date moved to Tuesday, or another end alone, is that move and no other rule.
-    if (picked && !(kept && withoutEnd(picked) === withoutEnd(kept.rrule))) {
+    if (picked && !(kept && repeatsAlike(picked, kept.rrule, kept.start))) {
         // A date moved by hand before is still that of its own day in a rule that has it, else of the day it shows on.
         const own = [move.to, new Date(now.day)].find((at) => firstFrom(picked, at).getTime() === at.getTime());
         day = own && occurrenceDateToString(own);

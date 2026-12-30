@@ -123,10 +123,16 @@ export function truncateRRule(rrule: string, cutDate: string, series: Pick<Sched
     return endBefore(options, new Date(cutDate), series);
 }
 
-// A rule less its COUNT and UNTIL, its parts sorted so that two rules compare whatever order each states them in.
 export function withoutEnd(rrule: string): string {
-    const parts = rrule.split(';').filter((part) => !/^(COUNT|UNTIL)=/i.test(part));
-    return parts.toSorted().join(';');
+    return ruleText({ ...RRule.parseString(rrule), count: null, until: null });
+}
+
+// Whether two rules repeat alike from one start, whatever their ends and spelling. rrule fills in the day of a rule that
+// names none, which is its start's.
+export function repeatsAlike(one: string, other: string, start: Date): boolean {
+    const filled = (rrule: string) =>
+        ruleText(new RRule({ ...RRule.parseString(rrule), count: null, until: null, dtstart: start }).options);
+    return filled(one) === filled(other);
 }
 
 // A rule the user picked, made to fit its event. The start moves to the first day it names, since Eigen would hide a
