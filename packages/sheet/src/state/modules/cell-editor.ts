@@ -1,7 +1,7 @@
 // The in-cell editor's opening and end. Every opener comes here, such as a typed key, a double click or Insert function,
-// so a read-only grid refuses them all in one place. The editor loads the cell only as it opens: from then on the text
-// is the person's, whatever a peer does to the cell or its row. This file also says how a value is written to be typed
-// back, such as a text behind a quote, and Replace and Split text use that quote rule for what they write.
+// so a read-only grid refuses them all in one place. The editor loads the cell only as it opens and remembers what it
+// loaded: from then on the text is the person's, whatever a peer does to the cell, and one left as it was is not typed.
+// This file also says how a value is written to be typed back, such as a text behind a quote, as Replace does too.
 
 import { formatKind, numberDisplay } from '@workspace/formula/format';
 import { escapeHtml } from '@workspace/lib/html';
@@ -37,7 +37,9 @@ export function openCellEditor(
     ctx.editingCellPosition = [r, c];
     const input = ctx.getRefs().cellInput.current;
     if (!input) return true;
-    input.innerHTML = html ?? loadCellHtml(ctx, r, c);
+    const markup = html ?? loadCellHtml(ctx, r, c);
+    if (html === undefined) ctx.editingCellLoaded = markup;
+    input.innerHTML = markup;
     const fxInput = ctx.getRefs().fxInput.current;
     if (html !== undefined && fxInput) fxInput.innerHTML = html;
     if (caret !== undefined) placeEditorCaret(input, caret);
@@ -57,6 +59,7 @@ export function openCellGone(ctx: Context): boolean {
 export function closeCellEditor(ctx: Context) {
     ctx.editingCellPosition = [];
     ctx.editingCellGone = undefined;
+    ctx.editingCellLoaded = undefined;
     clearFormulaAids(ctx);
 }
 
@@ -79,9 +82,9 @@ export function cellTextHtml(sheet: Sheet, r: number, c: number): string {
     return formula === null ? escapeHtml(cellEditText(sheet, r, c)) : functionHTMLGenerate(formula);
 }
 
-// The text a value is edited as, which typed back is that value. A date or a time is in full where the grid shows less,
-// and a text typed behind a quote or starting with an apostrophe gets the quote. A rich text reads none.
-export function cellEditText(sheet: Sheet, r: number, c: number): string {
+// The text a value is edited as. A date or a time is in full where the grid shows less, and a text typed behind a quote
+// or starting with an apostrophe gets the quote. A rich text reads none.
+function cellEditText(sheet: Sheet, r: number, c: number): string {
     const value = sheet.value(r, c);
     if (typeof value === 'string') {
         const content = sheet.content(r, c);
