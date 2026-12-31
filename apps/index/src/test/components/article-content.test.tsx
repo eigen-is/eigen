@@ -387,7 +387,7 @@ describe('lightbox', () => {
         expect(lightbox()).toMatchObject({ src: '/b.webp', caption: 'b' });
         await act(async () => lightbox()?.next?.click());
         expect(lightbox()?.src).toBe('/c.webp');
-        expect(lightbox()?.next?.disabled).toBe(true);
+        expect(lightbox()?.next?.getAttribute('aria-disabled')).toBe('true');
         await act(async () => {
             document
                 .querySelector('[role="dialog"]')
