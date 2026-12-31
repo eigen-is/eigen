@@ -3,7 +3,13 @@ import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import type { Span } from '@workspace/lib/sheets/ops';
 import { shownFilterRect } from '../../../state/modules/filter';
 import type { FilterEntry } from '../../../state/modules/filter-menu';
-import { dateTree, getFilterColumnColors, getFilterColumnValues, rowsToHide } from '../../../state/modules/filter-menu';
+import {
+    dateTree,
+    foundEntries,
+    getFilterColumnColors,
+    getFilterColumnValues,
+    rowsToHide,
+} from '../../../state/modules/filter-menu';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 
@@ -248,5 +254,55 @@ describe('the rows an Apply hides', () => {
         const { values, hidden } = getFilterColumnValues(fruit([2, 4]), 0, 0, 6);
         const ticks = new Map([['"plum"', true]]);
         expect(rowsToHide(values, hidden, ticks)).toEqual([2]);
+    });
+});
+
+// Days in three formats, 24 April 2023 in two of them, beside a text, a number and a blank.
+function searched() {
+    const ctx = bookContext(
+        workbookOf({
+            cells: { A1: 'When', A2: 45_000, A3: 45_040, A4: 45_040.6, A5: 45_500, A6: 'Plan April', A7: 16 },
+            looks: [
+                ['A2:A3', { fa: 'dd/MM/yyyy' }],
+                ['A4', { fa: 'd MMM yyyy' }],
+                ['A5', { fa: 'yyyy-MM-dd' }],
+                ['A7', { fa: '0.00' }],
+            ],
+            records: { filter: { f: { rect: [0, 0, 7, 0] } } },
+        }),
+    );
+    return getFilterColumnValues(ctx, 0, 0, 7);
+}
+
+describe('a search in the filter menu', () => {
+    test.each<[string, string[], string[]]>([
+        ['april', ['2023-04-24'], ['Plan April']],
+        ['24/04', ['2023-04-24'], []],
+        ['24 APR', ['2023-04-24'], []],
+        ['2023-04', ['2023-04-24'], []],
+        ['/2023', ['2023-03-15', '2023-04-24'], []],
+        ['07', ['2024-07-27'], []],
+        ['16.0', [], ['16.00']],
+        ['null', [], ['(Null)']],
+        ['1999', [], []],
+    ])(
+        'for %s finds a day by its ISO date, its month and the texts it shows, and a value by its text',
+        (typed, days, values) => {
+            const found = foundEntries(searched(), typed);
+            expect(found.days.map(({ key }) => key)).toEqual(days);
+            expect(found.values.map(({ text }) => text)).toEqual(values);
+        },
+    );
+
+    test('keeps a day whole, with the rows of its other format, and drops the months it did not find', () => {
+        const [year, ...others] = dateTree(foundEntries(searched(), '24/04').days);
+        expect(others).toEqual([]);
+        expect(year.children.map(({ text }) => text)).toEqual(['April']);
+        expect(year.days.map(({ rows }) => rows)).toEqual([[2, 3]]);
+    });
+
+    test('that is empty gives the list as it is', () => {
+        const listed = searched();
+        expect(foundEntries(listed, '')).toBe(listed);
     });
 });

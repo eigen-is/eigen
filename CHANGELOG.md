@@ -20,7 +20,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Custom repeats in Calendar** — an event from another app keeps its days when you change how often it repeats or when it ends
 - **Names with accents** — in address fields, chat mentions, comments and Admin, typing zoe also finds Zoë
 - **Restoring an account from a backup** — a deleted member who is restored can't sign in until an admin clicks **Reactivate**, and **Shared with me** in Drive also lists what your teams were given since the backup. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Dates in a Sheets filter** — type `2023-04` or `2023-03-16` in the **Filter by values** box, and every matching day shows. Before, only the first date of each year did. Thanks to [Jay](https://github.com/jay23606)
+- **Dates in a Sheets filter** — type `april`, `24/04` or `2023-04` in the **Filter by values** box, and every matching day shows. A tick, **Check all**, **Clear** and **Inverse** then change only what the search found. Thanks to [Jay](https://github.com/jay23606)
 - **Numbers and times in a Sheets filter** — **Greater than** 10 no longer shows text such as N/A, and **Less than** 10 no longer shows errors, as in Google Sheets. A column of times lists each time, such as 09:30. Before, it listed days in 1899
 - **Values and colors in a Sheets filter** — after you filter a column by color, **Apply** in its list of values no longer hides more rows. A minus in a box says that some of its rows are hidden
 - **Split text in Sheets** — a cell without the separator stays as it is, so a long number keeps all its digits and a formula stays a formula. Thanks to [Jeba Kishore J](https://github.com/jebakishore509-sys)

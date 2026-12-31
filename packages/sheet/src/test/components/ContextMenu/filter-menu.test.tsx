@@ -2,8 +2,8 @@
 // colors were unticked, where they stand at Apply, and closes the menu, and Cancel closes it with the filter as it was.
 // A tick nobody changed keeps its rows as they are, and a box whose rows are partly hidden says so.
 // Its sort rows sort the rows under the header by the column, and Clear filter takes the filter away and closes it.
-// Its search box narrows the values and the tree of dates. As the menu closes the grid takes the keys again, unless
-// something else took the focus.
+// Its search box narrows the values and the tree of dates, and a tick, Check all, Clear and Inverse then change only
+// what it found. As the menu closes the grid takes the keys again, unless something else took the focus.
 
 import { expect, jest, test } from 'bun:test';
 import { field, type } from '@workspace/ui/test/form-contract';
@@ -302,33 +302,67 @@ test.each([
     expect(Object.fromEntries(shown)).toEqual(boxes);
 });
 
-const ALL = ['2023', 'March', '15', '16', 'April', '24', '2024', 'July', '27', 'Plan 2023-04', '16'];
+const search = async (text: string) => {
+    jest.useFakeTimers();
+    try {
+        await type('Filter by values', text);
+        await act(async () => void jest.advanceTimersByTime(300));
+    } finally {
+        jest.useRealTimers();
+    }
+};
+// The names of the boxes in the list, all of them or those of one tick.
+const listed = (tick?: 'true' | 'false' | 'mixed') =>
+    [...document.querySelectorAll('[data-slot="popover-content"] [role="checkbox"]')].flatMap((box) =>
+        tick && box.getAttribute('aria-checked') !== tick ? [] : [box.nextElementSibling?.textContent],
+    );
+
+test('a tick on a year under a search takes only the days found, and Apply the days it left out too', async () => {
+    const all = ['2023', 'March', '15', '16', 'April', '24', '2024', 'July', '27', 'Plan 2023-04', '16'];
+    const menu = await openFilterMenu(SEARCHED);
+    expect(listed()).toEqual(all);
+    await click(field('27'));
+    await search('2023-04');
+    expect(listed()).toEqual(['2023', 'April', '24', 'Plan 2023-04']);
+    expect(field('2023').parentElement?.textContent).toBe('2023(1)');
+    await click(field('2023'));
+    expect(listed('false')).toEqual(['2023', 'April', '24']);
+    await search('');
+    expect(listed()).toEqual(all);
+    expect(listed('mixed')).toEqual(['2023']);
+    expect(listed('false')).toEqual(['April', '24', '2024', 'July', '27']);
+    await search('2023-04');
+    await click(button('Apply'));
+    expect(menu.applied()).toEqual(
+        filtered([
+            [3, 3],
+            [5, 5],
+        ]),
+    );
+});
 
 test.each([
-    ['2023-04', ['2023', 'April', '24', 'Plan 2023-04']],
-    ['03-16', ['2023', 'March', '16']],
-    ['PLAN', ['Plan 2023-04']],
-    ['1999', []],
-])('a search for %s lists every value and day it matches, and an empty one lists all', async (typed, found) => {
+    ['Check all', [], ['15']],
+    ['Clear', ['2023', 'April', '24', 'Plan 2023-04'], ['15', 'April', '24', 'Plan 2023-04']],
+    ['Inverse', ['Plan 2023-04'], ['15', 'Plan 2023-04']],
+])('%s under a search changes the values and days found and leaves the others', async (label, found, all) => {
     await openFilterMenu(SEARCHED);
-    const shown = () =>
-        [...document.querySelectorAll('[data-slot="popover-content"] [role="checkbox"] + .truncate')].map(
-            (name) => name.textContent,
-        );
-    const search = async (text: string) => {
-        jest.useFakeTimers();
-        try {
-            await type('Filter by values', text);
-            await act(async () => void jest.advanceTimersByTime(300));
-        } finally {
-            jest.useRealTimers();
-        }
-    };
-    expect(shown()).toEqual(ALL);
-    await search(typed);
-    expect(shown()).toEqual(found);
+    await click(field('15'));
+    await click(field('24'));
+    await search('2023-04');
+    await click(button(label));
+    expect(listed('false')).toEqual(found);
     await search('');
-    expect(shown()).toEqual(ALL);
+    expect(listed('false')).toEqual(all);
+});
+
+test('a folded year stays folded after a search that left it out', async () => {
+    await openFilterMenu(SEARCHED);
+    await click(field('Toggle 2023'));
+    await search('july');
+    expect(listed()).toEqual(['2024', 'July', '27']);
+    await search('');
+    expect(listed()).toEqual(['2023', '2024', 'July', '27', 'Plan 2023-04', '16']);
 });
 
 test('a year folds from its row and from its toggle button, which says whether it is open', async () => {

@@ -157,8 +157,8 @@ export type FilterEntry = {
 
 export type FilterValue = FilterEntry & { text: string };
 
-// A day's key is its ISO date.
-export type FilterDay = FilterEntry & { month: string };
+// A day's key is its ISO date, and `texts` holds what its cells show, as two formats can show one day.
+export type FilterDay = FilterEntry & { month: string; texts: Set<string> };
 
 export type FilterDateNode = {
     key: string;
@@ -190,8 +190,15 @@ export function getFilterColumnValues(
             const value = sheet.value(r, col);
             if (typeof value === 'number' && formatKind(sheet.look(r, col).fa ?? 'General') === 'date') {
                 const key = numberDisplay(value, 'YYYY-MM-DD');
-                const day = days.get(key) ?? { key, month: numberDisplay(value, 'MMMM'), rows: [], tick: !hides };
+                const day = days.get(key) ?? {
+                    key,
+                    month: numberDisplay(value, 'MMMM'),
+                    texts: new Set(),
+                    rows: [],
+                    tick: !hides,
+                };
                 days.set(key, day);
+                day.texts.add(sheet.display(r, col));
                 addRow(day, r, hides);
             } else {
                 // The user ticks what is on screen, so all that shows alike is one entry.
@@ -210,6 +217,17 @@ export function getFilterColumnValues(
 function addRow(entry: FilterEntry, row: number, hidden: boolean) {
     entry.rows.push(row);
     if (entry.tick === hidden) entry.tick = 'indeterminate';
+}
+
+// The values and days a typed text finds, by what the user sees of them or a day's ISO date.
+export function foundEntries(listed: { values: FilterValue[]; days: FilterDay[] }, typed: string) {
+    if (typed === '') return listed;
+    const query = typed.toLowerCase();
+    const finds = (text: string) => text.toLowerCase().includes(query);
+    return {
+        values: listed.values.filter(({ text }) => finds(text)),
+        days: listed.days.filter(({ key, month, texts }) => [key, month, ...texts].some(finds)),
+    };
 }
 
 // The days as Excel's tree reads them: 2024 > August > 5.

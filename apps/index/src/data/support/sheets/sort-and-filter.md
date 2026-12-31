@@ -36,7 +36,7 @@ Unmerge any merged cells in the range before you sort.
 The filter covers the whole table around that cell, and each header cell gets a dropdown arrow. To show only some rows:
 
 1. Click the arrow in the column you want to filter.
-2. Untick the values you want to hide. The search box narrows the list, and **Check all**, **Clear**, and **Inverse** change all values at once. A minus in a box means that some of its rows are hidden.
+2. Untick the values you want to hide. The search box finds a value or a date by what you see, such as `april` or `24/04`. **Check all**, **Clear**, and **Inverse** change everything in the list, or only what the search found. A minus in a box means that some of its rows are hidden.
 3. Click **Apply**.
 
 The hidden rows are still in your sheet, and come back when you change or remove the filter. To filter by the color of the cells or their text, point to **Filter by color** in the same dropdown.
@@ -49,4 +49,4 @@ To filter by a rule instead, click **Filter by condition**, pick one such as **G
 
 Open the **Data** menu and click **Clear filter**. The arrows disappear and every row the filter hid comes back.
 
-To clear one column's filter, open its dropdown, click **Check all**, and click **Apply**.
+To clear one column's filter, open its dropdown, leave the search box empty, click **Check all**, and click **Apply**.
