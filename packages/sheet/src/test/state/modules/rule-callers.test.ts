@@ -186,7 +186,7 @@ describe("a copy and a filter by color while a scale's limits are asked", () => 
         handleCopy(ctx);
         expect(consumePendingCopy()?.html).not.toContain(RED);
         expect(ctx.warning).toBe(SLOW_RULE_COPY);
-        expect(getFilterColumnColors(ctx, 0, 0, 3)).toEqual({ bgColors: [], fcColors: [], late: true });
+        expect(getFilterColumnColors(ctx, 0, 0, 3)).toEqual({ bgColors: [], fcColors: [], hidden: [], late: true });
         await later();
         const again = { ...ctx, warning: undefined };
         handleCopy(again);
@@ -200,7 +200,7 @@ describe('a filter by color', () => {
     test('while a rule still answers offers no colors, so it hides nothing, and says why', () => {
         const { rules } = unanswered();
         const colors = getFilterColumnColors(bookContext(grid(), { rules }), 0, 0, ROWS - 1);
-        expect(colors).toEqual({ bgColors: [], fcColors: [], late: true });
+        expect(colors).toEqual({ bgColors: [], fcColors: [], hidden: [], late: true });
     });
 
     test('as the worker answers offers no colors before the answers land, and every color once they did', async () => {

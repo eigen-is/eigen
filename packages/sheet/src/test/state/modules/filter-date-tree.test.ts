@@ -1,13 +1,12 @@
-// Filter-by-values date tree. getFilterColumnValues groups date cells into a
-// year > month > day tree whose `key`/`value` are the lookup and check-state
-// identity (ISO parts) and whose `text` is display only, by Excel's convention
-// of 2024 > August > 5. A time or a duration shows no day, so it stays out.
+// The filter menu's dates: getFilterColumnValues lists a column's date cells as days, and dateTree draws those as
+// year > month > day, each keyed by its ISO parts, with the text Excel's tree shows: 2024 > August > 5. A time or a
+// duration shows no day, so it stays out.
 
 import { describe, expect, test } from 'bun:test';
 import { parseCellInput } from '../../../engine/format';
 import type { Context } from '../../../state/context';
-import type { FilterDate } from '../../../state/modules/filter-menu';
-import { getFilterColumnValues } from '../../../state/modules/filter-menu';
+import type { FilterDateNode } from '../../../state/modules/filter-menu';
+import { dateTree, getFilterColumnValues } from '../../../state/modules/filter-menu';
 import type { Cell } from '../../../state/types';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
@@ -48,7 +47,7 @@ function dateContext(): Context {
 
 type LabelTree = { text: string; children: LabelTree[] };
 
-function labels(node: FilterDate): LabelTree {
+function labels(node: FilterDateNode): LabelTree {
     return { text: node.text, children: node.children.map(labels) };
 }
 
@@ -58,8 +57,8 @@ function leaf(text: string): LabelTree {
 
 describe('getFilterColumnValues date tree', () => {
     test('labels read as year > full month name > bare day', () => {
-        const { dates } = getFilterColumnValues(dateContext(), 0, 0, 4);
-        expect(dates.map(labels)).toEqual([
+        const { days } = getFilterColumnValues(dateContext(), 0, 0, 4);
+        expect(dateTree(days).map(labels)).toEqual([
             {
                 text: '2024',
                 children: [
@@ -71,14 +70,14 @@ describe('getFilterColumnValues date tree', () => {
         ]);
     });
 
-    test('keys and values keep the padded ISO parts the check state is tracked by', () => {
-        const { dates } = getFilterColumnValues(dateContext(), 0, 0, 4);
-        const [year] = dates;
-        expect([year.key, year.value]).toEqual(['2024', '2024']);
+    test('keys keep the padded ISO parts the ticks and the folded rows are tracked by', () => {
+        const { days } = getFilterColumnValues(dateContext(), 0, 0, 4);
+        const [year] = dateTree(days);
+        expect(year.key).toBe('2024');
         const [august] = year.children;
-        expect([august.key, august.value]).toEqual(['2024-08', '08']);
+        expect(august.key).toBe('2024-08');
         const [fifth] = august.children;
-        expect([fifth.key, fifth.value]).toEqual(['2024-08-05', '05']);
+        expect(fifth.key).toBe('2024-08-05');
     });
 
     test('holds a date with a time under its day, and leaves times and durations to the plain list', () => {
@@ -93,8 +92,10 @@ describe('getFilterColumnValues date tree', () => {
                 ],
             }),
         );
-        const { dates, values } = getFilterColumnValues(ctx, 0, 0, 4);
-        expect(dates.map(labels)).toEqual([{ text: '2023', children: [{ text: 'April', children: [leaf('24')] }] }]);
+        const { days, values } = getFilterColumnValues(ctx, 0, 0, 4);
+        expect(dateTree(days).map(labels)).toEqual([
+            { text: '2023', children: [{ text: 'April', children: [leaf('24')] }] },
+        ]);
         expect(values.map(({ text, rows }) => [text, rows])).toEqual([
             ['09:30', [2, 4]],
             ['25:30:00', [3]],

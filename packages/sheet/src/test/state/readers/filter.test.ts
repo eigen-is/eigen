@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
+import type { Span } from '@workspace/lib/sheets/ops';
 import { shownFilterRect } from '../../../state/modules/filter';
-import { getFilterColumnColors, getFilterColumnValues } from '../../../state/modules/filter-menu';
+import type { FilterEntry } from '../../../state/modules/filter-menu';
+import { dateTree, getFilterColumnColors, getFilterColumnValues, rowsToHide } from '../../../state/modules/filter-menu';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
 
@@ -65,40 +67,42 @@ describe('the filter menu reads the book', () => {
                 },
             }),
         );
-        const { values, valuesUncheck } = getFilterColumnValues(ctx, 0, 0, 6);
-        expect(values.map(({ text, rows }) => [text, rows])).toEqual([
-            ['1.00', [1, 3, 5]],
-            ['09:30', [2, 4]],
-            ['2.00', [6]],
+        const { values } = getFilterColumnValues(ctx, 0, 0, 6);
+        expect(values.map(({ text, rows, tick }) => [text, rows, tick])).toEqual([
+            ['1.00', [1, 3, 5], 'indeterminate'],
+            ['09:30', [2, 4], true],
+            ['2.00', [6], true],
         ]);
-        expect(valuesUncheck).toEqual([values[0].key]);
     });
 
-    test('unchecking a shown value hides every row that shows it, the number and the text alike', () => {
+    test('a number and a text that show alike are one value, and a blank is not the text null', () => {
         const ctx = bookContext(
             workbookOf({
                 cells: { A1: 'n', A2: 1, A3: { v: '1' }, A4: 'null', A6: 1 },
                 records: { filter: { f: { rect: [0, 0, 5, 0] } } },
             }),
         );
-        const { values, valueRowMap } = getFilterColumnValues(ctx, 0, 0, 5);
-        expect(values.map(({ key, text }) => [text, valueRowMap[key]])).toEqual([
-            ['1', [1, 2, 5]],
-            ['null', [3]],
-            ['(Null)', [4]],
+        const { values } = getFilterColumnValues(ctx, 0, 0, 5);
+        expect(values.map(({ key, text, rows }) => [key, text, rows])).toEqual([
+            ['"1"', '1', [1, 2, 5]],
+            ['"null"', 'null', [3]],
+            ['null', '(Null)', [4]],
         ]);
     });
 
     test("a column's values list what shows, dates by year, month and day, and the rows its own filter hides", () => {
-        const { values, valuesUncheck, dates } = getFilterColumnValues(filtered(), 0, 0, 5);
-        expect(values.map(({ text }) => text)).toEqual(['5', '50%', '#DIV/0!']);
-        expect(valuesUncheck).toEqual([values[0].key]);
-        expect(dates.map(({ text, children }) => [text, children[0].text, children[0].children[0].text])).toEqual([
-            ['2023', 'March', '15'],
+        const { values, days } = getFilterColumnValues(filtered(), 0, 0, 5);
+        expect(values.map(({ text, tick }) => [text, tick])).toEqual([
+            ['5', false],
+            ['50%', true],
+            ['#DIV/0!', true],
         ]);
+        expect(
+            dateTree(days).map(({ text, children }) => [text, children[0].text, children[0].children[0].text]),
+        ).toEqual([['2023', 'March', '15']]);
     });
 
-    test("the rows other columns hide stay out, and its own column's spans uncheck the values on them", () => {
+    test("the rows other columns hide stay out, and its own column's spans untick the values on them", () => {
         const ctx = bookContext(
             workbookOf({
                 cells: { A1: 'n', A2: 1, A3: 2, A4: 3, A5: 4, A6: 5, A7: 6, A8: 7 },
@@ -119,19 +123,24 @@ describe('the filter menu reads the book', () => {
                 },
             }),
         );
-        const { values, valuesUncheck } = getFilterColumnValues(ctx, 0, 0, 7);
-        expect(values.flatMap(({ rows }) => rows)).toEqual([1, 4, 5, 6]);
-        expect(valuesUncheck).toEqual([values[0].key, values[2].key]);
+        const { values, hidden } = getFilterColumnValues(ctx, 0, 0, 7);
+        expect(values.map(({ rows, tick }) => [rows, tick])).toEqual([
+            [[1], false],
+            [[4], true],
+            [[5], false],
+            [[6], true],
+        ]);
+        expect(hidden).toEqual([1, 5]);
     });
 
-    test('the colors list each fill and text color, unchecked only where the filter of its own column hides a row', () => {
+    test('the colors list each fill and text color, partly ticked where the filter of its own column hides some of its rows', () => {
         const { bgColors, fcColors } = getFilterColumnColors(filtered(), 0, 0, 5);
-        expect(bgColors.map(({ color, checked, rows }) => [color, checked, rows])).toEqual([
-            ['#ffffff', false, [1, 3, 4, 5]],
+        expect(bgColors.map(({ color, tick, rows }) => [color, tick, rows])).toEqual([
+            ['#ffffff', 'indeterminate', [1, 3, 4, 5]],
             ['#ff0000', true, [2]],
         ]);
-        expect(fcColors.map(({ color, checked }) => [color, checked])).toEqual([
-            ['#000000', false],
+        expect(fcColors.map(({ color, tick }) => [color, tick])).toEqual([
+            ['#000000', 'indeterminate'],
             ['#00ff00', true],
         ]);
     });
@@ -179,5 +188,65 @@ describe('the filter menu reads the book', () => {
         const columns = ctx.visibledatacolumn.length;
         expect(rows).toBeLessThan(GRID_ROWS);
         expect(shownFilterRect(ctx)).toEqual([2, 1, rows - 1, columns - 1]);
+    });
+});
+
+// apple, apple, pear, plum, fig and pear on rows 1 to 6, yellow on 1, 3 and 5, with the rows of `hidden` hidden by the
+// column's own filter. The text of row 4 is red.
+function fruit(hidden: number[]) {
+    return bookContext(
+        workbookOf({
+            cells: { A1: 'Fruit', A2: 'apple', A3: 'apple', A4: 'pear', A5: 'plum', A6: 'fig', A7: 'pear' },
+            looks: [
+                ['A2', { bg: '#ffff00' }],
+                ['A4', { bg: '#ffff00' }],
+                ['A5', { fc: '#ff0000' }],
+                ['A6', { bg: '#ffff00' }],
+            ],
+            records: {
+                filter: { f: { rect: [0, 0, 6, 0] } },
+                filterColumn: { k: { filter: 'f', column: 0, rows: hidden.map((row): Span => [row, row]) } },
+            },
+        }),
+    );
+}
+
+// The rows an Apply hides after the user changed the ticks of the entries `changes` names.
+function hiddenAfter<E extends FilterEntry>(
+    entries: E[],
+    hidden: number[],
+    nameOf: (entry: E) => string,
+    changes: Record<string, boolean>,
+) {
+    const ticks = new Map(entries.map((entry) => [entry.key, changes[nameOf(entry)] ?? entry.tick]));
+    return rowsToHide(entries, hidden, ticks).toSorted((a, b) => a - b);
+}
+
+describe('the rows an Apply hides', () => {
+    test.each<[string, number[], Record<string, boolean>, number[]]>([
+        ['nothing changed', [2, 4, 6], {}, [2, 4, 6]],
+        ['pear unticked', [2, 4, 6], { pear: false }, [2, 3, 4, 6]],
+        ['apple ticked', [2, 4, 6], { apple: true }, [4, 6]],
+        ['all ticked', [2, 4, 6], { apple: true, pear: true, plum: true, fig: true }, []],
+    ])('by values, %s', (_, hiddenNow, changes, expected) => {
+        const { values, hidden } = getFilterColumnValues(fruit(hiddenNow), 0, 0, 6);
+        expect(hiddenAfter(values, hidden, ({ text }) => text, changes)).toEqual(expected);
+    });
+
+    // A row has a fill and a text color, and one of the two unticked hides it.
+    test.each<[string, number[], Record<string, boolean>, number[]]>([
+        ['nothing changed after plum was hidden by its value', [4], {}, [4]],
+        ['white ticked after white was hidden, the red text on it still unticked', [2, 4, 6], { '#ffffff': true }, [4]],
+        ['white and red ticked', [2, 4, 6], { '#ffffff': true, '#ff0000': true }, []],
+        ['yellow unticked', [4], { '#ffff00': false }, [1, 3, 4, 5]],
+    ])('by colors, %s', (_, hiddenNow, changes, expected) => {
+        const { bgColors, fcColors, hidden } = getFilterColumnColors(fruit(hiddenNow), 0, 0, 6);
+        expect(hiddenAfter([...bgColors, ...fcColors], hidden, ({ color }) => color, changes)).toEqual(expected);
+    });
+
+    test('an entry the menu never listed keeps the state of each of its rows', () => {
+        const { values, hidden } = getFilterColumnValues(fruit([2, 4]), 0, 0, 6);
+        const ticks = new Map([['"plum"', true]]);
+        expect(rowsToHide(values, hidden, ticks)).toEqual([2]);
     });
 });

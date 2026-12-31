@@ -1,5 +1,6 @@
 // The filter menu a filtered column's header button opens: its footer says Apply, which hides the rows whose values or
 // colors were unticked, where they stand at Apply, and closes the menu, and Cancel closes it with the filter as it was.
+// A tick nobody changed keeps its rows as they are, and a box whose rows are partly hidden says so.
 // Its sort rows sort the rows under the header by the column, and Clear filter takes the filter away and closes it.
 // Its search box narrows the values and the tree of dates. As the menu closes the grid takes the keys again, unless
 // something else took the focus.
@@ -16,7 +17,9 @@ const { renderSheetDialog } = await import('../sheet-dialog');
 const { FilterMenu } = await import('../../../components/ContextMenu/FilterMenu');
 const { applyOps } = await import('../../../engine/book/apply-ops');
 const { workbookOf } = await import('../../book');
-const { bookContext } = await import('../../state/factories/book-context');
+const { answeredLater, bookContext } = await import('../../state/factories/book-context');
+type Workbook = import('../../../engine/book/workbook').Workbook;
+type Context = import('../../../state').Context;
 type SheetSpec = import('../../book').SheetSpec;
 type Op = import('@workspace/lib/sheets/ops').Op;
 type Span = import('@workspace/lib/sheets/ops').Span;
@@ -41,7 +44,31 @@ const SEARCHED: SheetSpec = {
     records: { filter: { f: { rect: [0, 0, 7, 0] } } },
 };
 
-const openFilterMenu = async (spec: SheetSpec = FRUIT) => {
+// The fills of A2, A4 and A6 are yellow, and the filter by color left only them in view.
+const YELLOW: SheetSpec = {
+    cells: { A1: 'Fruit', A2: 'apple', A3: 'apple', A4: 'pear', A5: 'plum', A6: 'fig', A7: 'pear' },
+    looks: [
+        ['A2', { bg: '#ffff00' }],
+        ['A4', { bg: '#ffff00' }],
+        ['A6', { bg: '#ffff00' }],
+    ],
+    records: {
+        filter: { f: { rect: [0, 0, 6, 0] } },
+        filterColumn: {
+            k: {
+                filter: 'f',
+                column: 0,
+                rows: [
+                    [2, 2],
+                    [4, 4],
+                    [6, 6],
+                ],
+            },
+        },
+    },
+};
+
+const openFilterMenu = async (spec: SheetSpec = FRUIT, extra?: (workbook: Workbook) => Partial<Context>) => {
     const workbook = workbookOf(spec);
     const { book, currentSheetId, visibledatarow, visibledatacolumn } = bookContext(workbook);
     const menu = await renderSheetDialog(
@@ -53,26 +80,38 @@ const openFilterMenu = async (spec: SheetSpec = FRUIT) => {
             visibledatarow,
             visibledatacolumn,
             filterContextMenu: { x: 0, y: 0, col: 0 },
+            ...extra?.(workbook),
         },
         () => createElement(FilterMenu),
     );
-    // A peer's row inserted above `row`, landed on the book while the menu stays open.
+    // A peer's edits, landed on the book while the menu stays open.
     const peerInsertsRow = (row: number) =>
         applyOps(workbook, [{ kind: 'lines', sheet: currentSheetId, rows: true, insert: true, spans: [[row, row]] }]);
-    return { ...menu, peerInsertsRow };
+    const peerTypes = (row: number, value: string) =>
+        applyOps(workbook, [{ kind: 'input', sheet: currentSheetId, cells: [[row, 0, { v: value }]] }]);
+    // The version of the book the grid draws after a peer's edit.
+    const drawAgain = () =>
+        menu.setContext((ctx) => {
+            ctx.book = bookContext(workbook).book;
+        });
+    return { ...menu, peerInsertsRow, peerTypes, drawAgain };
 };
 
 const button = (label: string) =>
     [...document.querySelectorAll<HTMLButtonElement>('[data-slot="popover-content"] button')].find(
         (b) => b.textContent === label,
     );
-const untick = (text: string) =>
-    act(async () =>
-        [...document.querySelectorAll('[data-slot="popover-content"] label')]
-            .find((label) => label.textContent?.startsWith(text))
-            ?.querySelector<HTMLElement>('[role="checkbox"]')
-            ?.click(),
-    );
+const labels = () => [...document.querySelectorAll('[data-slot="popover-content"] label')];
+const boxIn = (label: Element | undefined) => label?.querySelector<HTMLElement>('[role="checkbox"]');
+const valueBox = (text: string) => boxIn(labels().find((label) => label.textContent?.startsWith(text)));
+const colorBox = (hex: string) =>
+    boxIn(labels().find((label) => label.querySelector('span')?.getAttribute('style')?.includes(hex)));
+const click = (box: HTMLElement | null | undefined) => act(async () => box?.click());
+const openColors = () => click(button('Filter by color'));
+// The colors' popover opens last, so its Apply is the last one.
+const applyColors = () =>
+    click([...document.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.textContent === 'Apply').at(-1));
+const ticked = (box: HTMLElement | null | undefined) => box?.getAttribute('aria-checked');
 const filtered = (rows: Span[]): Op[][] => [
     [
         {
@@ -95,7 +134,7 @@ test('Cancel closes the menu and filters nothing', async () => {
 
 test('Apply hides the rows of the unticked values on its column and closes the menu', async () => {
     const menu = await openFilterMenu();
-    await untick('pear');
+    await click(valueBox('pear'));
     await act(async () => button('Apply')?.click());
     expect(menu.applied()).toEqual(filtered([[2, 2]]));
     expect(menu.context().filterContextMenu).toBeUndefined();
@@ -103,7 +142,7 @@ test('Apply hides the rows of the unticked values on its column and closes the m
 
 test('Apply hides an unticked value where it stands then, after a peer inserts a row above it', async () => {
     const menu = await openFilterMenu();
-    await untick('pear');
+    await click(valueBox('pear'));
     menu.peerInsertsRow(1);
     await act(async () => button('Apply')?.click());
     expect(menu.applied()).toEqual(filtered([[3, 3]]));
@@ -111,15 +150,93 @@ test('Apply hides an unticked value where it stands then, after a peer inserts a
 
 test('Apply of a color hides its rows where they stand then, after a peer inserts a row above them', async () => {
     const menu = await openFilterMenu({ ...FRUIT, looks: [['A3', { bg: '#ff0000' }]] });
-    await act(async () => button('Filter by color')?.click());
-    const red = [...document.querySelectorAll('[data-slot="popover-content"] label')].find((label) =>
-        label.querySelector<HTMLElement>('span')?.getAttribute('style')?.includes('#ff0000'),
-    );
-    await act(async () => red?.querySelector<HTMLElement>('[role="checkbox"]')?.click());
+    await openColors();
+    await click(colorBox('#ff0000'));
     menu.peerInsertsRow(1);
-    const apply = [...document.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.textContent === 'Apply');
-    await act(async () => apply.at(-1)?.click());
+    await applyColors();
     expect(menu.applied()).toEqual(filtered([[3, 3]]));
+});
+
+test('Apply of the values unchanged keeps the rows a filter by color left, where a peer moved them to', async () => {
+    const menu = await openFilterMenu(YELLOW);
+    expect(['apple', 'pear', 'plum', 'fig'].map((text) => ticked(valueBox(text)))).toEqual([
+        'mixed',
+        'mixed',
+        'false',
+        'true',
+    ]);
+    menu.peerInsertsRow(3);
+    await click(button('Apply'));
+    expect(menu.applied()).toEqual(
+        filtered([
+            [2, 2],
+            [5, 5],
+            [7, 7],
+        ]),
+    );
+});
+
+test('a click ticks a partly ticked value, and Check all takes the filter off the column', async () => {
+    const menu = await openFilterMenu(YELLOW);
+    await click(valueBox('pear'));
+    expect(ticked(valueBox('pear'))).toBe('true');
+    await click(button('Check all'));
+    await click(button('Apply'));
+    expect(menu.applied()).toEqual([[{ kind: 'record', sheet: 's1', type: 'filterColumn', id: 'k' }]]);
+});
+
+test('Apply of the colors unchanged keeps the rows a filter by values hid', async () => {
+    const plum = { k: { filter: 'f', column: 0, rows: [[4, 4]] satisfies Span[] } };
+    const menu = await openFilterMenu({ ...YELLOW, records: { ...YELLOW.records, filterColumn: plum } });
+    await openColors();
+    expect(ticked(colorBox('#ffffff'))).toBe('mixed');
+    await applyColors();
+    expect(menu.applied()).toEqual(filtered([[4, 4]]));
+});
+
+test("a color's tick stays as a peer's edit has the colors read again", async () => {
+    const menu = await openFilterMenu({ ...FRUIT, looks: [['A3', { bg: '#ff0000' }]] });
+    await openColors();
+    await click(colorBox('#ff0000'));
+    menu.peerTypes(3, 'plum');
+    await menu.drawAgain();
+    expect(ticked(colorBox('#ff0000'))).toBe('false');
+    await applyColors();
+    expect(menu.applied()).toEqual(filtered([[2, 2]]));
+});
+
+test('Apply while a rule still works out the colors leaves the filter as it is', async () => {
+    const menu = await openFilterMenu(
+        {
+            cells: { A1: 'n', A2: 1, A3: 0, A4: 1 },
+            records: {
+                filter: { f: { rect: [0, 0, 3, 0] } },
+                filterColumn: { k: { filter: 'f', column: 0, rows: [[2, 2]] } },
+                conditionalFormat: {
+                    r: {
+                        type: 'default',
+                        order: 'a0',
+                        look: { bg: '#ff0000' },
+                        conditionName: 'formula',
+                        conditionValue: ['=RC>0'],
+                        ranges: [[0, 0, 3, 0]],
+                    },
+                },
+            },
+        },
+        (workbook) => ({ rules: answeredLater(workbook) }),
+    );
+    await nextTask();
+    await menu.setContext((ctx) => {
+        ctx.rules = ctx.rules.next();
+    });
+    await openColors();
+    await click(colorBox('#ff0000'));
+    // A value changed, and the rule's answers for it are still on their way.
+    menu.context().rules.forget([['s1', [2, 0, 2, 0]]]);
+    await applyColors();
+    expect(menu.applied()).toEqual([]);
+    expect(menu.context().filterContextMenu).toBeUndefined();
 });
 
 test('Apply of an unticked date hides its row where it stands then, after a peer inserts a row above it', async () => {
