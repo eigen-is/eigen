@@ -49,4 +49,4 @@ To filter by a rule instead, click **Filter by condition**, pick one such as **G
 
 Open the **Data** menu and click **Clear filter**. The arrows disappear and every row the filter hid comes back.
 
-To clear one column's filter, open its dropdown, leave the search box empty, click **Check all**, and click **Apply**.
+To clear one column's filter, open its dropdown, leave the search box empty, click **Check all**, and click **Apply**. If the column has a condition, those two do nothing until you pick **None** under **Filter by condition**: do that first, then click **Check all** and **Apply**.
