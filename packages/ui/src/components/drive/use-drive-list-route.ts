@@ -8,6 +8,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { openDocument } from '@workspace/lib/api';
 import { useAuth } from '@workspace/lib/auth';
 import { isInlineEditable } from '@workspace/lib/constants/preview';
+import { fileActionsFor } from '@workspace/lib/file-actions';
 import { subjectFromPath } from '@workspace/lib/file-subject';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { isDocumentType, isFolderType } from '@workspace/lib/types/drive';
@@ -16,7 +17,6 @@ import type { DetailHistoryOptions } from '../../hooks/use-detail-history';
 import { useDetailHistory } from '../../hooks/use-detail-history';
 import { useLayout } from '../layout/app/layout-context';
 import { usePreview } from '../preview-provider';
-import { useDriveQuickLook } from './use-drive-quick-look';
 
 type UseDriveListRouteOptions = {
     // The view's own capabilities: the preview's convert rows need somewhere to write.
@@ -58,7 +58,6 @@ export function useDriveListRoute({
     const { user } = useAuth();
     const { isMobile } = useLayout();
     const { openPreview, updatePreview, isPreviewOpen } = usePreview();
-    const onQuickLook = useDriveQuickLook(capabilities.canWrite);
     const detail = useDetailHistory<DrivePath>(pid !== undefined, setSelectedItem);
 
     const subjectOf = (path: DrivePath) => subjectFromPath(path, capabilities.canWrite);
@@ -74,6 +73,14 @@ export function useDriveListRoute({
             navigate({ to: editorPath });
         } else {
             openPreview(subjectOf(path), sortedSiblings.map(subjectOf));
+        }
+    };
+
+    // Space is the menu's Quick preview row, so it previews only what that row offers: never a folder.
+    const onQuickLook = (path: DrivePath, sortedSiblings: readonly DrivePath[]) => {
+        const subject = subjectOf(path);
+        if (fileActionsFor(subject).some((action) => action.id === 'quick-look')) {
+            openPreview(subject, sortedSiblings.map(subjectOf));
         }
     };
 

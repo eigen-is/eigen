@@ -1,6 +1,7 @@
 // What a row of a Drive listing opens, through the layout and the route wiring together. The full-screen preview pages
-// through the files in the order the list draws them, not the server's, whether a second click or the row menu's Open
-// opened it. On a phone the first tap opens a folder or a document, and a file's details. No test signs in, so the viewer is a visitor.
+// through the files in the order the list draws them, not the server's, whether a second click, Space or the row
+// menu's Open opened it. On a phone the first tap opens a folder or a document, and a file's details. No test signs in,
+// so the viewer is a visitor.
 import { afterAll, beforeEach, expect, mock, spyOn, test } from 'bun:test';
 import { present } from '@workspace/lib/test/present';
 import type { DrivePath } from '@workspace/lib/types/drive';
@@ -161,6 +162,20 @@ test("a visitor's Open on a text file previews it among the others in the order 
     );
     await act(async () => present(menuRow, 'the Open row').click());
     expect(previews()).toEqual([['note.txt', LIST_ORDER]]);
+});
+
+test('Space previews a file or a document among the others in the order of the list, and never a folder', async () => {
+    await open();
+    for (const name of ['Plans', 'b.zip', 'Report']) {
+        await click(name);
+        await act(async () => {
+            rowOf(name).dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+        });
+    }
+    expect(previews()).toEqual([
+        ['b.zip', LIST_ORDER],
+        ['Report', LIST_ORDER],
+    ]);
 });
 
 test('on a phone a tapped folder or document opens, and a tapped file opens its details', async () => {
