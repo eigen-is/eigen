@@ -403,7 +403,7 @@ describe('splitText', () => {
         const { ctx, apply, batches } = writerGrid({ cells: { A1: 'a,b', A2: 'c,d,e' } });
         select(ctx, 'A1:A2');
         splitText(ctx, apply, ',', 2);
-        expect([batches, ctx.warning]).toEqual([[], 'These cells changed. Split them again.']);
+        expect([batches, ctx.warning]).toEqual([[], 'These cells changed, so nothing was split. Try again.']);
     });
 
     test('pieces that would pass the last column are refused, with the reason', () => {
@@ -573,6 +573,17 @@ describe('replaceCells', () => {
         expect(replaceIn(value, fa, query, '7')).toEqual([0, value, shown]);
     });
 
+    test('a number left alone is told, beside the cells that are replaced', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: 0.12345, A2: 'v2' }, looks: [['A1', { fa: '0%' }]] });
+        const cells = [0, 1].map((r) => ({ sheetId: 's1', r, c: 0 }));
+        expect(replaceCells(ctx, apply, cells, '2', '3', opts, false)).toBe(1);
+        expect([sheet().value(0, 0), sheet().value(1, 0), ctx.warning]).toEqual([
+            0.12345,
+            'v3',
+            "Some dates and numbers can't be replaced. Edit them in the cell.",
+        ]);
+    });
+
     test.each([
         ['yyyy-MM-dd', juneFifteenth(2024), '2024', '2025', juneFifteenth(2025), '2025-06-15'],
         ['d MMM yyyy', juneFifteenth(2024), '15', '16', juneFifteenth(2024) + 1, '16 Jun 2024'],
@@ -588,10 +599,7 @@ describe('replaceCells', () => {
         ['@', '2024', '4', '5', '2025', '2025'],
         ['General', true, 'TRUE', 'FALSE', false, 'FALSE'],
     ])('a value whose text is all of it stays its kind: %p, %p', (fa, value, query, replacement, held, shown) => {
-        const [count, now, display] = replaceIn(value, fa, query, replacement);
-        expect([count, display]).toEqual([1, shown]);
-        if (typeof held === 'number') expect(now).toBeCloseTo(held, 9);
-        else expect(now).toBe(held);
+        expect(replaceIn(value, fa, query, replacement)).toEqual([1, held, shown]);
     });
 
     test.each([

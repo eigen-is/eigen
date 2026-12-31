@@ -18,6 +18,7 @@ const { SLOW_RULE_FILTER } = await import('../../../state/modules/filter-menu');
 const { answeredLater } = await import('../../state/factories/book-context');
 const { workbookOf } = await import('../../book');
 const { bookParams } = await import('./book-params');
+type InputOp = import('@workspace/lib/sheets/ops').InputOp;
 type SheetSpec = import('../../book').SheetSpec;
 type Context = import('../../../state').Context;
 type ReactNode = import('react').ReactNode;
@@ -111,6 +112,11 @@ test('Split text does not ask about a value beside a row it leaves as it is', as
     await tickComma();
     await dialog.click('Apply');
     expect(dialog.dialogs()).toHaveLength(0);
+    const cells: InputOp['cells'] = [
+        [0, 0, { v: 'a' }],
+        [0, 1, { v: 'b' }],
+    ];
+    expect(dialog.applied()).toEqual([[{ kind: 'input', sheet: 's1', cells }]]);
 });
 
 test("Custom number formats open on the anchor cell's format and preview its value", async () => {

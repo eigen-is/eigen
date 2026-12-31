@@ -29,7 +29,8 @@ import { deleteFloatingObject } from './objects';
 import { typeCell, typedCells } from './typing';
 
 const FILTERED_MOVE = 'Cells in rows a filter hides cannot be moved. Clear the filter first.';
-const CHANGED_SPLIT = 'These cells changed. Split them again.';
+const CHANGED_SPLIT = 'These cells changed, so nothing was split. Try again.';
+const NOT_REPLACED = "Some dates and numbers can't be replaced. Edit them in the cell.";
 
 // The walk back over blanks for numbers to sum gives up past this many blank cells.
 const MOST_BLANKS = 40;
@@ -138,9 +139,8 @@ export function splitText(ctx: Context, apply: Apply, pattern: string, width: nu
     else apply([...unmerged, ...ops]);
 }
 
-// Replace rewrites every occurrence of the query in each of `cells` that still matches it, on any sheet, as one batch,
-// and answers how many cells it rewrote. A formula is left alone, as in Excel and Google Sheets, and so is a number whose
-// text does not read back as that number. A styled text keeps its styles.
+// Replaces the query in each of `cells` that still holds it, on any sheet, and answers how many cells it rewrote. It
+// leaves a formula alone, and also a number its text would not give back.
 export function replaceCells(
     ctx: Context,
     apply: Apply,
@@ -160,7 +160,11 @@ export function replaceCells(
         if (!sheet || sheet.hasFormula(r, c)) continue;
         const text = matchText(sheet, r, c);
         const replaced = text.replace(regex, rewrite);
-        if (replaced === text || !rewritable(sheet, r, c)) continue;
+        if (replaced === text) continue;
+        if (!rewritable(sheet, r, c)) {
+            ctx.warning = NOT_REPLACED;
+            continue;
+        }
         const held = sheet.content(r, c);
         // A text that would read as something else, such as 007 from a file, stays a text.
         const quoted =

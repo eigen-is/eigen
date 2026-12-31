@@ -1,7 +1,7 @@
-// The in-cell editor's opening and end. It opens in one step inside the opener's recipe, the position, the editor's text
-// with the formula bar's copy of it and the caret, so nothing is left for a render to finish. Every opener comes here,
-// such as a typed key, a double click or Insert function, so a read-only grid refuses them all here. It loads the cell
-// only as it opens: from then on the text is the person's, whatever a peer does to the cell or its row.
+// The in-cell editor's opening and end. Every opener comes here, such as a typed key, a double click or Insert function,
+// so a read-only grid refuses them all in one place. The editor loads the cell only as it opens: from then on the text
+// is the person's, whatever a peer does to the cell or its row. This file also says how a value is written to be typed
+// back, such as a text behind a quote, and Replace and Split text use that quote rule for what they write.
 
 import { formatKind, numberDisplay } from '@workspace/formula/format';
 import { escapeHtml } from '@workspace/lib/html';
@@ -79,8 +79,8 @@ export function cellTextHtml(sheet: Sheet, r: number, c: number): string {
     return formula === null ? escapeHtml(cellEditText(sheet, r, c)) : functionHTMLGenerate(formula);
 }
 
-// The text a value is edited as, which typed back is that value: a date or a time in full where the grid shows less, and
-// a quote before a text typed behind one. A rich text reads no quote.
+// The text a value is edited as, which typed back is that value. A date or a time is in full where the grid shows less,
+// and a text typed behind a quote or starting with an apostrophe gets the quote. A rich text reads none.
 export function cellEditText(sheet: Sheet, r: number, c: number): string {
     const value = sheet.value(r, c);
     if (typeof value === 'string') {
