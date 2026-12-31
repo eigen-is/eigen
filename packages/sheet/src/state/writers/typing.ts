@@ -55,27 +55,29 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
         else ctx.warning = CELL_GONE;
         return typed === '';
     }
-    const loaded = loadedContent(ctx, look);
-    if (!isEqual(typed, loaded)) {
-        // Runs are never read as a number, so with their looks taken off they stay the text they were, and a text
+    const loaded = loadedEditor(ctx);
+    if (!loaded || !isEqual(typed, editorContent(loaded, look))) {
+        let text = typed;
+        // Runs open as spans with no quote, so with their looks taken off they stay the text they were, and a text
         // keeps an apostrophe of its own.
-        const text =
-            typeof typed === 'string' && Array.isArray(loaded)
-                ? quotedText(sheet, row, column, typed, typed === textOf(loaded) && readsAsOther(typed))
-                : typed;
+        if (typeof typed === 'string' && loaded?.querySelector('span')) {
+            const before = editorText(loaded);
+            const kept = typed === before && readsAsOther(typed);
+            if (kept || before.startsWith("'")) text = quotedText(sheet, row, column, typed, kept);
+        }
         if (!typeCell(ctx, apply, row, column, text)) return false;
     }
     closeCellEditor(ctx);
     return true;
 }
 
-// What the editor opened with, or nothing where a typed key opened it. It is read in the cell's look of now, as a peer
-// can change that.
-function loadedContent(ctx: Context, look: CellStyle): string | Run[] | undefined {
+// The editor as it opened, or nothing where a typed key opened it. It is read in the cell's look of now, as a peer can
+// change that.
+function loadedEditor(ctx: Context): HTMLElement | undefined {
     if (ctx.editingCellLoaded === undefined) return undefined;
     const loaded = document.createElement('div');
     loaded.innerHTML = ctx.editingCellLoaded;
-    return editorContent(loaded, look);
+    return loaded;
 }
 
 // What an editor holds: runs where some of its text has a look of its own, else the text.

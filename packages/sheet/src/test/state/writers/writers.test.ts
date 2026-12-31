@@ -697,18 +697,28 @@ describe('commitEdit', () => {
     test('a text that starts with an apostrophe keeps it, plain and rich, and a quote typed before it is none of it', () => {
         const { ctx, apply, sheet, batches } = grid({
             id: 'S',
-            cells: { A1: "'s-Hertogenbosch", A2: { s: [{ v: "'t " }, { v: 'Hart', bl: 1 }] } },
+            cells: {
+                A1: "'s-Hertogenbosch",
+                A2: { s: [{ v: "'t " }, { v: 'Hart', bl: 1 }] },
+                A3: { s: [{ v: "'s-" }, { v: 'Hertogenbosch' }] },
+            },
         });
-        for (const row of [0, 1]) {
+        for (const row of [0, 1, 2]) {
             open(ctx, row, 0);
             commitEdit(ctx, apply);
         }
         expect(batches).toEqual([]);
+        open(ctx, 2, 0).append(' 2');
+        commitEdit(ctx, apply);
         editing(ctx, 1, 0, "'t <b>Hart</b> 2");
         commitEdit(ctx, apply);
         editing(ctx, 0, 0, "''s-<b>Hertogenbosch</b>");
         commitEdit(ctx, apply);
-        expect([0, 1].map((row) => sheet().value(row, 0))).toEqual(["'s-Hertogenbosch", "'t Hart 2"]);
+        expect([0, 1, 2].map((row) => sheet().value(row, 0))).toEqual([
+            "'s-Hertogenbosch",
+            "'t Hart 2",
+            "'s-Hertogenbosch 2",
+        ]);
     });
 
     const link = { type: 'webpage', address: 'https://eigen.is' } as const;
@@ -828,7 +838,9 @@ describe('commitEdit', () => {
         ['a text that starts with an apostrophe', "'tis", "'tis", "'tis"],
         ['an apostrophe with text typed after it', "'tis", "'tis so", "'tis so"],
         ['an apostrophe whose styled word is deleted', "'s Hertog", "'s", "'s"],
+        ['a number and an empty line', '007\n', '007\n<br>', '007\n'],
         ['a number with a digit typed after it, which is read', '007', '0078', 78],
+        ['a number typed over it behind a quote, which is none of it', 'Total 5', "'007", '007'],
     ])('rich text with all its styling taken off stays the text it was: %s', (_, held, left, value) => {
         const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: { s: [{ v: held, bl: 1 }] } } });
         open(ctx, 0, 0).innerHTML = left;
