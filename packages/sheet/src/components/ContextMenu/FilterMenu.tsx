@@ -175,7 +175,6 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
 
     const found = useMemo(() => foundEntries(data, query), [data, query]);
     const tree = useMemo(() => dateTree(found.days), [found]);
-    const foundList = [...found.values, ...found.days];
     const colorLists = [
         { title: 'Filter by cell color', colors: filterColors.bgColors },
         { title: 'Filter by font color', colors: filterColors.fcColors },
@@ -187,8 +186,14 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
 
     const toggleFold = (key: string) => setFolded((prev) => prev.symmetricDifference(new Set([key])));
 
+    // What is typed now, which the list shows only after the delay.
+    const foundNow = () => {
+        const { values, days } = foundEntries(data, searchText);
+        return [...values, ...days];
+    };
+
     const inverse = () => {
-        const [ticked, others] = partition(foundList, (entry) => tickOf(entry) === true);
+        const [ticked, others] = partition(foundNow(), (entry) => tickOf(entry) === true);
         change(ticked, false);
         change(others, true);
     };
@@ -404,7 +409,7 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
                             <button
                                 type="button"
                                 className="underline-offset-2 hover:underline"
-                                onClick={() => change(foundList, true)}
+                                onClick={() => change(foundNow(), true)}
                             >
                                 Check all
                             </button>
@@ -412,7 +417,7 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
                             <button
                                 type="button"
                                 className="underline-offset-2 hover:underline"
-                                onClick={() => change(foundList, false)}
+                                onClick={() => change(foundNow(), false)}
                             >
                                 Clear
                             </button>

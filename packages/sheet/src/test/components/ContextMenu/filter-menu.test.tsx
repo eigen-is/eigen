@@ -369,10 +369,12 @@ test.each([
     expect(Object.fromEntries(shown)).toEqual(boxes);
 });
 
-const search = async (text: string) => {
+// Types a search and waits until the list shows it. What `meanwhile` does comes before that.
+const search = async (text: string, meanwhile?: () => Promise<unknown>) => {
     jest.useFakeTimers();
     try {
         await type('Filter by values', text);
+        await meanwhile?.();
         await act(async () => void jest.advanceTimersByTime(300));
     } finally {
         jest.useRealTimers();
@@ -419,6 +421,19 @@ test.each([
     await search('2023-04');
     await click(button(label));
     expect(listed('false')).toEqual(found);
+    await search('');
+    expect(listed('false')).toEqual(all);
+});
+
+test.each([
+    ['Check all', ['15']],
+    ['Clear', ['15', 'April', '24', 'Plan 2023-04']],
+    ['Inverse', ['15', 'Plan 2023-04']],
+])('%s right after typing changes what the typed text finds, before the list shows it', async (label, all) => {
+    await openFilterMenu(SEARCHED);
+    await click(field('15'));
+    await click(field('24'));
+    await search('2023-04', () => click(button(label)));
     await search('');
     expect(listed('false')).toEqual(all);
 });
