@@ -15,7 +15,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import { partition, sumBy } from 'es-toolkit';
 import { ChevronDown, ChevronRight, Filter as FilterIcon } from 'lucide-react';
 import type React from 'react';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import type { Context, FilterConditionName, FilterDateNode, FilterEntry, FilterValue } from '../../state';
@@ -123,18 +123,15 @@ const CONDITION_OPTIONS: { value: FilterConditionName | 'none'; label: string }[
     ...FILTER_CONDITION_ITEMS.map(({ name, label }) => ({ value: name, label })),
 ];
 
-// The condition the menu offers under a name, or none: a peer can store any name.
-const conditionNamed = (name: string | undefined) =>
-    FILTER_CONDITION_ITEMS.find((item) => item.name === name)?.name ?? 'none';
-
-// Mounted only while open, so a closed menu reads nothing of the workbook.
+// Mounted only while open, so a closed menu reads nothing of the workbook, and anew for each column: Radix closes the
+// menu a press leaves only on the click, after the press has opened the next column's.
 export const FilterMenu: React.FC = () => {
     const menu = useWorkbook((c) => c.filterContextMenu);
-    return menu ? <OpenFilterMenu filterContextMenu={menu} /> : null;
+    return menu ? <OpenFilterMenu key={menu.col} filterContextMenu={menu} /> : null;
 };
 
 function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<Context['filterContextMenu']> }) {
-    const { getContext, setContext, saveThen } = useContext(WorkbookContext);
+    const { setContext, saveThen } = useContext(WorkbookContext);
     const refocusCellEditor = useCellEditorRefocus();
     const { col } = filterContextMenu;
     const book = useWorkbook((c) => c.book);
@@ -142,7 +139,16 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
     const visibledatarow = useWorkbook((c) => c.visibledatarow);
     const visibledatacolumn = useWorkbook((c) => c.visibledatacolumn);
     const rules = useWorkbook((c) => c.rules);
-    const [data, setData] = useState<ReturnType<typeof getFilterColumnValues>>({ values: [], days: [], hidden: [] });
+    // Read as the menu opens, not at each version of the workbook.
+    const [data] = useState(() => {
+        const rect = shownFilterRect({ book, currentSheetId, visibledatarow, visibledatacolumn });
+        if (!rect) return { values: [], days: [], hidden: [] };
+        return getFilterColumnValues({ book, currentSheetId }, col, rect[0], rect[2]);
+    });
+    const [saved] = useState(() => {
+        const columns = [...(book.sheet(currentSheetId)?.records('filterColumn').values() ?? [])];
+        return columns.find(({ column }) => column === col)?.condition;
+    });
     // Only what the user ticked or unticked, by the entry's key; any other entry shows its tick as read.
     const [changed, setChanged] = useState<ReadonlyMap<string, boolean>>(new Map());
     const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
@@ -154,29 +160,32 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
         hidden: [],
         late: false,
     });
-    const [conditionExpanded, setConditionExpanded] = useState(false);
-    const [conditionName, setConditionName] = useState<FilterConditionName | 'none'>('none');
-    const [conditionValues, setConditionValues] = useState(['', '']);
+    const [conditionExpanded, setConditionExpanded] = useState(saved !== undefined);
+    // A peer can store any name: one the menu does not offer shows as none.
+    const [conditionName, setConditionName] = useState<FilterConditionName | 'none'>(
+        FILTER_CONDITION_ITEMS.find(({ name }) => name === saved?.name)?.name ?? 'none',
+    );
+    const [conditionValues, setConditionValues] = useState([saved?.values[0] ?? '', saved?.values[1] ?? '']);
     const [showSubMenu, setShowSubMenu] = useState(false);
     const subMenuCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     // Bridge the gap between the trigger and the portaled PopoverContent so the cursor
     // can cross the side-offset without unmounting the submenu.
-    const openSubMenu = useCallback(() => {
+    const openSubMenu = () => {
         if (subMenuCloseTimer.current) clearTimeout(subMenuCloseTimer.current);
         setShowSubMenu(true);
-    }, []);
+    };
 
-    const closeSubMenu = useCallback(() => {
+    const closeSubMenu = () => {
         if (subMenuCloseTimer.current) clearTimeout(subMenuCloseTimer.current);
         subMenuCloseTimer.current = setTimeout(() => setShowSubMenu(false), 120);
-    }, []);
+    };
 
-    const close = useCallback(() => {
+    const close = () => {
         setContext((ctx) => {
             ctx.filterContextMenu = undefined;
         });
-    }, [setContext]);
+    };
 
     const found = useMemo(() => foundEntries(data, query), [data, query]);
     const tree = useMemo(() => dateTree(found.days), [found]);
@@ -254,24 +263,6 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
         });
         close();
     };
-
-    useEffect(() => {
-        setSearchText('');
-        setShowSubMenu(false);
-        setChanged(new Map());
-        setFolded(new Set());
-        // The menu reads the workbook as it opens, not at each version.
-        const opened = getContext();
-        const sheet = opened.book.sheet(opened.currentSheetId);
-        const rect = shownFilterRect(opened);
-        if (!rect) return;
-        const columns = [...(sheet?.records('filterColumn').values() ?? [])];
-        const savedCondition = columns.find(({ column }) => column === filterContextMenu.col)?.condition;
-        setData(getFilterColumnValues(opened, filterContextMenu.col, rect[0], rect[2]));
-        setConditionName(conditionNamed(savedCondition?.name));
-        setConditionValues([savedCondition?.values[0] ?? '', savedCondition?.values[1] ?? '']);
-        setConditionExpanded(savedCondition != null);
-    }, [filterContextMenu, getContext]);
 
     // The colors are read again as a cell or a rule's answers change, so the menu offers them once they land.
     useEffect(() => {

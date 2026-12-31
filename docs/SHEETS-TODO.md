@@ -93,8 +93,6 @@ Verified, user-visible, bounded.
 
 - [ ] **A filter menu can't be opened from the keyboard**: the header's button is painted on the canvas, and only a press on it opens the menu (`handleCellAreaMouseDown` in `state/events/mouse-cell.ts`). Alt+Down opens a cell's drop-down list (`openFocusedDropdown` in `state/events/keyboard.ts`) and could open the filter on a header cell. In the menu, **Filter by color** and **Filter by condition** also don't tell a screen reader that they are open. **S**
 
-- [ ] **A press on another filter's button only closes the open filter menu**: the next menu needs a second press. Radix dismisses the open popover late, on the click, which also closes the menu the press just opened (`FilterMenu`, `components/ContextMenu/FilterMenu.tsx`). A press in the formula bar leaves the menu open. **S**
-
 - [ ] **Escape in Filter by color loses the keyboard**: the focus goes to the page, so Tab goes on in the top bar while the filter menu is still open. Its popover opens from an anchor in `FilterMenu`; a `PopoverTrigger` would take the focus back, and tell a screen reader that it is open. **S**
 
 - [ ] **Filter by color opens off screen on a phone**: only a strip of 9 px of its menu shows at the left edge of a 390 px screen. It opens beside the filter menu (`side="right"` on the inner `PopoverContent` in `FilterMenu`), which is as wide as the phone, so there is no room on either side. Unfold the colors inside the menu, as **Filter by condition** does. **S**
