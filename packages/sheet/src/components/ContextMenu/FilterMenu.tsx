@@ -15,7 +15,7 @@ import { cn } from '@workspace/ui/lib/utils';
 import { partition, sumBy } from 'es-toolkit';
 import { ChevronDown, ChevronRight, Filter as FilterIcon } from 'lucide-react';
 import type React from 'react';
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useMemo, useRef, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
 import type { Context, FilterConditionName, FilterDateNode, FilterEntry, FilterValue } from '../../state';
@@ -154,12 +154,12 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
     const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
     const [searchText, setSearchText] = useState('');
     const query = useDebouncedValue(searchText, SEARCH_DELAY_MS);
-    const [filterColors, setFilterColors] = useState<ReturnType<typeof getFilterColumnColors>>({
-        bgColors: [],
-        fcColors: [],
-        hidden: [],
-        late: false,
-    });
+    // The colors are read again as a cell or a rule's answers change, so the menu offers them once they land.
+    const filterColors = useMemo(() => {
+        const rect = shownFilterRect({ book, currentSheetId, visibledatarow, visibledatacolumn });
+        if (!rect) return { bgColors: [], fcColors: [], hidden: [], late: false };
+        return getFilterColumnColors({ book, currentSheetId, rules }, col, rect[0], rect[2]);
+    }, [col, book, currentSheetId, visibledatarow, visibledatacolumn, rules]);
     const [conditionExpanded, setConditionExpanded] = useState(saved !== undefined);
     // A peer can store any name: one the menu does not offer shows as none.
     const [conditionName, setConditionName] = useState<FilterConditionName | 'none'>(
@@ -215,9 +215,8 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
     // The rows below the header sort, by this column.
     const sortData = (ascending: boolean) => {
         saveThen((ctx, _, derive) => {
-            const menu = ctx.filterContextMenu;
             const rect = shownFilterRect(ctx);
-            if (menu && rect) sortRange(ctx, derive, rect, [{ column: menu.col, ascending }], true);
+            if (rect) sortRange(ctx, derive, rect, [{ column: col, ascending }], true);
         });
         close();
     };
@@ -226,24 +225,17 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
     // the values and colors are read again here, as a peer may have moved them since the menu opened.
     const applyFilter = () => {
         saveThen((ctx, apply) => {
-            const menu = ctx.filterContextMenu;
             const sheet = ctx.book.sheet(ctx.currentSheetId);
             const rect = shownFilterRect(ctx);
-            if (!menu || !sheet || !rect) return;
+            if (!sheet || !rect) return;
             const [top, , bottom] = rect;
             if (conditionName === 'none') {
-                const { values, days, hidden } = getFilterColumnValues(ctx, menu.col, top, bottom);
-                filterColumn(ctx, apply, menu.col, rowsToHide([...values, ...days], hidden, changed));
+                const { values, days, hidden } = getFilterColumnValues(ctx, col, top, bottom);
+                filterColumn(ctx, apply, col, rowsToHide([...values, ...days], hidden, changed));
             } else {
                 const values = conditionValues.slice(0, filterConditionArity(conditionName));
                 const condition = { name: conditionName, values };
-                filterColumn(
-                    ctx,
-                    apply,
-                    menu.col,
-                    conditionHiddenRows(sheet, menu.col, top, bottom, condition),
-                    condition,
-                );
+                filterColumn(ctx, apply, col, conditionHiddenRows(sheet, col, top, bottom, condition), condition);
             }
         });
         close();
@@ -251,25 +243,17 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
 
     const applyColors = () => {
         saveThen((ctx, apply) => {
-            const menu = ctx.filterContextMenu;
             const rect = shownFilterRect(ctx);
-            if (!menu || !rect) return;
-            const now = getFilterColumnColors(ctx, menu.col, rect[0], rect[2]);
+            if (!rect) return;
+            const now = getFilterColumnColors(ctx, col, rect[0], rect[2]);
             if (now.late) {
                 ctx.warning = SLOW_RULE_FILTER;
                 return;
             }
-            filterColumn(ctx, apply, menu.col, rowsToHide([...now.bgColors, ...now.fcColors], now.hidden, changed));
+            filterColumn(ctx, apply, col, rowsToHide([...now.bgColors, ...now.fcColors], now.hidden, changed));
         });
         close();
     };
-
-    // The colors are read again as a cell or a rule's answers change, so the menu offers them once they land.
-    useEffect(() => {
-        const rect = shownFilterRect({ book, currentSheetId, visibledatarow, visibledatacolumn });
-        if (!rect) return;
-        setFilterColors(getFilterColumnColors({ book, currentSheetId, rules }, col, rect[0], rect[2]));
-    }, [col, book, currentSheetId, visibledatarow, visibledatacolumn, rules]);
 
     const arity = conditionName === 'none' ? 0 : filterConditionArity(conditionName);
     const valueNames = arity === 2 ? ['Value 1', 'Value 2'] : ['Value'];

@@ -2,6 +2,7 @@
 // the open menu and closes it only on the click, after the grid's mousedown has opened a menu of its own.
 
 import { afterEach, expect, test } from 'bun:test';
+import { present } from '@workspace/lib/test/present';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { nextTask } from '@workspace/ui/test/pointer-press';
 
@@ -26,8 +27,11 @@ async function mount() {
     unmount = grid.unmount;
     // A whole left click on a column's filter button, in the browser's order.
     const pressFilter = async (column: number) => {
-        const button = grid.context().filterOptions?.items.find(({ col }) => col === column);
-        if (!button) throw new Error(`no filter button on column ${column}`);
+        const items = grid.context().filterOptions?.items;
+        const button = present(
+            items?.find(({ col }) => col === column),
+            `a filter button on column ${column}`,
+        );
         const at = { clientX: button.left + 5, clientY: button.top + 5, button: 0 };
         const cellsArea = grid.find('.sheet-cell-table');
         const pointer = (type: string) =>
