@@ -57,8 +57,6 @@ Verified, user-visible, bounded.
 
 - [ ] **Replace and Split text drop an apostrophe at the start of a text**: both type their result (`typedCells` in `state/writers/typing.ts`), which reads a first apostrophe as the mark of a quoted text, so replacing Noord with Zuid in `'s-Hertogenbosch Noord` gives `s-Hertogenbosch Zuid`, and `'007` with 7 replaced by 8 becomes the number 8. A rich text loses one too when its last styled word is deleted. **S**
 
-- [ ] **Split text overlooks merges and filtered rows**: a merge that lies whole in the target passes `refused` (`state/writers/cells.ts`), so splitting `Ada,Lovelace` in a merged A1:B1 puts Lovelace in the covered B1, where nobody sees it. And `splitPieces` (`state/modules/split-column.ts`) counts the rows a filter hides, which `splitText` skips, so a hidden `x,y,z` makes the split too wide and it empties cells beside the rows you see, after **Replace data?**. Refuse a split over a merge, with a notice, and count and preview only the rows that are split. **S**
-
 - [ ] **A merge throws filled cells away without asking**: a merge keeps the block's first value and drops the rest (`mergeCells` in `state/writers/looks.ts`). Google Sheets asks first. Ask only when more than one cell is filled. **S**
 
 - [ ] **By-values checkboxes do nothing while a condition is set**: the filter menu (`FilterMenu` in `components/ContextMenu/FilterMenu.tsx`) shows the value list under a condition, but Apply (`applyFilter`) uses the condition alone. A user unticks values, picks a condition and applies, and the ticks do nothing. Disable or collapse the list while a condition is set. **S**

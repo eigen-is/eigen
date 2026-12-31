@@ -7,7 +7,7 @@ import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
 import { escapeHtml } from '@workspace/lib/html';
 import type { Op, Placed, Rect } from '@workspace/lib/sheets/ops';
-import { sameRect } from '@workspace/lib/sheets/rect';
+import { intersect, sameRect, within } from '@workspace/lib/sheets/rect';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import { cutsMerge, filteredRows, runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
@@ -19,7 +19,7 @@ import { getCellDataValidation, holdsTickBox, isCheckboxChecked } from '../modul
 import { functionCallHtml, plainHtml } from '../modules/formula-editor';
 import { createRangeHighlight } from '../modules/formula-range';
 import { matchText } from '../modules/search-replace';
-import { cellSplitter } from '../modules/split-column';
+import { cellSplitter, splitRows } from '../modules/split-column';
 import { REFUSED } from '../notices';
 import type { Apply } from '../session';
 import type { SearchHighlight } from '../types';
@@ -100,26 +100,39 @@ export function moveCells(ctx: Context, apply: Apply, id: string, from: Rect, to
 }
 
 // Split text: each text of the first selected column cut at the pattern, its pieces written across `width` columns, a
-// short row's rest emptied. A cell of one piece is not written: it can show a rounded number or a formula's result.
+// short row's rest emptied. A cell of one piece is not written: it can show a rounded number or a formula's result. The
+// merges on the rows it writes come apart, and any other merge stays.
 export function splitText(ctx: Context, apply: Apply, pattern: string, width: number): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const selection = ctx.selections?.[0];
     if (!sheet || !selection || !ctx.allowEdit) return;
     const [top, bottom] = selection.row;
     const column = selection.column[0];
-    if (refused(ctx, sheet, [top, column, bottom, column + width - 1])) return;
+    const target: Rect = [top, column, bottom, column + width - 1];
+    if (target[3] >= GRID_COLUMNS) {
+        ctx.warning = REFUSED['grid-end'];
+        return;
+    }
+    const unmerged: Op[] = [];
+    for (const [id, { rect }] of sheet.records('merge')) {
+        const inside = intersect(rect, target);
+        if (!inside || splitRows(sheet, column, inside[0], inside[2]).next().done) continue;
+        if (!within(rect, target)) {
+            ctx.warning = REFUSED['merge-cut'];
+            return;
+        }
+        unmerged.push({ kind: 'record', sheet: sheet.id, type: 'merge', id });
+    }
     const split = cellSplitter(pattern, sheet, column);
     const typed: Placed<string>[] = [];
-    for (const [first, last] of runsOutside(top, bottom, filteredRows(sheet))) {
-        for (const { r } of sheet.values([first, column, last, column])) {
-            const pieces = split(r);
-            if (pieces.length > 1) typed.push([r, column, pieces[0]]);
-            for (let at = 1; at < width; at += 1) typed.push([r, column + at, pieces[at] ?? '']);
-        }
+    for (const row of splitRows(sheet, column, top, bottom)) {
+        const pieces = split(row);
+        if (pieces.length > 1) typed.push([row, column, pieces[0]]);
+        for (let at = 1; at < width; at += 1) typed.push([row, column + at, pieces[at] ?? '']);
     }
     const ops = typedCells(ctx.book, sheet, typed);
     if (typeof ops === 'string') ctx.warning = ops;
-    else apply(ops);
+    else apply([...unmerged, ...ops]);
 }
 
 // Replace rewrites every occurrence of the query in each of `cells` that still matches it, on any sheet, as one batch,

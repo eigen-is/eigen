@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, split text, data, columns]
 related: [sheets/sort-and-filter, sheets/rows-and-columns]
 order: 135
-updated: 2026-12-14
+updated: 2026-12-31
 ---
 
 If one column holds values that belong in several, such as `Ada,Lovelace` in a single cell, split them apart. Sheets cuts each cell at the separator you pick and writes the pieces across the row.
@@ -19,7 +19,9 @@ If one column holds values that belong in several, such as `Ada,Lovelace` in a s
 5. Check the **Preview** table, which shows the result as you change the separators.
 6. Click **Apply**.
 
-The first piece of each cell stays in the original cell. The rest land in the cells to its right, one per column.
+The first piece of each cell stays in the original cell. The rest land in the cells to its right, one per column. Merged cells in those rows come apart to make room.
+
+Rows hidden by a filter are left as they are, and the preview leaves them out.
 
 ## The columns on the right
 

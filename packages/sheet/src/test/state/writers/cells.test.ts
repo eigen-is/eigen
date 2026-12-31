@@ -2,8 +2,9 @@
 // text and Replace. Each batch is read as the wire reads it and landed on the workbook the context reads.
 
 import { describe, expect, test } from 'bun:test';
-import { parseA1Range } from '@workspace/formula/text';
+import { GRID_ROWS, parseA1Range } from '@workspace/formula/text';
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
+import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
 import { onCellsMoveEnd } from '../../../state/modules/move-cells';
@@ -391,6 +392,51 @@ describe('splitText', () => {
         select(ctx, 'A1');
         splitText(ctx, apply, ',', 2);
         expect([batches, ctx.warning]).toEqual([[], 'This edit would cut merged cells in two.']);
+    });
+
+    test('a merged cell comes apart for its pieces, in one step', () => {
+        const { ctx, apply, sheet, batches } = writerGrid({ cells: { A1: 'Ada,Lovelace' }, merges: ['A1:B1'] });
+        select(ctx, 'A1');
+        splitText(ctx, apply, ',', 2);
+        expect(sheet().mergesIn(WHOLE_GRID)).toEqual([]);
+        expect([sheet().value(0, 0), sheet().value(0, 1)]).toEqual(['Ada', 'Lovelace']);
+        expect([batches.length, ctx.warning]).toEqual([1, undefined]);
+    });
+
+    test('a merged title without the separator comes apart too and keeps its text', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: 'Title', A2: 'a,b,c' }, merges: ['A1:C1'] });
+        select(ctx, 'A1:C2');
+        splitText(ctx, apply, ',', 3);
+        expect(sheet().mergesIn(WHOLE_GRID)).toEqual([]);
+        expect([0, 1, 2].map((column) => sheet().value(0, column))).toEqual(['Title', null, null]);
+        expect([0, 1, 2].map((column) => sheet().value(1, column))).toEqual(['a', 'b', 'c']);
+    });
+
+    test('a merge that lies on no row that is split stays, also where it reaches past the pieces', () => {
+        const { ctx, apply, sheet } = writerGrid({
+            cells: { A1: 'a,b', A2: 'c,d', B3: 'beside a blank' },
+            merges: ['A2:B2', 'B3:C3', 'A900000:B900000'],
+            records: {
+                filter: { f: { rect: [0, 0, 9, 0] } },
+                filterColumn: { c: { filter: 'f', column: 0, rows: [[1, 1]] } },
+            },
+        });
+        select(ctx, `A1:A${GRID_ROWS}`);
+        splitText(ctx, apply, ',', 2);
+        expect([sheet().value(0, 1), sheet().value(1, 0), ctx.warning]).toEqual(['b', 'c,d', undefined]);
+        expect(sheet().mergesIn(WHOLE_GRID)).toEqual([
+            [1, 0, 1, 1],
+            [2, 1, 2, 2],
+            [899_999, 0, 899_999, 1],
+        ]);
+    });
+
+    test('a merge over a row that is split and rows that are not goes whole', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A2: 'a,b' }, merges: ['B1:B3'] });
+        select(ctx, 'A1:A3');
+        splitText(ctx, apply, ',', 2);
+        expect(sheet().mergesIn(WHOLE_GRID)).toEqual([]);
+        expect(sheet().value(1, 1)).toBe('b');
     });
 
     test('a cell without the separator keeps its exact number, or its formula', () => {

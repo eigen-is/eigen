@@ -51,4 +51,22 @@ describe('splitPieces', () => {
         expect(pieces.rows.length).toBeLessThanOrEqual(100);
         expect(pieces.rows[0]).toEqual(['a', '', '']);
     });
+
+    test('a row the filter leaves out neither widens the split nor shows, and a blank row does not show', () => {
+        const book = workbookOf({
+            cells: { A1: 'a,b', A2: 'x,y,z', A4: 'c,d' },
+            records: {
+                filter: { f: { rect: [0, 0, 3, 0] } },
+                filterColumn: { c: { filter: 'f', column: 0, rows: [[1, 1]] } },
+            },
+        });
+        const ctx = bookContext(book, { selections: [{ row: [0, 3], column: [0, 0] }] });
+        expect(splitPieces(',', ctx)).toEqual({
+            width: 2,
+            rows: [
+                ['a', 'b'],
+                ['c', 'd'],
+            ],
+        });
+    });
 });
