@@ -11,6 +11,7 @@ import { intersect, sameRect } from '@workspace/lib/sheets/rect';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import { cutsMerge, filteredRows, runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
+import { parseCellInput } from '../../engine/format';
 import type { Context } from '../context';
 import { isCovered, mergeOrCell, rangeLabel, rectOf } from '../modules/cell';
 import { openCellEditor, quotedText } from '../modules/cell-editor';
@@ -161,9 +162,13 @@ export function replaceCells(
         const replaced = text.replace(regex, rewrite);
         if (replaced === text || !rewritable(sheet, r, c)) continue;
         const held = sheet.content(r, c);
+        // A text that would read as something else, such as 007 from a file, stays a text.
+        const quoted =
+            typeof held?.v === 'string' &&
+            (held.qp === 1 || text.startsWith('=') || parseCellInput(text, new Date().getFullYear()).value !== text);
         const rewritten = held?.s
             ? replaceInRuns(held.s, regex, rewrite)
-            : quotedText(sheet, r, c, replaced, held?.qp === 1 && replaced !== '');
+            : quotedText(sheet, r, c, replaced, quoted && replaced !== '');
         const typed = bySheet.get(sheetId) ?? [];
         bySheet.set(sheetId, typed);
         typed.push([r, c, rewritten]);

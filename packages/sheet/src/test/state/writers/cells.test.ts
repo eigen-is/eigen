@@ -607,12 +607,18 @@ describe('replaceCells', () => {
         ['the text format', { v: "'t Hart" }, '@', 'Hart', 'Gooi', "'t Gooi"],
         ['a plain text that becomes a number', { v: 'abc' }, 'General', 'abc', '5', 5],
         ['a plain text that becomes a formula', { v: 'abc' }, 'General', 'abc', '=1+1', 2],
+        ['a text that would read as a number', { v: '007' }, 'General', '7', '8', '008'],
+        ['a text that would read as a date', { v: '2024-06-15' }, 'General', '15', '16', '2024-06-16'],
+        ['a text that would read as a formula', { v: '=1+1' }, 'General', '1', '2', '=2+2'],
         ['a quoted text replaced by nothing', { v: '007', qp: 1 }, 'General', '007', '', null],
-    ] as const)('the apostrophe a text starts with stays: %s', (_, cell, fa, query, replacement, held) => {
-        const { ctx, apply, sheet } = writerGrid({ cells: { A1: cell }, looks: [['A1', { fa }]] });
-        replaceCells(ctx, apply, [{ sheetId: 's1', r: 0, c: 0 }], query, replacement, opts, false);
-        expect(sheet().value(0, 0)).toBe(held);
-    });
+    ] as const)(
+        'a replaced text stays a text where it was held as one: %s',
+        (_, cell, fa, query, replacement, held) => {
+            const { ctx, apply, sheet } = writerGrid({ cells: { A1: cell }, looks: [['A1', { fa }]] });
+            replaceCells(ctx, apply, [{ sheetId: 's1', r: 0, c: 0 }], query, replacement, opts, false);
+            expect(sheet().value(0, 0)).toBe(held);
+        },
+    );
 
     const red = { bl: 1, fc: '#ff0000' } as const;
     const pie = [{ v: 'red ' }, { v: 'apple', ...red }, { v: ' pie' }];
