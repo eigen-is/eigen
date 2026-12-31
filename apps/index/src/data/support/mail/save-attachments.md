@@ -6,14 +6,14 @@ category: Basics
 tags: [mail, attachments, files, drive]
 related: [mail/attach-files, mail/read-and-reply, drive/get-started]
 order: 105
-updated: 2026-12-28
+updated: 2026-12-31
 ---
 
 When someone sends you a file, keep it in Drive. Attachments appear as chips above the message in the reading pane. Click one to look at it first, or save it straight to a folder.
 
 ## Look at an attachment first
 
-Click the file's chip. It opens in a preview over the message. Use the arrows at the top to step through the other attachments, and press **Escape** to close it.
+Click the file's chip. It opens in a preview over the message. Use the round arrow buttons at the left and right edge to step through the other attachments, and press **Escape** to close it.
 
 Along the bottom of the preview are **Download** and **Save to Drive…**. Depending on the file, you can also convert a spreadsheet, document, or presentation into an Eigen one, or import a contact, a message, or a calendar file.
 

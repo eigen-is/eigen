@@ -28,8 +28,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Codes from a file in Sheets** — a text such as `007`, `2024-06-15` or `=1+1` stays as it is when you open its cell and press Enter without a change. Before, it became a number, a date or a formula
 - **Function names in Sheets** — typing `=N`, `=T` or `=OR` offers that function first, and the list closes when no function matches
 - **Edit data in charts** — a number can have any currency sign, before or after it, such as `₹5` or `5 €`
-- **Keys in lists** — Enter and the arrow keys act on the row you right-clicked in Drive, Mail, Contacts and Admin, and Delete does in Drive and Contacts. In Drive, the arrow keys go on from a file whose details you close
-- **Next and previous in Drive's preview** — a file you open from the list is followed by the next one in that list, however you sorted it. The arrow keys keep working after you click to the first or last file
+- **Keys in lists** — in Drive, Mail, Contacts and Admin, Enter and the arrow keys act on the row you right-clicked, and in Drive and Contacts so does Delete. In Drive, the arrow keys go on from a file you close
+- **Next and previous in Drive's preview** — they follow the list as you sorted it, and the arrow keys keep working after you click to the first or last file
 - **Storage bar** — Drive, Space and the document apps show how full your Drive is. Chat warns when it is nearly full, and Mail, Calendar and Contacts when the storage they share is. Before, the bar added the two limits up, so a full one could go unnoticed
 - **Storage figures** — after **Delete history…** the storage bar shows the space you got back, and a user's details in Admin show the new limits after you change a quota
 - **Unread dots** — a screen reader says "Unread" at an email, chat, card, file or notification with a dot
