@@ -139,10 +139,10 @@ describe('the filter menu reads the book', () => {
         expect(hidden).toEqual([1, 5]);
     });
 
-    test('the colors list each fill and text color, partly ticked where the filter of its own column hides some of its rows', () => {
+    test('the colors list each fill and text color of the rows other columns leave, partly ticked where its own column hides some', () => {
         const { bgColors, fcColors } = getFilterColumnColors(filtered(), 0, 0, 5);
         expect(bgColors.map(({ color, tick, rows }) => [color, tick, rows])).toEqual([
-            ['#ffffff', 'indeterminate', [1, 3, 4, 5]],
+            ['#ffffff', 'indeterminate', [1, 4, 5]],
             ['#ff0000', true, [2]],
         ]);
         expect(fcColors.map(({ color, tick }) => [color, tick])).toEqual([
@@ -217,15 +217,16 @@ function fruit(hidden: number[]) {
     );
 }
 
-// The rows an Apply hides after the user changed the ticks of the entries `changes` names.
+// The rows an Apply hides after the user ticked or unticked the entries `changes` names.
 function hiddenAfter<E extends FilterEntry>(
     entries: E[],
     hidden: number[],
     nameOf: (entry: E) => string,
     changes: Record<string, boolean>,
 ) {
-    const ticks = new Map(entries.map((entry) => [entry.key, changes[nameOf(entry)] ?? entry.tick]));
-    return rowsToHide(entries, hidden, ticks).toSorted((a, b) => a - b);
+    const named = entries.filter((entry) => nameOf(entry) in changes);
+    const changed = new Map(named.map((entry) => [entry.key, changes[nameOf(entry)]]));
+    return rowsToHide(entries, hidden, changed).toSorted((a, b) => a - b);
 }
 
 describe('the rows an Apply hides', () => {
@@ -239,21 +240,15 @@ describe('the rows an Apply hides', () => {
         expect(hiddenAfter(values, hidden, ({ text }) => text, changes)).toEqual(expected);
     });
 
-    // A row has a fill and a text color, and one of the two unticked hides it.
+    // Row 4 has a fill and a text color of its own, white and red.
     test.each<[string, number[], Record<string, boolean>, number[]]>([
         ['nothing changed after plum was hidden by its value', [4], {}, [4]],
-        ['white ticked after white was hidden, the red text on it still unticked', [2, 4, 6], { '#ffffff': true }, [4]],
-        ['white and red ticked', [2, 4, 6], { '#ffffff': true, '#ff0000': true }, []],
+        ['white ticked after white was hidden, the red text on it left alone', [2, 4, 6], { '#ffffff': true }, []],
+        ['white unticked and red ticked', [2, 4, 6], { '#ffffff': false, '#ff0000': true }, [2, 4, 6]],
         ['yellow unticked', [4], { '#ffff00': false }, [1, 3, 4, 5]],
     ])('by colors, %s', (_, hiddenNow, changes, expected) => {
         const { bgColors, fcColors, hidden } = getFilterColumnColors(fruit(hiddenNow), 0, 0, 6);
         expect(hiddenAfter([...bgColors, ...fcColors], hidden, ({ color }) => color, changes)).toEqual(expected);
-    });
-
-    test('an entry the menu never listed keeps the state of each of its rows', () => {
-        const { values, hidden } = getFilterColumnValues(fruit([2, 4]), 0, 0, 6);
-        const ticks = new Map([['"plum"', true]]);
-        expect(rowsToHide(values, hidden, ticks)).toEqual([2]);
     });
 });
 

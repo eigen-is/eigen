@@ -1,8 +1,9 @@
 // The popover a filtered column's header button opens: sort the filter's rows ascending or descending, and filter the
 // column by color, by a condition or by its values, with a tree of dates for a date column. Apply hides the rows the
 // choice leaves out, read from what the grid shows at Apply, and Clear filter takes the filter away. A box with a minus
-// has rows of both kinds, shown and hidden, and Apply leaves them so until the user ticks it. While a search is
-// typed, a tick, Check all, Clear and Inverse change only what it found, and Apply still takes every tick.
+// has rows of both kinds, shown and hidden. Apply takes only the ticks the user changed, so what they left alone stays
+// as it is. While a search is typed, a tick, Check all, Clear and Inverse change only what it found, and Apply still
+// takes every change.
 
 import { useDebouncedValue } from '@workspace/lib/use-debounced-value';
 import { Button } from '@workspace/ui/components/button';
@@ -181,7 +182,6 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
         { title: 'Filter by font color', colors: filterColors.fcColors },
     ].filter(({ colors }) => colors.length > 0);
     const tickOf = ({ key, tick }: FilterEntry): Tick => changed.get(key) ?? tick;
-    const ticksOf = (entries: FilterEntry[]) => new Map(entries.map((entry) => [entry.key, tickOf(entry)]));
 
     const change = (entries: FilterEntry[], checked: boolean) =>
         setChanged((prev) => new Map([...prev, ...entries.map(({ key }): [string, boolean] => [key, checked])]));
@@ -213,8 +213,7 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
             const [top, , bottom] = rect;
             if (conditionName === 'none') {
                 const { values, days, hidden } = getFilterColumnValues(ctx, menu.col, top, bottom);
-                const ticks = ticksOf([...data.values, ...data.days]);
-                filterColumn(ctx, apply, menu.col, rowsToHide([...values, ...days], hidden, ticks));
+                filterColumn(ctx, apply, menu.col, rowsToHide([...values, ...days], hidden, changed));
             } else {
                 const values = conditionValues.slice(0, filterConditionArity(conditionName));
                 const condition = { name: conditionName, values };
@@ -236,9 +235,11 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
             const rect = shownFilterRect(ctx);
             if (!menu || !rect) return;
             const now = getFilterColumnColors(ctx, menu.col, rect[0], rect[2]);
-            if (now.late) return;
-            const ticks = ticksOf(colorLists.flatMap(({ colors }) => colors));
-            filterColumn(ctx, apply, menu.col, rowsToHide([...now.bgColors, ...now.fcColors], now.hidden, ticks));
+            if (now.late) {
+                ctx.warning = SLOW_RULE_FILTER;
+                return;
+            }
+            filterColumn(ctx, apply, menu.col, rowsToHide([...now.bgColors, ...now.fcColors], now.hidden, changed));
         });
         close();
     };

@@ -1,6 +1,7 @@
 // The filter menu a filtered column's header button opens: its footer says Apply, which hides the rows whose values or
 // colors were unticked, where they stand at Apply, and closes the menu, and Cancel closes it with the filter as it was.
-// A tick nobody changed keeps its rows as they are, and a box whose rows are partly hidden says so.
+// A tick nobody changed keeps its rows as they are, and a box whose rows are partly hidden says so. An Apply that finds
+// a rule's colors late says so and filters nothing.
 // Its sort rows sort the rows under the header by the column, and Clear filter takes the filter away and closes it.
 // Its search box narrows the values and the tree of dates, and a tick, Check all, Clear and Inverse then change only
 // what it found. As the menu closes the grid takes the keys again, unless something else took the focus.
@@ -18,6 +19,7 @@ const { FilterMenu } = await import('../../../components/ContextMenu/FilterMenu'
 const { applyOps } = await import('../../../engine/book/apply-ops');
 const { workbookOf } = await import('../../book');
 const { answeredLater, bookContext } = await import('../../state/factories/book-context');
+const { SLOW_RULE_FILTER } = await import('../../../state/modules/filter-menu');
 type Workbook = import('../../../engine/book/workbook').Workbook;
 type Context = import('../../../state').Context;
 type SheetSpec = import('../../book').SheetSpec;
@@ -94,7 +96,14 @@ const openFilterMenu = async (spec: SheetSpec = FRUIT, extra?: (workbook: Workbo
         menu.setContext((ctx) => {
             ctx.book = bookContext(workbook).book;
         });
-    return { ...menu, peerInsertsRow, peerTypes, drawAgain };
+    // The menu on a column, over the book with every batch the menu wrote landed.
+    const openOn = (col: number) =>
+        menu.setContext((ctx) => {
+            for (const ops of menu.applied()) applyOps(workbook, ops);
+            ctx.book = bookContext(workbook).book;
+            ctx.filterContextMenu = { x: 0, y: 0, col };
+        });
+    return { ...menu, peerInsertsRow, peerTypes, drawAgain, openOn };
 };
 
 const button = (label: string) =>
@@ -104,22 +113,25 @@ const button = (label: string) =>
 const labels = () => [...document.querySelectorAll('[data-slot="popover-content"] label')];
 const boxIn = (label: Element | undefined) => label?.querySelector<HTMLElement>('[role="checkbox"]');
 const valueBox = (text: string) => boxIn(labels().find((label) => label.textContent?.startsWith(text)));
-const colorBox = (hex: string) =>
-    boxIn(labels().find((label) => label.querySelector('span')?.getAttribute('style')?.includes(hex)));
+const colorBoxes = (hex: string) =>
+    labels()
+        .filter((label) => label.querySelector('span')?.getAttribute('style')?.includes(hex))
+        .map(boxIn);
+const colorBox = (hex: string) => colorBoxes(hex)[0];
 const click = (box: HTMLElement | null | undefined) => act(async () => box?.click());
 const openColors = () => click(button('Filter by color'));
 // The colors' popover opens last, so its Apply is the last one.
 const applyColors = () =>
     click([...document.querySelectorAll<HTMLButtonElement>('button')].filter((b) => b.textContent === 'Apply').at(-1));
 const ticked = (box: HTMLElement | null | undefined) => box?.getAttribute('aria-checked');
-const filtered = (rows: Span[]): Op[][] => [
+const filtered = (rows: Span[], column = 0): Op[][] => [
     [
         {
             kind: 'record',
             sheet: 's1',
             type: 'filterColumn',
             id: expect.any(String),
-            set: { filter: 'f', column: 0, rows },
+            set: { filter: 'f', column, rows },
             whole: 1,
         },
     ],
@@ -185,6 +197,13 @@ test('a click ticks a partly ticked value, and Check all takes the filter off th
     expect(menu.applied()).toEqual([[{ kind: 'record', sheet: 's1', type: 'filterColumn', id: 'k' }]]);
 });
 
+test('Inverse ticks a partly ticked value', async () => {
+    const menu = await openFilterMenu(YELLOW);
+    await click(button('Inverse'));
+    await click(button('Apply'));
+    expect(menu.applied()).toEqual(filtered([[5, 5]]));
+});
+
 test('Apply of the colors unchanged keeps the rows a filter by values hid', async () => {
     const plum = { k: { filter: 'f', column: 0, rows: [[4, 4]] satisfies Span[] } };
     const menu = await openFilterMenu({ ...YELLOW, records: { ...YELLOW.records, filterColumn: plum } });
@@ -192,6 +211,53 @@ test('Apply of the colors unchanged keeps the rows a filter by values hid', asyn
     expect(ticked(colorBox('#ffffff'))).toBe('mixed');
     await applyColors();
     expect(menu.applied()).toEqual(filtered([[4, 4]]));
+});
+
+test("a color hides none of the rows another column hides, so that column's unchanged Apply keeps its filter", async () => {
+    const menu = await openFilterMenu({
+        cells: { A1: 'Fruit', A2: 'apple', A3: 'pear', A4: 'fig' },
+        looks: [['B2:B3', { bg: '#ff0000' }]],
+        records: {
+            filter: { f: { rect: [0, 0, 3, 1] } },
+            filterColumn: { a: { filter: 'f', column: 0, rows: [[1, 1]] } },
+        },
+    });
+    await menu.openOn(1);
+    await openColors();
+    await click(colorBox('#ff0000'));
+    await applyColors();
+    await menu.openOn(0);
+    await click(button('Apply'));
+    expect(menu.applied()).toEqual([...filtered([[2, 2]], 1), ...filtered([[1, 1]])]);
+});
+
+test('ticking the fill of a hidden cell shows it, though its text color stays unticked', async () => {
+    const menu = await openFilterMenu({
+        ...FRUIT,
+        looks: [['A3', { bg: '#ff0000', fc: '#880000' }]],
+        records: { ...FRUIT.records, filterColumn: { k: { filter: 'f', column: 0, rows: [[2, 2]] } } },
+    });
+    await openColors();
+    await click(colorBox('#ff0000'));
+    expect(ticked(colorBox('#880000'))).toBe('false');
+    await applyColors();
+    expect(menu.applied()).toEqual([[{ kind: 'record', sheet: 's1', type: 'filterColumn', id: 'k' }]]);
+});
+
+test('unticking a text color hides its rows, and leaves the fill of the same color ticked', async () => {
+    const menu = await openFilterMenu({
+        ...FRUIT,
+        looks: [
+            ['A2', { fc: '#ff0000' }],
+            ['A3', { bg: '#ff0000' }],
+        ],
+    });
+    await openColors();
+    const [, text] = colorBoxes('#ff0000');
+    await click(text);
+    expect(colorBoxes('#ff0000').map(ticked)).toEqual(['true', 'false']);
+    await applyColors();
+    expect(menu.applied()).toEqual(filtered([[1, 1]]));
 });
 
 test("a color's tick stays as a peer's edit has the colors read again", async () => {
@@ -205,7 +271,7 @@ test("a color's tick stays as a peer's edit has the colors read again", async ()
     expect(menu.applied()).toEqual(filtered([[2, 2]]));
 });
 
-test('Apply while a rule still works out the colors leaves the filter as it is', async () => {
+test('Apply while a rule still works out the colors leaves the filter as it is and says why', async () => {
     const menu = await openFilterMenu(
         {
             cells: { A1: 'n', A2: 1, A3: 0, A4: 1 },
@@ -236,6 +302,7 @@ test('Apply while a rule still works out the colors leaves the filter as it is',
     menu.context().rules.forget([['s1', [2, 0, 2, 0]]]);
     await applyColors();
     expect(menu.applied()).toEqual([]);
+    expect(menu.context().warning).toBe(SLOW_RULE_FILTER);
     expect(menu.context().filterContextMenu).toBeUndefined();
 });
 

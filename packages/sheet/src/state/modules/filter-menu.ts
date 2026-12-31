@@ -1,9 +1,9 @@
 // What the filter menu of one column shows: the conditions it offers, and the column's values, its tree of dates and its
 // cell and text colors, each with its rows and a tick that says whether they show. The menu reads them as it opens and
-// again on Apply, since a peer may have moved the rows meanwhile, and here the ticks become the rows to hide.
+// again on Apply, since a peer may have moved the rows meanwhile, and here the changed ticks become the rows to hide.
 
 import { formatKind, isError, numberDisplay } from '@workspace/formula/format';
-import type { FilterColumnRecord, Span } from '@workspace/lib/sheets/ops';
+import type { FilterColumnRecord } from '@workspace/lib/sheets/ops';
 import { runsOutside } from '../../engine/book/block-ops';
 import type { Literal, Sheet } from '../../engine/book/handle';
 import { withRuleLook } from '../../engine/conditional-format';
@@ -47,8 +47,16 @@ export function filterConditionArity(name: FilterConditionName): 0 | 1 | 2 {
     return FILTER_CONDITION_ITEMS.find((item) => item.name === name)?.arity ?? 0;
 }
 
-// The rows under the header of the filter's range that a condition on one column hides. A row another column's filter
-// hides already stays out, as the by-values list offers only the rows in view.
+// The rows under the header that the other columns' filters leave in view, the hidden ones walked past as runs.
+function* rowsInView(sheet: Sheet, col: number, startRow: number, endRow: number) {
+    const columns = [...sheet.records('filterColumn').values()];
+    const hidden = columns.flatMap(({ column, rows }) => (column === col ? [] : rows));
+    for (const [first, last] of runsOutside(startRow + 1, endRow, hidden)) {
+        for (let r = first; r <= last; r += 1) yield r;
+    }
+}
+
+// The rows in view that a condition on one column hides.
 export function conditionHiddenRows(
     sheet: Sheet,
     col: number,
@@ -57,11 +65,7 @@ export function conditionHiddenRows(
     condition: NonNullable<FilterColumnRecord['condition']>,
 ): number[] {
     const matches = conditionMatcher(condition);
-    const hidden: number[] = [];
-    for (const [first, last] of runsOutside(startRow + 1, endRow, othersHide(sheet, col))) {
-        for (let r = first; r <= last; r += 1) if (!matches(sheet, r, col)) hidden.push(r);
-    }
-    return hidden;
+    return [...rowsInView(sheet, col, startRow, endRow)].filter((r) => !matches(sheet, r, col));
 }
 
 // Tells of a cell whether it passes the condition, by Google Sheets' rules. A condition with an operand missing or a
@@ -181,33 +185,30 @@ export function getFilterColumnValues(
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (sheet == null) return { values: [], days: [], hidden };
 
-    // The rows the other columns' filters hide are walked past as runs.
     const hiddenByOwn = ownFilterHides(sheet, col);
-    for (const [first, last] of runsOutside(startRow + 1, endRow, othersHide(sheet, col))) {
-        for (let r = first; r <= last; r += 1) {
-            const hides = hiddenByOwn(r);
-            if (hides) hidden.push(r);
-            const value = sheet.value(r, col);
-            if (typeof value === 'number' && formatKind(sheet.look(r, col).fa ?? 'General') === 'date') {
-                const key = numberDisplay(value, 'YYYY-MM-DD');
-                const day = days.get(key) ?? {
-                    key,
-                    month: numberDisplay(value, 'MMMM'),
-                    texts: new Set(),
-                    rows: [],
-                    tick: !hides,
-                };
-                days.set(key, day);
-                day.texts.add(sheet.display(r, col));
-                addRow(day, r, hides);
-            } else {
-                // The user ticks what is on screen, so all that shows alike is one entry.
-                const shown = isRealNull(value) ? null : sheet.display(r, col);
-                const key = JSON.stringify(shown);
-                const entry = values.get(key) ?? { key, text: shown ?? '(Null)', rows: [], tick: !hides };
-                values.set(key, entry);
-                addRow(entry, r, hides);
-            }
+    for (const r of rowsInView(sheet, col, startRow, endRow)) {
+        const hides = hiddenByOwn(r);
+        if (hides) hidden.push(r);
+        const value = sheet.value(r, col);
+        if (typeof value === 'number' && formatKind(sheet.look(r, col).fa ?? 'General') === 'date') {
+            const key = numberDisplay(value, 'YYYY-MM-DD');
+            const day = days.get(key) ?? {
+                key,
+                month: numberDisplay(value, 'MMMM'),
+                texts: new Set(),
+                rows: [],
+                tick: !hides,
+            };
+            days.set(key, day);
+            day.texts.add(sheet.display(r, col));
+            addRow(day, r, hides);
+        } else {
+            // The user ticks what is on screen, so all that shows alike is one entry.
+            const shown = isRealNull(value) ? null : sheet.display(r, col);
+            const key = JSON.stringify(shown);
+            const entry = values.get(key) ?? { key, text: shown ?? '(Null)', rows: [], tick: !hides };
+            values.set(key, entry);
+            addRow(entry, r, hides);
         }
     }
     return { values: [...values.values()], days: [...days.values()], hidden };
@@ -250,21 +251,16 @@ export function dateTree(days: readonly FilterDay[]): FilterDateNode[] {
     }));
 }
 
-// The rows an Apply hides, from the ticks the menu shows by their entries' keys: every row of an unticked entry, and
-// the rows hidden now that no ticked entry holds. An entry the menu never listed has no tick and changes nothing.
+// The rows an Apply hides, from what the user ticked or unticked by the entries' keys. A row can be in two entries, its
+// fill's and its text color's: one unticked hides it, else one ticked shows it, else it stays as it is now.
 export function rowsToHide(
     entries: readonly FilterEntry[],
     hiddenNow: readonly number[],
-    ticks: ReadonlyMap<string, FilterEntry['tick']>,
+    changed: ReadonlyMap<string, boolean>,
 ): number[] {
     const rowsAt = (tick: boolean) =>
-        new Set(entries.flatMap(({ key, rows }) => (ticks.get(key) === tick ? rows : [])));
+        new Set(entries.flatMap(({ key, rows }) => (changed.get(key) === tick ? rows : [])));
     return [...rowsAt(false).union(new Set(hiddenNow).difference(rowsAt(true)))];
-}
-
-// The spans the other columns' filters hide, in no order.
-function othersHide(sheet: Sheet, col: number): Span[] {
-    return [...sheet.records('filterColumn').values()].flatMap(({ column, rows }) => (column === col ? [] : rows));
 }
 
 // Whether the column's own filter hides a row, asked for rows in ascending order: its spans, ascending too, are walked
@@ -295,7 +291,7 @@ export function getFilterColumnColors(ctx: RuleView, col: number, startRow: numb
     if (sheet == null || read.late) return { bgColors: [], fcColors: [], hidden, late: read.late };
 
     const hiddenByOwn = ownFilterHides(sheet, col);
-    for (let r = startRow + 1; r <= endRow; r += 1) {
+    for (const r of rowsInView(sheet, col, startRow, endRow)) {
         const look = withRuleLook(sheet.look(r, col), checkCF(r, col, cfCompute));
         const hides = hiddenByOwn(r);
         if (hides) hidden.push(r);
