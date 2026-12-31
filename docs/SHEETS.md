@@ -165,7 +165,7 @@ The year of a date without one comes from the caller, since only typing and a fi
 
 **A cell opened and left as it was is no edit**, whatever it holds, nor is one whose text is typed back before the editor closes. The editor can open with less than the cell holds, such as `12%` for 12.345%, and with a text that would read as something else, such as a `007`, a `€5` or a `=1+1` that a file holds as text, so Enter would lose data without a word. `openCellEditor` keeps the markup it loaded and `commitEdit` writes nothing while the editor still holds that text in those styles, so a cell a peer changed meanwhile keeps the peer's content too. Any other text is read as typed: `007` made `0078` is the number 78. An editor that a typed key opened has loaded nothing, and `typeCell`, which a drop-down's pick calls too, reads every text it gets, so a 5 typed afresh over the text 5 is the number 5.
 
-Accepted: F2 and Enter alone turn no text into a number, where they do in Excel, nor a number in the text format into a text. Typing it afresh does. Google Sheets keeps such a text too, but turns a text 5 into a number once its cell gets the format Number, which ours doesn't.
+Accepted: F2 and Enter alone turn no text into a number, nor a formula held as text into one that computes, where they do in Excel, nor a number in the text format into a text. Typing it afresh does. Google Sheets keeps such a text too, but turns a text 5 into a number once its cell gets the format Number, which ours doesn't.
 
 **A value opens as a text that says all of it** (`cellEditText` in `state/modules/cell-editor.ts`), but for a percent and the seconds of a time. A date or a time opens as the cell shows it only where that reads back to within a minute of its value, and else in full: a time as `[h]:mm:ss`, so 40 hours shown as 16:00 opens as `40:00:00`, and anything else year first, so a cell in the menu's Date, `dd/MM/yyyy`, opens as `2008-09-26`.
 
@@ -197,7 +197,7 @@ What a formula gives is a small table in the code: a reference its cell's format
 
 `packages/sheet/src/test/engine/formula-format.test.ts` lists every rule.
 
-Accepted: a formula typed before its inputs have a format stays plain until it is typed again, as in Excel, and so does one pasted as text together with its inputs, as it reads the formats from before the paste. Following them live is the derived design. Reopen if people keep formatting such cells by hand.
+Accepted: a formula typed before its inputs have a format, such as a date's, stays plain until it is typed over the cell again, as in Excel. Opening the cell and pressing Enter does not type it again. One pasted as text together with its inputs stays plain too, as it reads the formats from before the paste. Following them live is the derived design. Reopen if people keep formatting such cells by hand.
 
 Accepted: a date format that an old formula gave stays when the cell was emptied before the new formula was typed, or when the old one's source got another format since, as in Excel. Nothing says then that a formula gave it. Reopen if people meet a number shown as a date this way.
 

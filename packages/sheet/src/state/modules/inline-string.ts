@@ -58,11 +58,11 @@ export function runStyleOf(style: CellStyle | null | undefined): RunStyle {
 }
 
 // The runs in the editor, as a cell stores them: each states only where it differs from the default. A contenteditable
-// keeps one trailing break to show an empty last line, and that one is not the user's.
-export function committedRuns(input: HTMLElement, look: CellStyle): Run[] {
+// keeps one trailing break to show an empty last line, which is not the user's and is left out unless `whole`.
+export function committedRuns(input: HTMLElement, look: CellStyle, whole = false): Run[] {
     const runs = readRuns(input, runStyleOf(look));
     const last = runs.at(-1);
-    if (last?.v.endsWith('\n') && !last.v.endsWith('\n\n')) last.v = last.v.slice(0, -1);
+    if (!whole && last?.v.endsWith('\n') && !last.v.endsWith('\n\n')) last.v = last.v.slice(0, -1);
     const plain = runStyleOf(null);
     return mergeRuns(runs).map(({ v, bl, it, un, cl, fc, fs, ff }) => {
         const run: Run = { v: v.replace(/\n/g, '\r\n') };

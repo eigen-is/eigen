@@ -55,26 +55,28 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
         else ctx.warning = CELL_GONE;
         return typed === '';
     }
-    if (!leftAsLoaded(ctx, typed, look) && !typeCell(ctx, apply, row, column, typed)) return false;
+    if (!leftAsLoaded(ctx, input, look) && !typeCell(ctx, apply, row, column, typed)) return false;
     closeCellEditor(ctx);
     return true;
 }
 
-// What an editor holds: runs where some of its text has a look of its own, else the text.
-function editorContent(input: HTMLElement, look: CellStyle): string | Run[] {
-    // The editor ends a line of a contenteditable with a break of its own.
-    const text = input.innerText.endsWith('\n') ? input.innerText.slice(0, -1) : input.innerText;
-    const runs = text.startsWith('=') ? [] : committedRuns(input, look);
+// What an editor holds: runs where some of its text has a look of its own, else the text. The browser can end the text
+// of a contenteditable with a break of its own, which is left out unless `whole`.
+function editorContent(input: HTMLElement, look: CellStyle, whole = false): string | Run[] {
+    const text = !whole && input.innerText.endsWith('\n') ? input.innerText.slice(0, -1) : input.innerText;
+    const runs = text.startsWith('=') ? [] : committedRuns(input, look, whole);
     const rich = runs.length > 1 || (runs.length === 1 && !sameRunStyle(runStyleOf(runs[0]), runStyleOf(look)));
     return rich ? runs : text;
 }
 
-// Whether the person changed nothing. What was loaded is read in the cell's look of now, as a peer can change that.
-function leftAsLoaded(ctx: Context, typed: string | Run[], look: CellStyle): boolean {
+// Whether the person changed nothing. What was loaded is read in the cell's look of now, as a peer can change that. Its
+// last break is the text's own, while the editor's can be that one or the browser's, so the editor is read both ways.
+function leftAsLoaded(ctx: Context, input: HTMLElement, look: CellStyle): boolean {
     if (ctx.editingCellLoaded === undefined) return false;
     const loaded = document.createElement('div');
     loaded.innerHTML = ctx.editingCellLoaded;
-    return isEqual(typed, editorContent(loaded, look));
+    const text = editorContent(loaded, look, true);
+    return [true, false].some((whole) => isEqual(editorContent(input, look, whole), text));
 }
 
 // Types the open edit, if any, before a change that would leave its cell, such as another tab on screen. False when the

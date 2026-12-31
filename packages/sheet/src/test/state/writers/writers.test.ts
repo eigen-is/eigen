@@ -728,6 +728,7 @@ describe('commitEdit', () => {
         ['a formula it computes', '=1+1'],
         ['rich text', { s: [{ v: '0', bl: 1 }, { v: '07' }] }],
         ['rich text all in one look', { s: [{ v: '007' }] }],
+        ['rich text that ends in an empty line', { s: [{ v: 'one', bl: 1 }, { v: '\n' }] }],
     ])('a cell opened and left unchanged applies nothing: %s', (_, held, fa = 'General') => {
         const { ctx, apply, batches } = grid({ id: 'S', cells: { A1: held }, looks: [['A1', { fa }]] });
         open(ctx, 0, 0);
@@ -749,6 +750,20 @@ describe('commitEdit', () => {
         open(ctx, 0, 0).innerText = '0078';
         commitEdit(ctx, apply);
         expect(sheet().value(0, 0)).toBe(78);
+    });
+
+    test('the last empty line taken out of a text, plain or rich, is a change, and typed back it is none', () => {
+        const cells = { A1: 'one\n', A2: { s: [{ v: 'one\r\n', bl: 1 as const }] } };
+        const { ctx, apply, sheet, batches } = grid({ id: 'S', cells });
+        // Typed back, the text ends with its own break and then the browser's.
+        open(ctx, 0, 0).innerHTML = 'one\n<br>';
+        commitEdit(ctx, apply);
+        expect(batches).toEqual([]);
+        for (const [row, left] of ['one', '<b>one</b>'].entries()) {
+            open(ctx, row, 0).innerHTML = left;
+            commitEdit(ctx, apply);
+        }
+        expect([0, 1].map((row) => sheet().content(row, 0))).toEqual([{ v: 'one' }, { s: [{ v: 'one', bl: 1 }] }]);
     });
 
     test('an editor a typed key opened reads its text, also after an edit that was cancelled', () => {
