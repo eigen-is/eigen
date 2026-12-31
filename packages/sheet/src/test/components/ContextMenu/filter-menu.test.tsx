@@ -3,6 +3,7 @@
 // it closes.
 
 import { expect, jest, test } from 'bun:test';
+import { eigenColor } from '@workspace/lib/constants/colors';
 import { field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { nextTask } from '@workspace/ui/test/pointer-press';
@@ -267,6 +268,24 @@ test('unticking a text color hides its rows, and leaves the fill of the same col
     expect(colorBoxes('#ff0000').map(ticked)).toEqual(['true', 'false']);
     await applyColors();
     expect(menu.applied()).toEqual(filtered([[1, 1]]));
+});
+
+test('a color box is named as the color picker names its color, and any other color by its hex', async () => {
+    await openFilterMenu({
+        ...FRUIT,
+        looks: [
+            ['A2', { bg: eigenColor('red', 500) }],
+            ['A3', { bg: '#123456' }],
+            ['A4', { fc: eigenColor('orange', 300) }],
+        ],
+    });
+    await openColors();
+    // The colors' popover opens last.
+    const boxes = [...document.querySelectorAll('[data-slot="popover-content"]')]
+        .at(-1)
+        ?.querySelectorAll('[role="checkbox"]');
+    const names = [...(boxes ?? [])].map((box) => box.getAttribute('aria-label'));
+    expect(names).toEqual(['red-500', '#123456', '#ffffff', '#000000', 'orange-300']);
 });
 
 test("a color's tick stays as a peer's edit has the colors read again", async () => {

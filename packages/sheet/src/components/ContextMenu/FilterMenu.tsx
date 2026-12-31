@@ -3,10 +3,12 @@
 // all its rows anew, while values and colors take only the ticks the user changed, so the rest stays as it is. Under a
 // search, a tick, Check all, Clear and Inverse change only what it found, and Apply still takes every change.
 
+import { EIGEN_COLORS } from '@workspace/lib/constants/colors';
 import { useDebouncedValue } from '@workspace/lib/use-debounced-value';
 import { Button } from '@workspace/ui/components/button';
 import { Checkbox } from '@workspace/ui/components/checkbox';
 import { Input } from '@workspace/ui/components/input';
+import { DEFAULT_COLORS } from '@workspace/ui/components/media';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Popover, PopoverAnchor, PopoverContent } from '@workspace/ui/components/popover';
 import { cn } from '@workspace/ui/lib/utils';
@@ -32,6 +34,11 @@ import {
 import { clearFilter, filterColumn, sortRange } from '../../state/writers/data';
 
 const SEARCH_DELAY_MS = 300;
+
+// The color picker's own names, and the palette's for the steps the picker leaves out.
+const COLOR_NAMES: ReadonlyMap<string, string> = new Map(
+    [...EIGEN_COLORS, ...DEFAULT_COLORS].flat().map(({ value, label }) => [value, label]),
+);
 
 type Tick = FilterEntry['tick'];
 
@@ -346,6 +353,7 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
                                                         style={{ backgroundColor: v.color }}
                                                     />
                                                     <Checkbox
+                                                        aria-label={COLOR_NAMES.get(v.color) ?? v.color}
                                                         checked={tickOf(v)}
                                                         onCheckedChange={(c) => change([v], !!c)}
                                                     />
