@@ -109,6 +109,17 @@ test('a name and calendar left out are not written', async () => {
     expect(toasts).toEqual(['success: Team settings saved']);
 });
 
+test("a save refreshes the limits on the users page, which a team's overrides raise", async () => {
+    const { queryClient, invalidated } = trackingClient();
+    const { latest, unmount } = await renderHook(() => useSaveTeamSettings(TEAM, 'org-1'), queryClient);
+    await act(async () => {
+        await latest.mutateAsync({ settings: { ...SETTINGS, memberOverrides: { homeDataMaxMB: 200 } } });
+    });
+    await unmount();
+
+    expect(hasKey(invalidated, adminKeys.usersUsage())).toBe(true);
+});
+
 test('a refused share stops the settings write and toasts only its error; a retry sends both again', async () => {
     refuse = 'share cal-1';
     const { latest, unmount } = await renderHook(

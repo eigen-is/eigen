@@ -36,6 +36,8 @@ const selection: UseListSelectionReturn<DrivePath> = {
     selectAll: () => {},
     setSelection: () => {},
     clearSelection: () => {},
+    cursorId: null,
+    setCursor: () => {},
     handleItemClick: () => {},
 };
 

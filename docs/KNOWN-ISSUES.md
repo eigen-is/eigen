@@ -51,6 +51,8 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 - **Dragging a scrollbar may not stop Follow in Safari and Firefox** (S): Not tried there. A press ends Follow (`onOwnInput`), and a browser that sends no press for its scrollbar pulls the view back until you press **Stop**. The wheel, a key and a click do end it.
 - **Following someone on a Stickies board is not tried on an iPhone** (S): Follow turns the board's snap off while it moves the board (`useBoardFollow`). If Safari on iOS keeps snapping, the board jumps between two columns.
 - **Two people without a photo can look the same in the top bar** (S, a UI choice): Each is a plain circle in a color of their own. The name on hover helps. A first letter in the circle would help everywhere in Eigen.
+- **No list tells a screen reader which rows are selected or open** (S–M): Drive's rows and tiles, Mail's list, the people lists (`PersonList`) and Admin's tables show it by color alone (`eigen-list-item-selected`, `eigen-list-item-active`). Only Drive's table has rows with a role, without `aria-selected`; the others need the roles first. Give every list the same ones, and name the row under the keyboard's cursor too.
+- **An open select with a very long row touches the right edge of a phone** (XS): Radix starts the list 10 px from the left edge but sets no largest width, so a long row fills all that is left. Give `SelectContent` (`packages/ui/src/components/select.tsx`) a `max-width` of the screen less 20 px, and the row wraps inside it.
 
 ## Code and tests
 

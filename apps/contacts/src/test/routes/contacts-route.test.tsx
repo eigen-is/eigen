@@ -423,6 +423,21 @@ const press = (key: string, init: KeyboardEventInit = {}) =>
 const listRow = (name: string) =>
     [...document.querySelectorAll('.eigen-list-item')].find((r) => r.textContent === name);
 
+const metaClick = (name: string) =>
+    act(async () => {
+        listRow(name)?.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true }));
+    });
+const question = () => document.querySelector('[role="dialog"] p')?.textContent;
+
+test('a card the back button opens is the one Delete asks about, not one selected before it', async () => {
+    const page = await open('/book/all?contactId=c1', '/label/l1');
+    await metaClick('Grace Hopper');
+    await page.back();
+    expect(page.search()).toEqual({ contactId: 'c1' });
+    await press('Delete');
+    expect(question()).toBe('Delete Ada Lovelace? This cannot be undone.');
+});
+
 test('Delete on a selection of every card leaves your own out and deletes the others in one request', async () => {
     await open('/book/all');
     await pointerClick(listRow('Ada Lovelace'));

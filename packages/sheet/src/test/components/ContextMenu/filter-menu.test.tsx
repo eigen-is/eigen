@@ -3,6 +3,7 @@
 // it closes.
 
 import { expect, jest, test } from 'bun:test';
+import { eigenColor } from '@workspace/lib/constants/colors';
 import { field, type } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { nextTask } from '@workspace/ui/test/pointer-press';
@@ -269,6 +270,24 @@ test('unticking a text color hides its rows, and leaves the fill of the same col
     expect(menu.applied()).toEqual(filtered([[1, 1]]));
 });
 
+test('a color box is named as the color picker names its color, and any other color by its hex', async () => {
+    await openFilterMenu({
+        ...FRUIT,
+        looks: [
+            ['A2', { bg: eigenColor('red', 500) }],
+            ['A3', { bg: '#123456' }],
+            ['A4', { fc: eigenColor('orange', 300) }],
+        ],
+    });
+    await openColors();
+    // The colors' popover opens last.
+    const boxes = [...document.querySelectorAll('[data-slot="popover-content"]')]
+        .at(-1)
+        ?.querySelectorAll('[role="checkbox"]');
+    const names = [...(boxes ?? [])].map((box) => box.getAttribute('aria-label'));
+    expect(names).toEqual(['red-500', '#123456', '#ffffff', '#000000', 'orange-300']);
+});
+
 test("a color's tick stays as a peer's edit has the colors read again", async () => {
     const menu = await openFilterMenu({ ...FRUIT, looks: [['A3', { bg: '#ff0000' }]] });
     await openColors();
@@ -451,9 +470,10 @@ test('a folded year stays folded after a search that left it out', async () => {
     expect(listed()).toEqual(['2023', '2024', 'July', '27', 'Plan 2023-04', '16']);
 });
 
-test('a folded year is open again when the menu opens on a column', async () => {
+test('a folded year is open again when the menu is closed and opened again', async () => {
     const menu = await openFilterMenu(SEARCHED);
     await click(field('Toggle 2023'));
+    await click(button('Cancel'));
     await menu.openOn(0);
     expect(field('Toggle 2023').getAttribute('aria-expanded')).toBe('true');
 });

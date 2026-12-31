@@ -79,7 +79,7 @@ const subject = subjectFromMailAttachment('owner-1', 'message-1', 0, {
     size: 2048,
 });
 
-const preview = { openPreview: () => {}, updatePreview: () => {}, closePreview: () => {}, isPreviewOpen: false };
+const preview = { openPreview: () => {} };
 
 type HostProps = { subject: FileSubject; action: FileActionId; onDropSubject: (drop: () => void) => void };
 

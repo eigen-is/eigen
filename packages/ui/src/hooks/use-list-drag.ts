@@ -15,7 +15,7 @@ type UseListDragOptions<T> = {
 
 export function useListDrag<T>({ selection, getId, dragType }: UseListDragOptions<T>) {
     const [isDragging, setIsDragging] = useState(false);
-    const [draggedItems, setDraggedItems] = useState<T[]>([]);
+    const [draggedItems, setDraggedItems] = useState<readonly T[]>([]);
 
     const getDragProps = useCallback(
         (item: T) => ({

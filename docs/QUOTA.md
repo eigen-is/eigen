@@ -106,6 +106,8 @@ The limits are soft. Every check reads usage and writes after, with no reservati
 
 No write is checked against a sum: with the default limits, a full Drive beside empty home data would read 83% while every upload into it answers 507. So each bar (`packages/ui/src/components/home/usage.tsx`) is for one budget, and Admin's page of a user draws two. Drive, the document apps and Space always show the user's own `default` mount, also in a team's drive. Chat shows that same bar, and Mail, Calendar and Contacts one for home data, only above 85%, where it turns red: it warns before a write is refused without taking their sidebars' room otherwise. A guest has no storage of their own, so no bar. A click lists both budgets, except on a tablet's narrow sidebar: the bar has no text beside it there and nothing opens, so the bar itself gives a screen reader its numbers.
 
+Accepted: after an admin changes a limit, a storage bar in another open tab shows the old one for up to five minutes, the `staleTime` of `useHomeSize`, because nothing tells the tab. The server checks every write against the new limit at once.
+
 ## See also
 
 - [SERVER-SETTINGS.md](SERVER-SETTINGS.md): the quota settings and the admin usage view

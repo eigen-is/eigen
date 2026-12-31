@@ -9,6 +9,7 @@ import { UNDO_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import { MAILBOX_DRAFTS, MAILBOX_INBOX, MAILBOX_SENT, mailboxRouteSegment } from '@workspace/lib/constants/mailboxes';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import { useDialogOpen } from '@workspace/ui/hooks/use-dialog-open';
+import { currentRowIndex } from '@workspace/ui/hooks/use-keyboard-list-navigation';
 import type { UseListSelectionReturn } from '@workspace/ui/hooks/use-list-selection';
 import type { RefObject } from 'react';
 import type { OneClickMove } from './use-mail-actions';
@@ -16,9 +17,6 @@ import { canMoveOneClick } from './use-mail-actions';
 
 type UseMailShortcutsOptions = {
     orderedEmails: readonly EmailSummary[];
-    cursorIndex: number;
-    setCursorIndex: (index: number) => void;
-    setCursorById: (id: string | undefined) => void;
     selection: UseListSelectionReturn<EmailSummary>;
     surfaceRef: RefObject<HTMLElement | null>;
     isComposing: boolean;
@@ -50,9 +48,6 @@ type UseMailShortcutsOptions = {
 // as archive, flag or mark, where a selection naming anything but the open message wins (`openWins`).
 export function useMailShortcuts({
     orderedEmails,
-    cursorIndex,
-    setCursorIndex,
-    setCursorById,
     selection,
     surfaceRef,
     isComposing,
@@ -85,7 +80,8 @@ export function useMailShortcuts({
 
     // Recomputed each render; useHotkey re-syncs its callbacks, so none reads a stale value.
     const open = !!openEmailId && !isComposing;
-    const cursorId = cursorIndex >= 0 && cursorIndex < orderedEmails.length ? orderedEmails[cursorIndex].id : undefined;
+    const cursorIndex = currentRowIndex(orderedEmails, (e) => e.id, selection, openEmailId);
+    const cursorId = orderedEmails[cursorIndex]?.id;
     // `o` and `x` move independently, so a one-row selection can name a different message than the open one.
     const selectedRows = selection.selectedItems;
     const selectionIsOpenOnly = selectedRows.length === 1 && selectedRows[0].id === openEmailId;
@@ -96,7 +92,7 @@ export function useMailShortcuts({
         'J',
         () => {
             if (orderedEmails.length > 0) {
-                setCursorIndex(cursorIndex < 0 ? 0 : Math.min(cursorIndex + 1, orderedEmails.length - 1));
+                selection.setCursor(orderedEmails[Math.min(cursorIndex + 1, orderedEmails.length - 1)].id);
             }
         },
         { enabled },
@@ -104,7 +100,7 @@ export function useMailShortcuts({
     useHotkey(
         'K',
         () => {
-            if (orderedEmails.length > 0) setCursorIndex(cursorIndex < 0 ? 0 : Math.max(cursorIndex - 1, 0));
+            if (orderedEmails.length > 0) selection.setCursor(orderedEmails[Math.max(cursorIndex - 1, 0)].id);
         },
         { enabled },
     );
@@ -119,7 +115,10 @@ export function useMailShortcuts({
     useHotkey(
         'X',
         () => {
-            if (cursorId) selection.toggle(cursorId);
+            if (!cursorId) return;
+            selection.toggle(cursorId);
+            // j goes on from this row, also when x let it go.
+            selection.setCursor(cursorId);
         },
         { enabled },
     );
@@ -148,11 +147,11 @@ export function useMailShortcuts({
         }
         if (cursorId) {
             // The neighbor is picked before the row goes.
-            const nextId = orderedEmails[cursorIndex + 1]?.id ?? orderedEmails[cursorIndex - 1]?.id;
+            const nextId = orderedEmails[cursorIndex + 1]?.id ?? orderedEmails[cursorIndex - 1]?.id ?? null;
             if (action === 'delete') {
-                if (requestDeleteById(cursorId)) setCursorById(nextId);
+                if (requestDeleteById(cursorId)) selection.setCursor(nextId);
             } else {
-                setCursorById(nextId);
+                selection.setCursor(nextId);
                 moveEmailByIdOnly(cursorId, action);
             }
         }
@@ -181,7 +180,7 @@ export function useMailShortcuts({
             return;
         }
         if (cursorId) {
-            setCursorById(orderedEmails[cursorIndex + delta]?.id);
+            selection.setCursor(orderedEmails[cursorIndex + delta]?.id ?? null);
             moveEmailByIdOnly(cursorId, 'archive');
         }
     };

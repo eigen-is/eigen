@@ -14,9 +14,10 @@ const getId = (row: Row) => row.id;
 
 // A list whose page opens the row `openId` names, as a click on a contact or a user does.
 function mount(openId?: string) {
+    let items = ROWS;
     let latest: UseListSelectionReturn<Row> | null = null;
     function Harness({ openId }: { openId?: string }) {
-        latest = useListSelection({ items: ROWS, getId, openId });
+        latest = useListSelection({ items, getId, openId });
         return null;
     }
     const root = createRoot(document.createElement('div'));
@@ -29,6 +30,10 @@ function mount(openId?: string) {
         },
         selected,
         open: (id?: string) => act(() => root.render(createElement(Harness, { openId: id }))),
+        list: (rows: Row[]) => {
+            items = rows;
+            act(() => root.render(createElement(Harness, { openId })));
+        },
         unmount: () => act(() => root.unmount()),
     };
 }
@@ -58,4 +63,15 @@ describe('useListSelection with an open row', () => {
         expect(h.selected()).toEqual(['b']);
         h.unmount();
     });
+});
+
+test('a Shift-click selects its own row once the row the range starts from left the list, such as after a search', () => {
+    const h = mount();
+    act(() => h.selection().select('a'));
+    h.list([{ id: 'b' }, { id: 'c' }]);
+    act(() => h.selection().selectRange('b'));
+    expect(h.selected()).toEqual(['b']);
+    act(() => h.selection().selectRange('c'));
+    expect(h.selected()).toEqual(['b', 'c']);
+    h.unmount();
 });

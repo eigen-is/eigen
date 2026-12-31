@@ -1,22 +1,22 @@
 // The selection of a list of rows, such as files, emails or people: a click selects one row, a
-// Shift-click a range from the anchor and a Cmd- or Ctrl-click toggles one. The list draws the
-// selected rows and its context menu, drag and keyboard act on them.
+// Shift-click a range from the anchor and a Cmd- or Ctrl-click toggles one. It also holds the cursor,
+// the row touched last, where the keys start, which a Cmd-click off or a cleared selection drops. The
+// list draws the selected rows and its context menu, drag and keyboard act on them.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 type UseListSelectionOptions<T> = {
     items: readonly T[];
     getId: (item: T) => string;
-    // The row whose detail the page has open, for a list where a click opens a row. The click also
-    // selected that row. So when the detail closes and that row is the whole selection, the selection
-    // is dropped, and the closed row no longer looks selected.
+    // The row whose detail the page has open, for a list where the closed row should not look selected.
+    // A row that opens becomes the selection, also when a link or the back button opens it.
     openId?: string;
 };
 
 export type UseListSelectionReturn<T> = {
     selectedIds: ReadonlySet<string>;
     isSelected: (id: string) => boolean;
-    selectedItems: T[];
+    selectedItems: readonly T[];
     selectedCount: number;
     hasSelection: boolean;
     select: (id: string) => void;
@@ -25,49 +25,50 @@ export type UseListSelectionReturn<T> = {
     selectAll: () => void;
     setSelection: (ids: readonly string[]) => void;
     clearSelection: () => void;
+    // An id, so the cursor stays on its row through a new sort. The row may have left the list.
+    cursorId: string | null;
+    setCursor: (id: string | null) => void;
     handleItemClick: (id: string, e: React.MouseEvent) => void;
 };
 
 export function useListSelection<T>({ items, getId, openId }: UseListSelectionOptions<T>): UseListSelectionReturn<T> {
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+    const [cursorId, setCursor] = useState<string | null>(null);
     // The row a Shift-click range starts from. Only selectRange reads it and no render shows it, so a ref.
     const anchorRef = useRef<string | null>(null);
 
-    // A selection the user built with Shift or Cmd stays when the detail closes.
-    const lastOpenId = useRef(openId);
-    useEffect(() => {
-        const closedId = lastOpenId.current;
-        lastOpenId.current = openId;
-        if (!closedId || openId) return;
-        setSelectedIds((prev) => (prev.size === 1 && prev.has(closedId) ? new Set() : prev));
-    }, [openId]);
-
     const select = useCallback((id: string) => {
         setSelectedIds(new Set([id]));
+        setCursor(id);
         anchorRef.current = id;
     }, []);
 
-    const toggle = useCallback((id: string) => {
-        setSelectedIds((prev) => {
-            const next = new Set(prev);
-            if (next.has(id)) next.delete(id);
-            else next.add(id);
-            return next;
-        });
-        anchorRef.current = id;
-    }, []);
+    const toggle = useCallback(
+        (id: string) => {
+            const next = new Set(selectedIds);
+            const removed = next.delete(id);
+            if (!removed) next.add(id);
+            setSelectedIds(next);
+            setCursor(removed ? null : id);
+            anchorRef.current = removed ? null : id;
+        },
+        [selectedIds],
+    );
 
     const selectRange = useCallback(
         (toId: string) => {
-            const anchor = anchorRef.current;
-            if (!anchor) {
-                setSelectedIds(new Set([toId]));
-                anchorRef.current = toId;
+            setCursor(toId);
+            const toIndex = items.findIndex((i) => getId(i) === toId);
+            // A row that can't be selected, such as an account outside the organization, takes the cursor only.
+            if (toIndex === -1) return;
+            const listedAnchor = items.findIndex((i) => getId(i) === anchorRef.current);
+            // Without an anchor, the topmost selected row has the stripe, so the range starts there.
+            const anchorIndex = listedAnchor >= 0 ? listedAnchor : items.findIndex((i) => selectedIds.has(getId(i)));
+            if (anchorIndex === -1) {
+                select(toId);
                 return;
             }
-            const anchorIndex = items.findIndex((i) => getId(i) === anchor);
-            const toIndex = items.findIndex((i) => getId(i) === toId);
-            if (anchorIndex === -1 || toIndex === -1) return;
+            anchorRef.current = getId(items[anchorIndex]);
 
             const start = Math.min(anchorIndex, toIndex);
             const end = Math.max(anchorIndex, toIndex);
@@ -77,7 +78,7 @@ export function useListSelection<T>({ items, getId, openId }: UseListSelectionOp
             }
             setSelectedIds(ids);
         },
-        [items, getId],
+        [items, getId, select, selectedIds],
     );
 
     const selectAll = useCallback(() => {
@@ -91,8 +92,19 @@ export function useListSelection<T>({ items, getId, openId }: UseListSelectionOp
 
     const clearSelection = useCallback(() => {
         setSelectedIds(new Set());
+        setCursor(null);
         anchorRef.current = null;
     }, []);
+
+    // A selection the user built with Shift or Cmd stays when the detail closes.
+    const onClose = useEffectEvent((id: string) => {
+        if (selectedIds.size === 1 && selectedIds.has(id)) clearSelection();
+    });
+    useEffect(() => {
+        if (!openId) return;
+        select(openId);
+        return () => onClose(openId);
+    }, [openId, select]);
 
     const handleItemClick = useCallback(
         (id: string, e: React.MouseEvent) => {
@@ -122,6 +134,8 @@ export function useListSelection<T>({ items, getId, openId }: UseListSelectionOp
         selectAll,
         setSelection,
         clearSelection,
+        cursorId,
+        setCursor,
         handleItemClick,
     };
 }

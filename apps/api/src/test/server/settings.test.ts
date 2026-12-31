@@ -788,7 +788,8 @@ describe('lastLoginAt', () => {
         expect(db.query(`SELECT "deactivated_at" FROM "user"`).all()).toEqual([{ deactivated_at: null }]);
     });
 
-    test('a fresh setup and ensureAuthSchemaColumns on an older db both index the membership rows by user', () => {
+    test('a fresh setup and ensureAuthSchemaColumns on an older db both index the membership rows by user', async () => {
+        await getTestContext();
         const older = new Database(':memory:');
         older.run(`CREATE TABLE "member" ("id" text PRIMARY KEY NOT NULL, "user_id" text NOT NULL)`);
         older.run(`CREATE TABLE "team_member" ("id" text PRIMARY KEY NOT NULL, "user_id" text NOT NULL)`);

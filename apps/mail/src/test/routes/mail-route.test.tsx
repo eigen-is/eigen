@@ -1,5 +1,6 @@
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
+import { present } from '@workspace/lib/test/present';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
 import type { PublicConfig } from '@workspace/lib/types/public';
@@ -994,6 +995,198 @@ test.each([
     await press(key, shift, row(0));
     expect(moves).toEqual(['Trash']);
     expect(movedIds).toEqual([['x1', 'x3']]);
+});
+
+const messageList = () => present(document.querySelector('[tabindex="0"]'), 'the list');
+const metaClickRow = (index: number) =>
+    settle(() => row(index)?.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })));
+
+test.each([
+    ['Cmd-clicked on and off', () => metaClickRow(1)],
+    [
+        'selected with another and cleared with Esc',
+        async () => {
+            await metaClickRow(2);
+            await press('Escape', false, messageList());
+        },
+    ],
+])('Delete leaves a message %s alone', async (_, letGo) => {
+    movedIds.length = 0;
+    await open(`/${ME}/mixed`);
+    await metaClickRow(1);
+    expect(selectedSubjects()).toEqual(['Unread']);
+    await letGo();
+    expect(selectedSubjects()).toEqual([]);
+    await press('Delete', false, messageList());
+    expect(movedIds).toEqual([]);
+    // The key works once a message is selected again.
+    await metaClickRow(0);
+    await press('Delete', false, messageList());
+    expect(movedIds).toEqual([['x1']]);
+});
+
+test('Delete takes the message the back button opened, not the one selected before it', async () => {
+    movedIds.length = 0;
+    const page = await open(`/${ME}/mixed?mailId=x1`, `/${ME}/mixed`);
+    await clickRow(1);
+    await page.back();
+    await page.back();
+    expect(page.search()).toEqual({ mailId: 'x1' });
+    expect(selectedSubjects()).toEqual([]);
+    await press('Delete', false, messageList());
+    expect(movedIds).toEqual([['x1']]);
+});
+
+// The URL as a new draft's first auto-save leaves it.
+const saveNewDraft = (page: Awaited<ReturnType<typeof open>>) =>
+    settle(() =>
+        page.router.navigate({ to: '.', search: { mailId: 'd1', mode: 'compose' }, state: true, replace: true }),
+    );
+
+// The folder's list as a refetch or the next page brings it.
+const listFull = (emails: Email[]) => {
+    LISTS.full = emails;
+    return arrive([...MAILBOXES, mailboxRow('full')]);
+};
+
+test.each([
+    ['the next page brings', () => listFull(MIXED.slice(0, 2)), () => listFull(MIXED)],
+    [
+        'a cleared search brings back',
+        async () => {
+            searchState.hits = MIXED.slice(0, 2);
+            await typeSearch('read');
+            await waitUntil(() => row(2) === undefined, 'the search to hide the open message');
+        },
+        async () => {
+            await typeSearch('');
+            await waitUntil(() => row(2) !== undefined, 'the list to come back');
+        },
+    ],
+])('a selection stays when %s the open message, and Delete takes the selection', async (_, hide, show) => {
+    movedIds.length = 0;
+    await listFull(MIXED);
+    await open(`/${ME}/full?mailId=x3`);
+    await hide();
+    await metaClickRow(0);
+    await metaClickRow(1);
+    await show();
+    expect(selectedSubjects()).toEqual(['Read', 'Unread']);
+    await press('Delete', false, messageList());
+    expect(movedIds).toEqual([['x1', 'x2']]);
+});
+
+test('Delete takes a message a link opened that the list lacks, not the one selected before it', async () => {
+    movedIds.length = 0;
+    const page = await open(`/${ME}/mixed`);
+    await rightClickRow(2);
+    await settle(() => page.router.navigate({ to: '.', search: { mailId: 'a1' } }));
+    expect(selectedSubjects()).toEqual([]);
+    await press('Delete', false, messageList());
+    expect(movedIds).toEqual([['a1']]);
+    // It closed, and the row selected before it was let go, so only a new selection gives the key a row.
+    await press('Delete', false, messageList());
+    await metaClickRow(0);
+    await press('Delete', false, messageList());
+    expect(movedIds).toEqual([['a1'], ['x1']]);
+});
+
+test("a new draft's first save keeps the rows selected while composing, and the menu open on them", async () => {
+    const page = await open(`/${ME}/mixed`);
+    await settle(() => button('Compose')?.click());
+    await metaClickRow(0);
+    await metaClickRow(1);
+    expect(await menuItem(1, 'Archive 2 emails')).toBeDefined();
+    await saveNewDraft(page);
+    expect(selectedSubjects()).toEqual(['Read', 'Unread']);
+    expect(offeredItems()).toContain('Archive 2 emails');
+});
+
+test('j goes on from a message a link opened before its folder loaded, not from the folder before it', async () => {
+    settings.keyboardShortcuts = true;
+    await listFull([]);
+    const page = await open(`/${ME}/inbox`);
+    await press('j');
+    await settle(() => page.router.navigate({ to: `/${ME}/full`, search: { mailId: 'x2' } }));
+    await listFull(MIXED);
+    await settle(() => page.router.navigate({ to: '.', search: {} }));
+    await press('j');
+    expect(cursorSubject()).toBe('Starred');
+});
+
+const cursorSubject = () => MIXED.find(({ subject }) => cursorRow()?.textContent?.includes(subject))?.subject;
+// Esc closes the menu the right-click opened, and the row stays selected.
+const rightClickRow = async (index: number) => {
+    await menuItem(index, 'Archive');
+    await press('Escape', false, present(document.querySelector('[role="menu"]'), 'the row’s menu'));
+};
+
+test('after a right-click, [ archives that message and not the one j went to', async () => {
+    settings.keyboardShortcuts = true;
+    movedIds.length = 0;
+    await open(`/${ME}/mixed`);
+    await press('j');
+    await rightClickRow(2);
+    expect(cursorSubject()).toBe('Starred');
+    await press('[');
+    expect(movedIds).toEqual([['x3']]);
+});
+
+test('after a right-click, Enter opens that message', async () => {
+    const page = await open(`/${ME}/mixed`);
+    await clickRow(0);
+    await rightClickRow(2);
+    await press('Enter', false, present(document.querySelector('[tabindex="0"]'), 'the list'));
+    expect(page.search()).toEqual({ mailId: 'x3' });
+});
+
+test('with every message selected and no cursor, the top one has the stripe and o opens it', async () => {
+    settings.keyboardShortcuts = true;
+    const page = await open(`/${ME}/mixed`);
+    await pressStar();
+    await press('a');
+    expect(cursorSubject()).toBe('Read');
+    await press('o');
+    expect(page.search()).toEqual({ mailId: 'x1' });
+});
+
+test('x twice selects the message under the cursor and lets it go again', async () => {
+    settings.keyboardShortcuts = true;
+    await open(`/${ME}/mixed`);
+    await press('j');
+    await press('j');
+    await press('x');
+    expect(selectedSubjects()).toEqual(['Unread']);
+    await press('x');
+    expect(selectedSubjects()).toEqual([]);
+    expect(cursorSubject()).toBe('Unread');
+    await press('j');
+    expect(cursorSubject()).toBe('Starred');
+});
+
+test('once the right-clicked message is archived, j goes on from the open one', async () => {
+    settings.keyboardShortcuts = true;
+    LISTS.full = MIXED;
+    folderList.current = [...MAILBOXES, mailboxRow('full')];
+    await open(`/${ME}/full`);
+    await clickRow(1);
+    await clickMenuItem(await menuItem(0, 'Archive'));
+    // The page draws anew without the message, as after a refetch.
+    LISTS.full = MIXED.slice(1);
+    await arrive([...folderList.current]);
+    await press('j');
+    expect(cursorSubject()).toBe('Starred');
+});
+
+test("a new draft's first save leaves the cursor, so j goes on once it closes", async () => {
+    settings.keyboardShortcuts = true;
+    const page = await open(`/${ME}/mixed`);
+    await press('j');
+    await press('j');
+    await saveNewDraft(page);
+    await settle(() => page.router.navigate({ to: '.', search: {} }));
+    await press('j');
+    expect(cursorSubject()).toBe('Starred');
 });
 
 test('? opens the list of shortcuts, and a second ? closes it', async () => {

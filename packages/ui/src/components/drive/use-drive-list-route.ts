@@ -57,7 +57,7 @@ export function useDriveListRoute({
     const navigate = useNavigate();
     const { user } = useAuth();
     const { isMobile } = useLayout();
-    const { openPreview, updatePreview, isPreviewOpen } = usePreview();
+    const { openPreview } = usePreview();
     const detail = useDetailHistory<DrivePath>(pid !== undefined, setSelectedItem);
 
     const subjectOf = (path: DrivePath) => subjectFromPath(path, capabilities.canWrite);
@@ -85,10 +85,6 @@ export function useDriveListRoute({
     };
 
     const onRowSelect = (path: DrivePath) => {
-        if (isPreviewOpen) {
-            updatePreview(subjectOf(path));
-        }
-
         if (isMobile && isFolderType(path.type)) {
             onOpenFolder(path);
         } else if (isMobile && isDocumentType(path.type)) {

@@ -1,10 +1,11 @@
 // The in-cell editor's opening and end. Every opener comes here, such as a typed key, a double click or Insert function,
-// so a read-only grid refuses them all in one place. The editor loads the cell only as it opens: from then on the text
-// is the person's, whatever a peer does to the cell or its row. This file also says how a value is written to be typed
-// back, such as a text behind a quote, and Replace and Split text use that quote rule for what they write.
+// so a read-only grid refuses them all in one place. The editor loads the cell only as it opens and remembers what it
+// loaded: from then on the text is the person's, whatever a peer does to the cell, and one left as it was is not typed.
+// This file also says how a value is written to be typed back, such as a text behind a quote, as Replace does too.
 
 import { formatKind, numberDisplay } from '@workspace/formula/format';
 import { escapeHtml } from '@workspace/lib/html';
+import { textOf } from '../../engine/book/extras';
 import type { Sheet } from '../../engine/book/handle';
 import { parseCellInput } from '../../engine/format';
 import type { Context } from '../context';
@@ -37,7 +38,9 @@ export function openCellEditor(
     ctx.editingCellPosition = [r, c];
     const input = ctx.getRefs().cellInput.current;
     if (!input) return true;
-    input.innerHTML = html ?? loadCellHtml(ctx, r, c);
+    const markup = html ?? loadCellHtml(ctx, r, c);
+    if (html === undefined) ctx.editingCellLoaded = markup;
+    input.innerHTML = markup;
     const fxInput = ctx.getRefs().fxInput.current;
     if (html !== undefined && fxInput) fxInput.innerHTML = html;
     if (caret !== undefined) placeEditorCaret(input, caret);
@@ -57,6 +60,7 @@ export function openCellGone(ctx: Context): boolean {
 export function closeCellEditor(ctx: Context) {
     ctx.editingCellPosition = [];
     ctx.editingCellGone = undefined;
+    ctx.editingCellLoaded = undefined;
     clearFormulaAids(ctx);
 }
 
@@ -66,7 +70,11 @@ function loadCellHtml(ctx: Context, r: number, c: number): string {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return '';
     const runs = sheet.content(r, c)?.s;
-    if (runs) return runsHtml(runs, runStyleOf(sheet.look(r, c)));
+    if (runs) {
+        // The last line's break is in the last run, so what is typed there takes its look.
+        const spans = runsHtml(runs, runStyleOf(sheet.look(r, c)));
+        return spans.replace(/<\/span>$/, `${lastLineHtml(textOf(runs))}</span>`);
+    }
     const html = cellTextHtml(sheet, r, c);
     if (sheet.hasFormula(r, c)) createRangeHighlight(ctx, html);
     return html;
@@ -76,12 +84,20 @@ function loadCellHtml(ctx: Context, r: number, c: number): string {
 // formula as colored references, any other cell as its text.
 export function cellTextHtml(sheet: Sheet, r: number, c: number): string {
     const formula = sheet.formula(r, c);
-    return formula === null ? escapeHtml(cellEditText(sheet, r, c)) : functionHTMLGenerate(formula);
+    if (formula !== null) return functionHTMLGenerate(formula);
+    const text = cellEditText(sheet, r, c);
+    return escapeHtml(text) + lastLineHtml(text);
 }
 
-// The text a value is edited as, which typed back is that value. A date or a time is in full where the grid shows less,
-// and a text typed behind a quote or starting with an apostrophe gets the quote. A rich text reads none.
-export function cellEditText(sheet: Sheet, r: number, c: number): string {
+// A browser draws no empty line behind a text's last line break, so the markup ends as the browser ends it when a
+// person types that break: with a break of its own, which the editor's reader leaves out.
+function lastLineHtml(text: string): string {
+    return text.endsWith('\n') ? '<br>' : '';
+}
+
+// The text a value is edited as. A date or a time is in full where the grid shows less, and a text typed behind a quote
+// or starting with an apostrophe gets the quote. A rich text reads none.
+function cellEditText(sheet: Sheet, r: number, c: number): string {
     const value = sheet.value(r, c);
     if (typeof value === 'string') {
         const content = sheet.content(r, c);
@@ -102,4 +118,9 @@ export function cellEditText(sheet: Sheet, r: number, c: number): string {
 // typing would take for one. The text format reads no quote.
 export function quotedText(sheet: Sheet, r: number, c: number, text: string, quoted = false): string {
     return sheet.look(r, c).fa !== '@' && (quoted || text.startsWith("'")) ? `'${text}` : text;
+}
+
+// Whether a text typed as it is would be read as something else than itself, such as 007, a date or a formula.
+export function readsAsOther(text: string): boolean {
+    return text.startsWith('=') || parseCellInput(text, new Date().getFullYear()).value !== text;
 }

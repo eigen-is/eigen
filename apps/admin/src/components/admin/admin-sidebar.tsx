@@ -27,7 +27,7 @@ type AdminSidebarProps = {
 export function AdminSidebar({ condensed = false, isOwner = false, waitlistEnabled = false }: AdminSidebarProps) {
     return (
         <SidebarBody>
-            <SidebarSection condensed={condensed} title={condensed ? undefined : 'People'}>
+            <SidebarSection condensed={condensed} title="People">
                 <SidebarItem icon={<Users className="h-4 w-4" />} label="Users" to="/users" condensed={condensed} />
                 <SidebarItem
                     icon={<UsersRound className="h-4 w-4" />}
@@ -51,7 +51,7 @@ export function AdminSidebar({ condensed = false, isOwner = false, waitlistEnabl
                 )}
             </SidebarSection>
 
-            <SidebarSection condensed={condensed} title={condensed ? undefined : 'Security'}>
+            <SidebarSection condensed={condensed} title="Security">
                 <SidebarItem
                     icon={<ScrollText className="h-4 w-4" />}
                     label="Security log"
@@ -77,7 +77,7 @@ export function AdminSidebar({ condensed = false, isOwner = false, waitlistEnabl
             </SidebarSection>
 
             {isOwner && (
-                <SidebarSection condensed={condensed} title={condensed ? undefined : 'Server'}>
+                <SidebarSection condensed={condensed} title="Server">
                     <SidebarItem
                         icon={<Settings className="h-4 w-4" />}
                         label="Settings"

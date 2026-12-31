@@ -432,7 +432,7 @@
         background-color: var(--app-current-color-soft);
     }
 
-    /* The open row has the stripe and the wash, the keyboard cursor on another row the stripe alone. */
+    /* The open row and the keyboard cursor's have the stripe. The cursor's has the wash only when it is selected. */
     .eigen-list-item-active,
     .eigen-list-item-cursor {
         box-shadow: inset 2px 0 0 0 var(--app-current-color);

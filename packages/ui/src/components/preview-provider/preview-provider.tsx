@@ -1,7 +1,6 @@
 // PreviewProvider holds the one quick-look preview an app shows, and renders it while it is open. Anything under it
 // opens a file through usePreview, with the siblings the arrow keys page through.
 
-import { subjectInfo } from '@workspace/lib/file-subject';
 import type { FileSubject } from '@workspace/lib/types/file-subject';
 import type React from 'react';
 import { useCallback, useState } from 'react';
@@ -20,38 +19,14 @@ export function PreviewProvider({ children }: { children: React.ReactNode }) {
         setPreview({ subject, siblings: siblings ?? [] });
     }, []);
 
-    const updatePreview = useCallback((subject: FileSubject) => {
-        setPreview((prev) => {
-            if (!prev) return prev;
-            return { ...prev, subject };
-        });
-    }, []);
-
-    const closePreview = useCallback(() => {
-        setPreview(null);
-    }, []);
-
-    const navigatePreview = useCallback((direction: -1 | 1) => {
-        setPreview((prev) => {
-            if (!prev || prev.siblings.length === 0) return prev;
-            const key = subjectInfo(prev.subject).key;
-            const currentIdx = prev.siblings.findIndex((sibling) => subjectInfo(sibling).key === key);
-            if (currentIdx === -1) return prev;
-            const nextIdx = currentIdx + direction;
-            if (nextIdx < 0 || nextIdx >= prev.siblings.length) return prev;
-            return { ...prev, subject: prev.siblings[nextIdx] };
-        });
-    }, []);
-
     return (
-        <PreviewContext.Provider value={{ openPreview, updatePreview, closePreview, isPreviewOpen: preview !== null }}>
+        <PreviewContext.Provider value={{ openPreview }}>
             {children}
             {preview && (
                 <FilePreview
                     {...preview}
-                    onClose={closePreview}
-                    onPrev={() => navigatePreview(-1)}
-                    onNext={() => navigatePreview(1)}
+                    onSubjectChange={(subject) => setPreview({ ...preview, subject })}
+                    onClose={() => setPreview(null)}
                 />
             )}
         </PreviewContext.Provider>

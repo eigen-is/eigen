@@ -1,6 +1,6 @@
 // One group of an app's sidebar, such as Labels or Team drives: a small heading with an optional action beside it, and
 // the rows under it. While its rows load or fail to, the section shows that in their place and keeps its heading. A
-// short load shows nothing.
+// short load shows nothing. On a tablet's narrow rail it is condensed and shows its action without the heading.
 
 import type { ReactNode } from 'react';
 import { cn } from '../../../lib/utils';
@@ -25,15 +25,14 @@ export function SidebarSection({
     loading = false,
     error,
 }: SidebarSectionProps) {
-    const showHeader = title || action;
+    const heading = condensed ? undefined : title;
     return (
         <div className={cn('pt-3 pb-1', className)}>
-            {showHeader && (
+            {(heading || action) && (
                 <div
                     className={cn('flex items-center mb-1.5 px-2.5', condensed ? 'justify-center' : 'justify-between')}
                 >
-                    {!condensed && title && <h3 className="eigen-section-label">{title}</h3>}
-                    {condensed && title && !action && <span className="eigen-section-label">{title[0]}</span>}
+                    {heading && <h3 className="eigen-section-label">{heading}</h3>}
                     {action}
                 </div>
             )}

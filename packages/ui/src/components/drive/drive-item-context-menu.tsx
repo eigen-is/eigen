@@ -23,7 +23,7 @@ type DriveItemContextMenuProps = {
     ownActions?: (items: readonly DrivePath[]) => PaletteSelectionAction[];
 };
 
-function contextItemsOf({ contextMenu, selection }: DriveItemContextMenuProps['controller']): DrivePath[] {
+function contextItemsOf({ contextMenu, selection }: DriveItemContextMenuProps['controller']): readonly DrivePath[] {
     if (!contextMenu.item) return [];
     return selection.selectedCount > 1 ? selection.selectedItems : [contextMenu.item];
 }

@@ -64,6 +64,41 @@ test('the formula bar follows a text typed again in the next cell', async () => 
     expect(grid.text(FORMULA_BAR)).toBe('5');
 });
 
+type Grid = Awaited<ReturnType<typeof mount>>;
+
+test.each<[string, (grid: Grid) => Promise<unknown>]>([
+    ['Enter', (grid) => grid.enter(CELL_EDITOR)],
+    ['Tab', (grid) => grid.key(CELL_EDITOR, { key: 'Tab', keyCode: 9 })],
+    ['a press on another cell', (grid) => grid.pressCell(7, 5)],
+    ['a press on the corner', (grid) => grid.send('.sheet-left-top', 'click', {})],
+])('a code a file holds as text, opened and left by %s, stays that text', async (_, leave) => {
+    const grid = await mount({ v: '007' });
+    await grid.key(CELL_EDITOR, { key: 'F2', keyCode: 113 });
+    expect(grid.text(CELL_EDITOR)).toBe('007');
+    await leave(grid);
+    expect([grid.context().editingCellPosition, grid.batches, grid.stored()]).toEqual([[], [], { v: '007' }]);
+});
+
+test.each(EDITORS.flatMap(([name, selector]) => [{ v: '007' }, RICH].map((held) => [name, selector, held] as const)))(
+    'a text changed and typed back in the %s is no edit',
+    async (_, selector, held) => {
+        const grid = await mount(held);
+        await grid.key(selector, { key: 'F2', keyCode: 113 });
+        const text = grid.text(selector) ?? '';
+        // The bar's text is taken over in the cell's editor, which is the one read.
+        await grid.change(selector, (field) => {
+            field.append('8');
+            selectTextOffsets(field, text.length + 1, text.length + 1);
+        });
+        await grid.change(selector, (field) => {
+            field.lastChild?.remove();
+            selectTextOffsets(field, text.length, text.length);
+        });
+        await grid.enter(selector);
+        expect([grid.context().editingCellPosition, grid.batches, grid.stored()]).toEqual([[], [], held]);
+    },
+);
+
 test('a styled text that ends in a comma takes no reference from the cell pressed next', async () => {
     const grid = await mount(RICH);
     await grid.key(CELL_EDITOR, { key: 'F2', keyCode: 113 });

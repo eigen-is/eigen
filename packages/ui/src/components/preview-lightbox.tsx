@@ -179,13 +179,14 @@ function SideButton({
             type="button"
             onClick={(e) => {
                 e.stopPropagation();
-                onClick();
+                if (!disabled) onClick();
             }}
-            disabled={disabled}
+            // Not `disabled`, which would drop the focus out of the lightbox, and its keys act only inside it.
+            aria-disabled={disabled}
             title={title}
             aria-label={title}
             className={cn(
-                'absolute top-1/2 -translate-y-1/2 flex size-10 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur-sm transition-colors hover:bg-white/20 disabled:opacity-30 disabled:cursor-default disabled:hover:bg-white/10',
+                'absolute top-1/2 -translate-y-1/2 flex size-10 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur-sm transition-colors hover:bg-white/20 aria-disabled:opacity-30 aria-disabled:cursor-default aria-disabled:hover:bg-white/10',
                 side === 'left' ? 'left-4' : 'right-4',
             )}
         >

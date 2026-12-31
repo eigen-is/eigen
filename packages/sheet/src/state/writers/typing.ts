@@ -1,8 +1,8 @@
 // The writer of typing: what a person typed into a cell becomes one batch, so one undo takes all of it back: what the
 // cell then holds, the number format a number such as €5 or a formula such as =TODAY() gives it, and the height its row
-// is fitted to. `commitEdit` types the open editor, `saveEdit` and `saveEditThen` do before a change that leaves its
-// cell, and the writers that type many cells, such as a paste of text, type them through `typedCells`. `rowFit` is the
-// row's fit, which the looks writers add too.
+// is fitted to. `commitEdit` types what a person changed in the open editor, `saveEdit` and `saveEditThen` do before a
+// change that leaves its cell, and the writers that type many cells, such as a paste of text, type them through
+// `typedCells`. `rowFit` is the row's fit, which the looks writers add too.
 
 import { formatKind, numberDisplay } from '@workspace/formula/format';
 import { ERROR_LITERALS, GRID_COLUMNS, sheetFinder, storedText } from '@workspace/formula/text';
@@ -26,10 +26,11 @@ import type { Book, Sheet } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import { formatAfter, parseCellInput, wrapsText } from '../../engine/format';
 import { formulaFormat } from '../../engine/formula-format';
+import type { CellStyle } from '../../engine/types';
 import type { Context } from '../context';
-import { cellEditText, closeCellEditor, openCellGone } from '../modules/cell-editor';
+import { closeCellEditor, openCellGone, quotedText, readsAsOther } from '../modules/cell-editor';
 import { cellPassesRule, describeValidationRule } from '../modules/data-validation';
-import { committedRuns, restoreEditorSelection, runStyleOf, sameRunStyle } from '../modules/inline-string';
+import { committedRuns, editorText, restoreEditorSelection, runStyleOf, sameRunStyle } from '../modules/inline-string';
 import { lineEdges } from '../modules/location';
 import type { CellTextParts } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
@@ -47,19 +48,44 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
     const input = ctx.getRefs().cellInput.current;
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!input || !sheet) return false;
-    // The editor ends a line of a contenteditable with a break of its own.
-    const typed = input.innerText.endsWith('\n') ? input.innerText.slice(0, -1) : input.innerText;
+    const look = sheet.look(row, column);
+    const typed = editorContent(input, look);
     if (openCellGone(ctx)) {
         if (typed === '') closeCellEditor(ctx);
         else ctx.warning = CELL_GONE;
         return typed === '';
     }
-    const look = sheet.look(row, column);
-    const runs = typed.startsWith('=') ? [] : committedRuns(input, look);
-    const rich = runs.length > 1 || (runs.length === 1 && !sameRunStyle(runStyleOf(runs[0]), runStyleOf(look)));
-    if (!typeCell(ctx, apply, row, column, rich ? runs : typed)) return false;
+    const loaded = loadedEditor(ctx);
+    if (!loaded || !isEqual(typed, editorContent(loaded, look))) {
+        let text = typed;
+        // Runs open as spans with no quote, so with their looks taken off they stay the text they were, and a text
+        // keeps an apostrophe of its own.
+        if (typeof typed === 'string' && loaded?.querySelector('span')) {
+            const before = editorText(loaded);
+            const kept = typed === before && readsAsOther(typed);
+            if (kept || before.startsWith("'")) text = quotedText(sheet, row, column, typed, kept);
+        }
+        if (!typeCell(ctx, apply, row, column, text)) return false;
+    }
     closeCellEditor(ctx);
     return true;
+}
+
+// The editor as it opened, or nothing where a typed key opened it. It is read in the cell's look of now, as a peer can
+// change that.
+function loadedEditor(ctx: Context): HTMLElement | undefined {
+    if (ctx.editingCellLoaded === undefined) return undefined;
+    const loaded = document.createElement('div');
+    loaded.innerHTML = ctx.editingCellLoaded;
+    return loaded;
+}
+
+// What an editor holds: runs where some of its text has a look of its own, else the text.
+function editorContent(input: HTMLElement, look: CellStyle): string | Run[] {
+    const text = editorText(input);
+    const runs = text.startsWith('=') ? [] : committedRuns(input, look);
+    const rich = runs.length > 1 || (runs.length === 1 && !sameRunStyle(runStyleOf(runs[0]), runStyleOf(look)));
+    return rich ? runs : text;
 }
 
 // Types the open edit, if any, before a change that would leave its cell, such as another tab on screen. False when the
@@ -94,10 +120,6 @@ export function typeCell(ctx: Context, apply: Apply, row: number, column: number
     if (!sheet || !ctx.allowEdit) return false;
     const held = sheet.content(row, column);
     const look = sheet.look(row, column);
-    // The editor can open with another text than the cell holds, such as 12% for 12.345% or a quote before 007, so that
-    // text typed back is no edit.
-    const other = held?.qp || typed === `'${held?.v}` || (typeof held?.v === 'number' && look.fa !== '@');
-    if (other && held?.f === undefined && typed === cellEditText(sheet, row, column)) return true;
     const read = typedContent(ctx.book, sheetFinder(sheetNames(ctx.book)), sheet, row, column, typed);
     if (typeof read === 'string') {
         ctx.warning = read;

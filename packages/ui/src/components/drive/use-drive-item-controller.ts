@@ -99,11 +99,9 @@ export function useDriveItemController({
         containerRef,
         // A click on the row already open does more, such as confirm a picker's file.
         shouldNotify: (item) => !!activeItemId && item.id !== activeItemId && (clicksOnMove?.(item) ?? true),
-        // Delete and Backspace run the row the menu marks with DELETE_HOTKEY. Like the menu, it acts on the
-        // whole selection when more than one row is selected.
+        // Delete and Backspace run the row the menu marks with DELETE_HOTKEY.
         onDelete: actions
-            ? (item) => {
-                  const items = selection.selectedCount > 1 ? selection.selectedItems : [item];
+            ? (items) => {
                   const remove = actions.actionsFor(items).find(({ shortcut }) => shortcut === DELETE_HOTKEY);
                   if (remove) actions.run(remove.id, items);
               }
