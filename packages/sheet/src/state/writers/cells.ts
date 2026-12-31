@@ -139,7 +139,7 @@ export function splitText(ctx: Context, apply: Apply, pattern: string, width: nu
 
 // Replace rewrites every occurrence of the query in each of `cells` that still matches it, on any sheet, as one batch,
 // and answers how many cells it rewrote. A formula is left alone, as in Excel and Google Sheets, and so is a number whose
-// text shows less than it holds. A styled text keeps its styles.
+// text does not read back as that number. A styled text keeps its styles.
 export function replaceCells(
     ctx: Context,
     apply: Apply,

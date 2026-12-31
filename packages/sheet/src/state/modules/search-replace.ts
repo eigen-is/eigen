@@ -12,6 +12,7 @@ import type { Apply } from '../session';
 import type { SearchHighlight, SearchResult } from '../types';
 import { byRow } from '../utils';
 import { selectSheet } from '../writers/layout';
+import { SECOND } from '../writers/series';
 import { scalarText } from './cell';
 import { lineEdges } from './location';
 import { normalizeSelection } from './selection';
@@ -58,13 +59,14 @@ export function matchText(sheet: Sheet, r: number, c: number): string {
     return typed ? display : scalarText(sheet, r, c);
 }
 
-// Whether a replace may rewrite the text a cell matches by. A number's must read back as that number to its 15 digits, or
-// the replace would lose what the cell holds and does not show.
+// Whether a replace may rewrite the text a cell matches by. A number's must read back as that number, or the replace
+// would lose what the cell holds. A date or time may be half a second off, as a fill leaves float noise in it.
 export function rewritable(sheet: Sheet, r: number, c: number): boolean {
     const value = sheet.value(r, c);
     if (typeof value !== 'number') return true;
     const { value: read } = parseCellInput(matchText(sheet, r, c), new Date().getFullYear());
-    return typeof read === 'number' && numberText(read) === numberText(value);
+    if (typeof read !== 'number') return false;
+    return sheet.date(r, c) === null ? numberText(read) === numberText(value) : Math.abs(read - value) < SECOND / 2;
 }
 
 export function setSearchHighlights(ctx: Context, cells: SearchHighlight[]) {

@@ -512,7 +512,7 @@ describe('replaceCells', () => {
         ['a day before its month', juneFifteenth(2024), 'dd/MM/yyyy', '2024', '15/06/2024'],
         ['a date of another year, without it', juneFifteenth(thisYear - 1), 'd MMM', '15', '15 Jun'],
         ['a date without its time', juneFifteenth(2024) + 0.5, 'yyyy-MM-dd', '2024', '2024-06-15'],
-        ['a time without its seconds', 9.5 / 24 + 20 / 86_400, 'HH:mm', '30', '09:30'],
+        ['a time without its seconds', 9.5 / 24 + 5 / 86_400, 'HH:mm', '30', '09:30'],
         ['a percent without its decimals', 0.12345, '0%', '2', '12%'],
         ['more digits than a number is read with', 1234567890123456, '0', '9', '1234567890123460'],
     ])('a number whose text shows less than it holds is left alone: %s', (_, value, fa, query, shown) => {
@@ -524,7 +524,10 @@ describe('replaceCells', () => {
         ['d MMM yyyy', juneFifteenth(2024), '15', '16', juneFifteenth(2024) + 1, '16 Jun 2024'],
         ['d MMM', juneFifteenth(thisYear), '15', '16', juneFifteenth(thisYear) + 1, '16 Jun'],
         ['HH:mm', 9.5 / 24, '30', '45', 9.75 / 24, '09:45'],
+        // A fill adds up steps, so its times carry float noise past 15 digits.
+        ['HH:mm', 0.3819444444444446, '10', '15', 9.25 / 24, '09:15'],
         ['0%', 0.12, '2', '3', 0.13, '13%'],
+        ['0%', 1 - 0.93, '7', '8', 0.08, '8%'],
         ['£#,##0.00', 1234.5678, '4', '9', 1239.5678, '£1,239.57'],
         ['General', 0.1 + 0.2, '3', '4', 0.4, '0.4'],
         ['@', '2024', '4', '5', '2025', '2025'],
