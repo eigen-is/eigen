@@ -70,7 +70,11 @@ function loadCellHtml(ctx: Context, r: number, c: number): string {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return '';
     const runs = sheet.content(r, c)?.s;
-    if (runs) return runsHtml(runs, runStyleOf(sheet.look(r, c))) + lastLineHtml(textOf(runs));
+    if (runs) {
+        // The last line's break is in the last run, so what is typed there takes its look.
+        const spans = runsHtml(runs, runStyleOf(sheet.look(r, c)));
+        return spans.replace(/<\/span>$/, `${lastLineHtml(textOf(runs))}</span>`);
+    }
     const html = cellTextHtml(sheet, r, c);
     if (sheet.hasFormula(r, c)) createRangeHighlight(ctx, html);
     return html;

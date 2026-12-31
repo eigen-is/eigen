@@ -118,7 +118,7 @@ export function restoreEditorSelection(input: HTMLElement) {
 // Puts the caret `at` characters into the editor's text, or at its end, and keeps it for restoreEditorSelection.
 // A dialog's focus trap takes the focus, and in a text field the selection, from the editor, so it needs the kept one.
 export function placeEditorCaret(input: HTMLElement, at: number | 'end') {
-    const offset = at === 'end' ? textOffset(input, input, input.childNodes.length) : at;
+    const offset = at === 'end' ? editorText(input).length : at;
     savedSelections.set(input, [offset, offset]);
     pendingStyles.delete(input);
     setSelectionOffsets(input, offset, offset);

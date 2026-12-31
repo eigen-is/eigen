@@ -7,6 +7,12 @@ import { parseCellInput } from '../../../engine/format';
 import type { Cell } from '../../../engine/types';
 import type { Context } from '../../../state/context';
 import { cellTextHtml, openCellEditor } from '../../../state/modules/cell-editor';
+import {
+    committedRuns,
+    formatEditorSelection,
+    replaceEditorText,
+    typeStyledText,
+} from '../../../state/modules/inline-string';
 import type { SheetSpec } from '../../book';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
@@ -69,14 +75,14 @@ test('a formula opens as colored references and draws their highlights', () => {
 });
 
 test('a text that ends in a line break opens as a browser ends it, so its empty last line is drawn', () => {
-    const rich: Cell = { ct: { fa: 'General', t: 'inlineStr', s: [{ v: 'one\r\n', bl: 1 }] } };
+    const rich: Cell = { ct: { fa: 'General', t: 'inlineStr', s: [{ v: 'one\n', bl: 1 }] } };
     const ctx = contextWith({ v: 'one\n', m: 'one\n' });
     openCellEditor(ctx, 0, 0);
     expect(input.innerHTML).toBe('one\n<br>');
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     expect(sheet && cellTextHtml(sheet, 0, 0)).toBe('one\n<br>');
     openCellEditor(contextWith(rich), 0, 0);
-    expect(input.lastChild?.nodeName).toBe('BR');
+    expect(input.innerHTML).toEndWith('one\n<br></span>');
     openCellEditor(contextWith({ v: 'one', m: 'one' }), 0, 0);
     expect(input.innerHTML).toBe('one');
 });
@@ -104,6 +110,27 @@ test('the caret is at the end as the recipe returns, so a fast key lands after t
     openCellEditor(contextWith({ v: 'hello', m: 'hello' }), 0, 0, { caret: 'end' });
     expect(document.activeElement).toBe(input);
     expect(textBeforeCaret()).toBe('hello');
+});
+
+test.each([
+    ['plain', {}],
+    ['bold', { bl: 1 as const }],
+])('italic typed at the end of a %s text that ends in a line break starts on its empty last line', (_, look) => {
+    const cell: Cell = { ct: { fa: 'General', t: 'inlineStr', s: [{ v: 'one\n', ...look }] } };
+    openCellEditor(contextWith(cell), 0, 0, { caret: 'end' });
+    formatEditorSelection(input, {}, { it: 1 });
+    typeStyledText(input, {}, 'x');
+    expect(committedRuns(input, {})).toEqual([
+        { v: 'one\r\n', ...look },
+        { v: 'x', ...look, it: 1 },
+    ]);
+});
+
+test('text the formula bar types on the empty last line of a bold text is bold', () => {
+    const cell: Cell = { ct: { fa: 'General', t: 'inlineStr', s: [{ v: 'one\n', bl: 1 }] } };
+    openCellEditor(contextWith(cell), 0, 0);
+    replaceEditorText(input, {}, 'one\nx', 5);
+    expect(committedRuns(input, {})).toEqual([{ v: 'one\r\nx', bl: 1 }]);
 });
 
 test('without a caret the focus stays where it is, as in the formula bar', () => {
