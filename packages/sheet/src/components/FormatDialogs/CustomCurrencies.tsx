@@ -11,47 +11,35 @@ import { FormatDialog, PresetList, PresetRow } from './format-dialog';
 import type { CurrencyVariantId } from './format-pattern';
 import { buildCurrencyPattern, CURRENCY_VARIANT_IDS, currencySymbol } from './format-pattern';
 
-type Currency = (typeof CURRENCIES)[number];
-
-// The euro first, then the rest by name, each with 1000.12 in its own layout.
-const LISTED_CURRENCIES = [...CURRENCIES]
-    .sort((a, b) => {
-        if (a.code === 'EUR') return -1;
-        if (b.code === 'EUR') return 1;
-        return a.name.localeCompare(b.name);
-    })
-    .map((currency) => ({
-        ...currency,
-        example: numberDisplay(
-            1000.12,
-            buildCurrencyPattern(currency.value, currency.pos === 'after' ? 'symbolLast' : 'symbolFirst'),
-        ),
-    }));
+// Each currency with 1000.12 in its own layout.
+const LISTED_CURRENCIES = CURRENCIES.map((currency) => ({
+    ...currency,
+    example: numberDisplay(
+        1000.12,
+        buildCurrencyPattern(currency.value, currency.pos === 'after' ? 'symbolLast' : 'symbolFirst'),
+    ),
+}));
+type ListedCurrency = (typeof LISTED_CURRENCIES)[number];
 
 export function CustomCurrencies() {
-    const [typedSymbol, setTypedSymbol] = useState<string>(MENU_CURRENCY);
-    const symbol = currencySymbol(typedSymbol);
+    const [picked, setPicked] = useState(LISTED_CURRENCIES.find((currency) => currency.value === MENU_CURRENCY));
+    const [typed, setTyped] = useState('');
     const [variantId, setVariantId] = useState<CurrencyVariantId>('symbolFirst');
-    const [selectedName, setSelectedName] = useState<string | null>(
-        () => CURRENCIES.find((c) => c.value === MENU_CURRENCY)?.name ?? null,
-    );
-    // The field holds the active symbol, and only text the user typed filters the list. A prefilled or picked symbol
-    // keeps the whole list in view.
-    const [query, setQuery] = useState('');
     const problemId = useId();
 
-    const needle = query.trim().toLowerCase();
-    const currencies = needle
-        ? LISTED_CURRENCIES.filter((c) => [c.name, c.code].some((text) => text.toLowerCase().includes(needle)))
-        : LISTED_CURRENCIES;
+    const shown = picked?.value ?? typed;
+    const symbol = currencySymbol(shown);
+    // Only a typed text filters, so a picked currency keeps the whole list in view.
+    const needle = typed.trim().toLowerCase();
+    const currencies = picked
+        ? LISTED_CURRENCIES
+        : LISTED_CURRENCIES.filter((c) => [c.name, c.code].some((text) => text.toLowerCase().includes(needle)));
 
     // A picked currency takes its own side of the number and keeps the rounding chosen.
-    const selectCurrency = (currency: Currency) => {
+    const selectCurrency = (currency: ListedCurrency) => {
         const rounded = variantId === 'symbolFirstRounded' || variantId === 'symbolLastRounded';
         const after = currency.pos === 'after';
-        setTypedSymbol(currency.value);
-        setQuery('');
-        setSelectedName(currency.name);
+        setPicked(currency);
         setVariantId(
             rounded ? (after ? 'symbolLastRounded' : 'symbolFirstRounded') : after ? 'symbolLast' : 'symbolFirst',
         );
@@ -61,7 +49,7 @@ export function CustomCurrencies() {
         <FormatDialog
             title="Custom currencies"
             pattern={buildCurrencyPattern(symbol, variantId)}
-            changed={typedSymbol !== MENU_CURRENCY || variantId !== 'symbolFirst'}
+            changed={shown !== MENU_CURRENCY || variantId !== 'symbolFirst'}
             missing={symbol ? undefined : 'Add a currency symbol'}
         >
             {(problem) => (
@@ -73,11 +61,10 @@ export function CustomCurrencies() {
                                 aria-label="Currency symbol"
                                 aria-invalid={problem !== undefined}
                                 aria-describedby={problem && problemId}
-                                value={typedSymbol}
+                                value={shown}
                                 onChange={(e) => {
-                                    setTypedSymbol(e.target.value);
-                                    setQuery(e.target.value);
-                                    setSelectedName(null);
+                                    setPicked(undefined);
+                                    setTyped(e.target.value);
                                 }}
                             />
                             <OptionSelect
@@ -97,7 +84,7 @@ export function CustomCurrencies() {
                         {currencies.map((currency) => (
                             <PresetRow
                                 key={currency.name}
-                                active={currency.name === selectedName}
+                                active={currency === picked}
                                 onPick={() => selectCurrency(currency)}
                             >
                                 <span>{currency.name}</span>

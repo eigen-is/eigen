@@ -1,5 +1,5 @@
 // The Custom currencies dialog keeps the dialog contract. It builds a currency format from a symbol and a layout, and
-// Apply sets it on the selection and closes. Typing in the symbol field filters the list by name, and picking a
+// Apply sets it on the selection and closes. Typing in the symbol field filters the list by name or code, and picking a
 // currency from the list takes its symbol and its side of the number. With no symbol, Apply says so under the field.
 
 import { expect, test } from 'bun:test';

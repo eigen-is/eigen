@@ -266,7 +266,8 @@ const CURRENCY_VARIANTS: Record<CurrencyVariantId, { mask: string; symbolFirst: 
     symbolLastRounded: { mask: '#,##0', symbolFirst: false },
 };
 
-// The currency symbol in a typed text. A format holds it in brackets, as in [$kr], where a ] or a hyphen would end it.
+// The currency symbol in a typed text. All but signs alone go in brackets, as in [$kr], where a ] or a hyphen would end
+// the symbol.
 export function currencySymbol(typed: string): string {
     return typed.replace(/[\]-]/g, '').trim();
 }
