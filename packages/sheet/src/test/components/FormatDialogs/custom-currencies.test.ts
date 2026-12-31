@@ -94,6 +94,9 @@ test.each([
     ['gbp', 'British Pound'],
     ['JPY', 'Japanese Yen'],
     ['ngultrum', 'Bhutanese Ngultrum'],
+    ['trinidad and', 'Trinidad and Tobago Dollar'],
+    ['saint', 'Saint Helena Pound'],
+    ['tome and', 'Sao Tome and Principe Dobra'],
 ])('typing %s finds %s, by its code or its name', async (typed, name) => {
     const dialog = await openCurrencies();
     await dialog.type(SYMBOL, typed);

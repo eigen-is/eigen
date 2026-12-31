@@ -1,6 +1,7 @@
 // The currencies the Custom currencies dialog offers, each with its ISO code, its symbol and the side of the number it
 // sits on. The dialog finds a currency by name or code and builds the number format from the pick. A name is the one
-// Unicode's locale data has in English, without its accents, so a search finds it as people type it.
+// Unicode's locale data has in English, without its accents and with "and" and "Saint" written out, so a search finds it
+// as people type it.
 
 export const CURRENCIES = [
     { code: 'EUR', name: 'Euro', pos: 'before', value: '€' },
@@ -115,8 +116,8 @@ export const CURRENCIES = [
     { code: 'SLL', name: 'Sierra Leonean Leone', pos: 'before', value: 'SLL' },
     { code: 'SCR', name: 'Seychellois Rupee', pos: 'before', value: 'SCR' },
     { code: 'SAR', name: 'Saudi Riyal', pos: 'before', value: 'Rial' },
-    { code: 'STN', name: 'Sao Tome & Principe Dobra', pos: 'before', value: 'Db' },
-    { code: 'SHP', name: 'St. Helena Pound', pos: 'before', value: '£' },
+    { code: 'STN', name: 'Sao Tome and Principe Dobra', pos: 'before', value: 'Db' },
+    { code: 'SHP', name: 'Saint Helena Pound', pos: 'before', value: '£' },
     { code: 'LKR', name: 'Sri Lankan Rupee', pos: 'before', value: 'Rs' },
     { code: 'SZL', name: 'Swazi Lilangeni', pos: 'before', value: 'SZL' },
     { code: 'SDG', name: 'Sudanese Pound', pos: 'before', value: 'SDG' },
@@ -128,7 +129,7 @@ export const CURRENCIES = [
     { code: 'THB', name: 'Thai Baht', pos: 'before', value: '฿' },
     { code: 'TZS', name: 'Tanzanian Shilling', pos: 'before', value: 'TSh' },
     { code: 'TOP', name: "Tongan Pa'anga", pos: 'before', value: 'T$' },
-    { code: 'TTD', name: 'Trinidad & Tobago Dollar', pos: 'before', value: '$' },
+    { code: 'TTD', name: 'Trinidad and Tobago Dollar', pos: 'before', value: '$' },
     { code: 'TND', name: 'Tunisian Dinar', pos: 'before', value: 'din' },
     { code: 'TRY', name: 'Turkish Lira', pos: 'before', value: '₺' },
     { code: 'VUV', name: 'Vanuatu Vatu', pos: 'before', value: 'VUV' },
