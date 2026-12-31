@@ -39,9 +39,8 @@ test('quick look draws a board', async () => {
             createElement(FilePreview, {
                 subject,
                 siblings: [subject],
+                onSubjectChange: () => {},
                 onClose: () => {},
-                onPrev: () => {},
-                onNext: () => {},
             }),
         ),
     );

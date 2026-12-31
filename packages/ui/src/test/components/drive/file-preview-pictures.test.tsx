@@ -57,7 +57,7 @@ const context = { openPreview: () => {} };
 
 async function open(subject: FileSubject, siblings: FileSubject[]) {
     const noop = () => {};
-    const preview = createElement(FilePreview, { subject, siblings, onClose: noop, onPrev: noop, onNext: noop });
+    const preview = createElement(FilePreview, { subject, siblings, onSubjectChange: noop, onClose: noop });
     await renderInDocument(createElement(PreviewContext.Provider, { value: context }, preview));
 }
 

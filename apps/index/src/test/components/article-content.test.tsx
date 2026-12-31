@@ -388,6 +388,8 @@ describe('lightbox', () => {
         await act(async () => lightbox()?.next?.click());
         expect(lightbox()?.src).toBe('/c.webp');
         expect(lightbox()?.next?.getAttribute('aria-disabled')).toBe('true');
+        await act(async () => lightbox()?.next?.click());
+        expect(lightbox()?.src).toBe('/c.webp');
         await act(async () => {
             document
                 .querySelector('[role="dialog"]')

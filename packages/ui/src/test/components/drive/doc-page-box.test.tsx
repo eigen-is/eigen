@@ -78,9 +78,8 @@ async function renderQuickLook() {
             createElement(FilePreview, {
                 subject,
                 siblings: [subject],
+                onSubjectChange: () => {},
                 onClose: () => {},
-                onPrev: () => {},
-                onNext: () => {},
             }),
         ),
     );

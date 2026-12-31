@@ -65,12 +65,11 @@ async function mount(popoverOpen: boolean) {
                     createElement(FilePreview, {
                         subject,
                         siblings: [subject, next],
+                        onSubjectChange: () => {
+                            paged.count += 1;
+                        },
                         onClose: () => {
                             closed.count += 1;
-                        },
-                        onPrev: () => {},
-                        onNext: () => {
-                            paged.count += 1;
                         },
                     }),
                     // The shape of the header's details popover: Radix portals it to the body, above the overlay.
