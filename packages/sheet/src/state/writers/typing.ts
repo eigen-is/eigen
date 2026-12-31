@@ -30,7 +30,7 @@ import type { CellStyle } from '../../engine/types';
 import type { Context } from '../context';
 import { closeCellEditor, openCellGone } from '../modules/cell-editor';
 import { cellPassesRule, describeValidationRule } from '../modules/data-validation';
-import { committedRuns, restoreEditorSelection, runStyleOf, sameRunStyle } from '../modules/inline-string';
+import { committedRuns, editorText, restoreEditorSelection, runStyleOf, sameRunStyle } from '../modules/inline-string';
 import { lineEdges } from '../modules/location';
 import type { CellTextParts } from '../modules/text';
 import { getCellTextInfo } from '../modules/text';
@@ -55,28 +55,26 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
         else ctx.warning = CELL_GONE;
         return typed === '';
     }
-    if (!leftAsLoaded(ctx, input, look) && !typeCell(ctx, apply, row, column, typed)) return false;
+    if (!isEqual(typed, loadedContent(ctx, look)) && !typeCell(ctx, apply, row, column, typed)) return false;
     closeCellEditor(ctx);
     return true;
 }
 
-// What an editor holds: runs where some of its text has a look of its own, else the text. The browser can end the text
-// of a contenteditable with a break of its own, which is left out unless `whole`.
-function editorContent(input: HTMLElement, look: CellStyle, whole = false): string | Run[] {
-    const text = !whole && input.innerText.endsWith('\n') ? input.innerText.slice(0, -1) : input.innerText;
-    const runs = text.startsWith('=') ? [] : committedRuns(input, look, whole);
-    const rich = runs.length > 1 || (runs.length === 1 && !sameRunStyle(runStyleOf(runs[0]), runStyleOf(look)));
-    return rich ? runs : text;
-}
-
-// Whether the person changed nothing. What was loaded is read in the cell's look of now, as a peer can change that. Its
-// last break is the text's own, while the editor's can be that one or the browser's, so the editor is read both ways.
-function leftAsLoaded(ctx: Context, input: HTMLElement, look: CellStyle): boolean {
-    if (ctx.editingCellLoaded === undefined) return false;
+// What the editor opened with, or nothing where a typed key opened it. It is read in the cell's look of now, as a peer
+// can change that.
+function loadedContent(ctx: Context, look: CellStyle): string | Run[] | undefined {
+    if (ctx.editingCellLoaded === undefined) return undefined;
     const loaded = document.createElement('div');
     loaded.innerHTML = ctx.editingCellLoaded;
-    const text = editorContent(loaded, look, true);
-    return [true, false].some((whole) => isEqual(editorContent(input, look, whole), text));
+    return editorContent(loaded, look);
+}
+
+// What an editor holds: runs where some of its text has a look of its own, else the text.
+function editorContent(input: HTMLElement, look: CellStyle): string | Run[] {
+    const text = editorText(input);
+    const runs = text.startsWith('=') ? [] : committedRuns(input, look);
+    const rich = runs.length > 1 || (runs.length === 1 && !sameRunStyle(runStyleOf(runs[0]), runStyleOf(look)));
+    return rich ? runs : text;
 }
 
 // Types the open edit, if any, before a change that would leave its cell, such as another tab on screen. False when the

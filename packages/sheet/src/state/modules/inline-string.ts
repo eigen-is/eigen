@@ -57,12 +57,18 @@ export function runStyleOf(style: CellStyle | null | undefined): RunStyle {
     };
 }
 
-// The runs in the editor, as a cell stores them: each states only where it differs from the default. A contenteditable
-// keeps one trailing break to show an empty last line, which is not the user's and is left out unless `whole`.
-export function committedRuns(input: HTMLElement, look: CellStyle, whole = false): Run[] {
+// The editor's text. A browser draws an empty last line only behind a break of its own, which the loader writes too, so
+// the last break an editor ends in is never the text's.
+export function editorText(input: HTMLElement): string {
+    const text = readRuns(input, runStyleOf(null)).map(({ v }) => v);
+    return text.join('').replace(/\n$/, '');
+}
+
+// The runs in the editor, as a cell stores them: each states only where it differs from the default.
+export function committedRuns(input: HTMLElement, look: CellStyle): Run[] {
     const runs = readRuns(input, runStyleOf(look));
     const last = runs.at(-1);
-    if (!whole && last?.v.endsWith('\n') && !last.v.endsWith('\n\n')) last.v = last.v.slice(0, -1);
+    if (last?.v.endsWith('\n')) last.v = last.v.slice(0, -1);
     const plain = runStyleOf(null);
     return mergeRuns(runs).map(({ v, bl, it, un, cl, fc, fs, ff }) => {
         const run: Run = { v: v.replace(/\n/g, '\r\n') };

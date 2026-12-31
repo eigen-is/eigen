@@ -5,6 +5,7 @@
 
 import { formatKind, numberDisplay } from '@workspace/formula/format';
 import { escapeHtml } from '@workspace/lib/html';
+import { textOf } from '../../engine/book/extras';
 import type { Sheet } from '../../engine/book/handle';
 import { parseCellInput } from '../../engine/format';
 import type { Context } from '../context';
@@ -69,7 +70,7 @@ function loadCellHtml(ctx: Context, r: number, c: number): string {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     if (!sheet) return '';
     const runs = sheet.content(r, c)?.s;
-    if (runs) return runsHtml(runs, runStyleOf(sheet.look(r, c)));
+    if (runs) return runsHtml(runs, runStyleOf(sheet.look(r, c))) + lastLineHtml(textOf(runs));
     const html = cellTextHtml(sheet, r, c);
     if (sheet.hasFormula(r, c)) createRangeHighlight(ctx, html);
     return html;
@@ -79,7 +80,15 @@ function loadCellHtml(ctx: Context, r: number, c: number): string {
 // formula as colored references, any other cell as its text.
 export function cellTextHtml(sheet: Sheet, r: number, c: number): string {
     const formula = sheet.formula(r, c);
-    return formula === null ? escapeHtml(cellEditText(sheet, r, c)) : functionHTMLGenerate(formula);
+    if (formula !== null) return functionHTMLGenerate(formula);
+    const text = cellEditText(sheet, r, c);
+    return escapeHtml(text) + lastLineHtml(text);
+}
+
+// A browser draws no empty line behind a text's last line break, so the markup ends as the browser ends it when a
+// person types that break: with a break of its own, which the editor's reader leaves out.
+function lastLineHtml(text: string): string {
+    return text.endsWith('\n') ? '<br>' : '';
 }
 
 // The text a value is edited as. A date or a time is in full where the grid shows less, and a text typed behind a quote

@@ -68,6 +68,19 @@ test('a formula opens as colored references and draws their highlights', () => {
     expect(ctx.formulaRangeHighlight).toHaveLength(1);
 });
 
+test('a text that ends in a line break opens as a browser ends it, so its empty last line is drawn', () => {
+    const rich: Cell = { ct: { fa: 'General', t: 'inlineStr', s: [{ v: 'one\r\n', bl: 1 }] } };
+    const ctx = contextWith({ v: 'one\n', m: 'one\n' });
+    openCellEditor(ctx, 0, 0);
+    expect(input.innerHTML).toBe('one\n<br>');
+    const sheet = ctx.book.sheet(ctx.currentSheetId);
+    expect(sheet && cellTextHtml(sheet, 0, 0)).toBe('one\n<br>');
+    openCellEditor(contextWith(rich), 0, 0);
+    expect(input.lastChild?.nodeName).toBe('BR');
+    openCellEditor(contextWith({ v: 'one', m: 'one' }), 0, 0);
+    expect(input.innerHTML).toBe('one');
+});
+
 test('rich text opens as its runs', () => {
     const cell: Cell = {
         ct: {

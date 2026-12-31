@@ -6,7 +6,7 @@ import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { parseA1Range } from '@workspace/formula/text';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { fittedRowHeight, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
-import type { Op, Rect } from '@workspace/lib/sheets/ops';
+import type { CellContent, Op, Rect } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { applyOps } from '../../../engine/book/apply-ops';
@@ -729,6 +729,9 @@ describe('commitEdit', () => {
         ['rich text', { s: [{ v: '0', bl: 1 }, { v: '07' }] }],
         ['rich text all in one look', { s: [{ v: '007' }] }],
         ['rich text that ends in an empty line', { s: [{ v: 'one', bl: 1 }, { v: '\n' }] }],
+        ['rich text that ends in two empty lines', { s: [{ v: 'one\r\n\r\n', bl: 1 }] }],
+        ['a text that ends in two empty lines', { v: 'one\n\n' }],
+        ['a lone line break', { v: '\n' }],
     ])('a cell opened and left unchanged applies nothing: %s', (_, held, fa = 'General') => {
         const { ctx, apply, batches } = grid({ id: 'S', cells: { A1: held }, looks: [['A1', { fa }]] });
         open(ctx, 0, 0);
@@ -752,18 +755,33 @@ describe('commitEdit', () => {
         expect(sheet().value(0, 0)).toBe(78);
     });
 
-    test('the last empty line taken out of a text, plain or rich, is a change, and typed back it is none', () => {
-        const cells = { A1: 'one\n', A2: { s: [{ v: 'one\r\n', bl: 1 as const }] } };
-        const { ctx, apply, sheet, batches } = grid({ id: 'S', cells });
-        // Typed back, the text ends with its own break and then the browser's.
-        open(ctx, 0, 0).innerHTML = 'one\n<br>';
+    // Each `left` is the markup an engine leaves, read off Chromium, WebKit and Firefox.
+    const bold = { v: 'one', bl: 1 } as const;
+    test.each<[string, NonNullable<SheetSpec['cells']>[string], string, CellContent | null]>([
+        ['a lone break emptied, as Chromium leaves it', { v: '\n' }, '\n', null],
+        ['a lone break emptied, as Firefox leaves it', { v: '\n' }, '<br>', null],
+        ['the last of two empty lines taken out', { v: 'one\n\n' }, 'one\n<br>', { v: 'one\n' }],
+        ['the empty line taken out, as Chromium leaves it', { v: 'one\n' }, 'one<br>', { v: 'one' }],
+        ['the empty line taken out, as Firefox leaves it', { v: 'one\n' }, 'one', { v: 'one' }],
+        ['a letter typed before the empty line', { v: 'one\n' }, 'once\n<br>', { v: 'once\n' }],
+        ['a second empty line typed', { v: 'one\n' }, 'one\n\n<br>', { v: 'one\n\n' }],
+        ['text typed on the empty line', { v: 'one\n' }, 'one\nx', { v: 'one\nx' }],
+        ['the empty line taken out of rich text', { s: [{ ...bold, v: 'one\r\n' }] }, '<b>one</b><br>', { s: [bold] }],
+        ['an empty line typed after rich text', { s: [bold] }, '<b>one\n</b><br>', { s: [{ ...bold, v: 'one\r\n' }] }],
+        ['the same after a format rewrote it', { s: [bold] }, '<b>one\n\n</b>', { s: [{ ...bold, v: 'one\r\n' }] }],
+    ])("the last line break of an editor is the browser's, never the text's: %s", (_, held, left, stored) => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: held } });
+        open(ctx, 0, 0).innerHTML = left;
         commitEdit(ctx, apply);
-        expect(batches).toEqual([]);
-        for (const [row, left] of ['one', '<b>one</b>'].entries()) {
-            open(ctx, row, 0).innerHTML = left;
-            commitEdit(ctx, apply);
-        }
-        expect([0, 1].map((row) => sheet().content(row, 0))).toEqual([{ v: 'one' }, { s: [{ v: 'one', bl: 1 }] }]);
+        expect(sheet().content(0, 0)).toEqual(stored);
+    });
+
+    test('a letter typed into a text that ends in an empty line keeps the line it opened with', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: { v: 'one\n' } } });
+        const text = open(ctx, 0, 0).firstChild;
+        if (text) text.textContent = 'once\n';
+        commitEdit(ctx, apply);
+        expect(sheet().value(0, 0)).toBe('once\n');
     });
 
     test('an editor a typed key opened reads its text, also after an edit that was cancelled', () => {
