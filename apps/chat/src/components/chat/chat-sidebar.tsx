@@ -63,7 +63,7 @@ export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
                 )}
 
                 {teamChats.length > 0 && (
-                    <SidebarSection condensed={condensed} title={condensed ? undefined : 'Team chats'}>
+                    <SidebarSection condensed={condensed} title="Team chats">
                         {teamChats.map((chat) => (
                             <ChatItem
                                 key={chat.id}

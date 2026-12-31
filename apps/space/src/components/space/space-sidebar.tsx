@@ -57,7 +57,7 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
             </SidebarSection>
 
             {showSecurity && (
-                <SidebarSection condensed={condensed} title={condensed ? undefined : 'Security'}>
+                <SidebarSection condensed={condensed} title="Security">
                     {hasPassword && (
                         <>
                             <SidebarItem
@@ -86,7 +86,7 @@ export function SpaceSidebar({ condensed = false }: SpaceSidebarProps) {
             )}
 
             {hasMailAccount && (
-                <SidebarSection condensed={condensed} title={condensed ? undefined : 'App settings'}>
+                <SidebarSection condensed={condensed} title="App settings">
                     <SidebarItem icon={<Mail className="h-4 w-4" />} label="Mail" condensed={condensed} to="/email" />
                 </SidebarSection>
             )}
