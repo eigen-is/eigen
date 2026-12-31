@@ -86,7 +86,28 @@ test('typing filters the list, and a currency picked by mouse or keyboard takes 
     await act(async () => row?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(dialog.field(SYMBOL).value).toBe('kr');
     await dialog.click('Apply');
-    expect(written(dialog.applied())).toBe('#,##0.00[$kr]');
+    expect(written(dialog.applied())).toBe('#,##0.00 [$kr]');
+});
+
+test.each([
+    ['EUR', 'Euro'],
+    ['gbp', 'British Pound'],
+    ['JPY', 'Japanese Yen'],
+    ['ngultrum', 'Bhutanese Ngultrum'],
+])('typing %s finds %s, by its code or its name', async (typed, name) => {
+    const dialog = await openCurrencies();
+    await dialog.type(SYMBOL, typed);
+    expect(rowNames()).toEqual([name]);
+});
+
+test('the euro is the first in the list, and the rest follow by name', async () => {
+    await openCurrencies();
+    expect(rowNames().slice(0, 3)).toEqual(['Euro', 'Afghan Afghani', 'Albanian Lek']);
+});
+
+test('every currency has a code and a name of its own', () => {
+    expect(new Set(CURRENCIES.map((currency) => currency.code)).size).toBe(CURRENCIES.length);
+    expect(new Set(CURRENCIES.map((currency) => currency.name)).size).toBe(CURRENCIES.length);
 });
 
 // A question mark in a symbol is what a lost character leaves behind, and the cell would show it as typed.
@@ -97,9 +118,10 @@ test('no currency in the list has a question mark in its symbol', () => {
 test('the list shows a currency with its own symbol, before or after the number', async () => {
     await openCurrencies();
     expect(rowSample('Thai Baht')).toBe('฿1,000.12');
-    expect(rowSample('Polish Zloty')).toBe('1,000.12zł');
+    expect(rowSample('Polish Zloty')).toBe('1,000.12 zł');
+    expect(rowSample('Panamanian Balboa')).toBe('B/.1,000.12');
     // The mark in soʻm is the letter U+02BB, not a quote character.
-    expect(rowSample('Uzbekistan som')).toBe('so\u02BBm1,000.12');
+    expect(rowSample('Uzbekistani Som')).toBe('so\u02BBm1,000.12');
 });
 
 test('spaces around the symbol are left out', async () => {

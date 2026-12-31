@@ -144,6 +144,12 @@ There is no locale. A point is the decimal sign, a comma groups thousands and mo
 
 **A format names its currency by a sign or in brackets.** `currencyOf` (`engine/format.ts`) reads the `€` of `€0.00` and the `zł` of `[$zł]`, Excel's own form, which both exports keep. The Custom currencies dialog writes a symbol that has letters that way (`buildCurrencyPattern` in `components/FormatDialogs/format-pattern.ts`), so a formula over the cell shows the currency, and `€7` typed over it brings euros, as over a cell in `£`. Letters in quotes, as in `#,##0.00"zł"`, are only text beside a number. A cell with such a format, from a file or an older workbook, shows the same amount, but `=A1*2` over it is a plain number and `€7` typed there stays in `zł`, until the currency is picked again.
 
+The dialog puts one space before a symbol that follows the amount, `#,##0.00 [$zł]`, as a typed `5 €` gets, and none after one in front.
+
+Accepted: every currency has two decimals, the won and the dong too, where Google and Excel show none for those. A typed `₩1000` gets two as well. One rule needs no table of decimals that typing and the dialog would both read, and the dialog's rounded layouts show none. Reopen if people who work in such a currency keep choosing those.
+
+Accepted: the dialog's search reads names and codes, so a typed `₺` empties the list, as in Google Sheets. The symbol is already in the field and Apply takes it. Reopen if people look for a currency by its symbol.
+
 These stay text, as a wrong guess changes what the person typed:
 
 - A month right before a number of one or two digits, or with only a hyphen or a slash between them: `MAR1`, `SEP-12`, `Jun-24`. They are codes, or June 2024, where Google and Excel make each a day of this year. `Jun-2024` is a date.

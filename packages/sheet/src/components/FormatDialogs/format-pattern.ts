@@ -276,7 +276,8 @@ export function buildCurrencyPattern(symbol: string, variantId: CurrencyVariantI
     // beside a number, and a formula over the cell would lose the currency.
     const literal = /^\p{Sc}+$/u.test(symbol) ? symbol : `[$${symbol}]`;
     const variant = CURRENCY_VARIANTS[variantId];
-    return variant.symbolFirst ? `${literal}${variant.mask}` : `${variant.mask}${literal}`;
+    // The space is the one a typed 5 € gets.
+    return variant.symbolFirst ? `${literal}${variant.mask}` : `${variant.mask} ${literal}`;
 }
 
 export const NUMBER_FORMAT_PRESETS = [

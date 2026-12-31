@@ -19,7 +19,7 @@ import {
     serializeSegments,
     tokenizePattern,
 } from '../../../components/FormatDialogs/format-pattern';
-import { currencyOf } from '../../../engine/format';
+import { currencyOf, parseCellInput } from '../../../engine/format';
 import { DATE_FORMAT_PRESETS } from '../../../state/modules/format-presets';
 
 function token(tokenId: DateTokenId, pattern: string): FormatSegment {
@@ -176,24 +176,28 @@ describe('buildCurrencyPattern', () => {
     test('bare currency glyphs stay unquoted in all four variants', () => {
         expect(buildCurrencyPattern('€', 'symbolFirst')).toBe('€#,##0.00');
         expect(buildCurrencyPattern('€', 'symbolFirstRounded')).toBe('€#,##0');
-        expect(buildCurrencyPattern('€', 'symbolLast')).toBe('#,##0.00€');
-        expect(buildCurrencyPattern('€', 'symbolLastRounded')).toBe('#,##0€');
+        expect(buildCurrencyPattern('€', 'symbolLast')).toBe('#,##0.00 €');
+        expect(buildCurrencyPattern('€', 'symbolLastRounded')).toBe('#,##0 €');
     });
 
     test('a symbol with letters goes in the brackets a format has for a currency', () => {
         expect(buildCurrencyPattern('kr', 'symbolFirst')).toBe('[$kr]#,##0.00');
         expect(buildCurrencyPattern('kr', 'symbolFirstRounded')).toBe('[$kr]#,##0');
-        expect(buildCurrencyPattern('kr', 'symbolLast')).toBe('#,##0.00[$kr]');
-        expect(buildCurrencyPattern('kr', 'symbolLastRounded')).toBe('#,##0[$kr]');
+        expect(buildCurrencyPattern('kr', 'symbolLast')).toBe('#,##0.00 [$kr]');
+        expect(buildCurrencyPattern('kr', 'symbolLastRounded')).toBe('#,##0 [$kr]');
+    });
+
+    test('a sign that follows the amount gets the format a typed one brings', () => {
+        expect(buildCurrencyPattern('€', 'symbolLast')).toBe(parseCellInput('5 €').fa ?? '');
     });
 
     test('all four variants render correctly for glyph and text symbols', () => {
         expect(numberDisplay(1000, buildCurrencyPattern('€', 'symbolFirst'))).toBe('€1,000.00');
         expect(numberDisplay(1000, buildCurrencyPattern('€', 'symbolFirstRounded'))).toBe('€1,000');
-        expect(numberDisplay(1000, buildCurrencyPattern('€', 'symbolLast'))).toBe('1,000.00€');
-        expect(numberDisplay(1000, buildCurrencyPattern('€', 'symbolLastRounded'))).toBe('1,000€');
+        expect(numberDisplay(1000, buildCurrencyPattern('€', 'symbolLast'))).toBe('1,000.00 €');
+        expect(numberDisplay(1000, buildCurrencyPattern('€', 'symbolLastRounded'))).toBe('1,000 €');
         expect(numberDisplay(1000.12, buildCurrencyPattern('Lek', 'symbolFirst'))).toBe('Lek1,000.12');
-        expect(numberDisplay(1000.12, buildCurrencyPattern('грн.', 'symbolLast'))).toBe('1,000.12грн.');
+        expect(numberDisplay(1000.12, buildCurrencyPattern('грн.', 'symbolLast'))).toBe('1,000.12 грн.');
         expect(numberDisplay(1000.12, buildCurrencyPattern('₼', 'symbolFirst'))).toBe('₼1,000.12');
         expect(numberDisplay(1000.12, buildCurrencyPattern('₹', 'symbolFirst'))).toBe('₹1,000.12');
     });

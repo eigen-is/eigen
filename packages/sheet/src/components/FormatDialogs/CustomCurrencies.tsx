@@ -16,8 +16,8 @@ type Currency = (typeof CURRENCIES)[number];
 // The euro first, then the rest by name, each with 1000.12 in its own layout.
 const LISTED_CURRENCIES = [...CURRENCIES]
     .sort((a, b) => {
-        if (a.name === 'EUR') return -1;
-        if (b.name === 'EUR') return 1;
+        if (a.code === 'EUR') return -1;
+        if (b.code === 'EUR') return 1;
         return a.name.localeCompare(b.name);
     })
     .map((currency) => ({
@@ -42,7 +42,7 @@ export function CustomCurrencies() {
 
     const needle = query.trim().toLowerCase();
     const currencies = needle
-        ? LISTED_CURRENCIES.filter((c) => c.name.toLowerCase().includes(needle))
+        ? LISTED_CURRENCIES.filter((c) => [c.name, c.code].some((text) => text.toLowerCase().includes(needle)))
         : LISTED_CURRENCIES;
 
     // A picked currency takes its own side of the number and keeps the rounding chosen.
