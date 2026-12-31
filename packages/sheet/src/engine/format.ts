@@ -50,6 +50,12 @@ export function numberText(value: number): string {
     return exponent === undefined ? mantissa : `${mantissa}E${exponent[0]}${exponent.slice(1).padStart(2, '0')}`;
 }
 
+// A plain number as a search and a split read it: a whole one with every digit it holds, any other to 15, so the noise
+// of 0.1+0.2 is left out.
+export function plainNumberText(value: number): string {
+    return Number.isInteger(value) ? String(value) : numberText(value);
+}
+
 // Wrap breaks text alone: a number, a date, a boolean and an error stay on one line and clip, as in Excel and Google.
 export function wrapsText(tb: string | undefined, value: unknown): boolean {
     return tb === '2' && typeof value === 'string';

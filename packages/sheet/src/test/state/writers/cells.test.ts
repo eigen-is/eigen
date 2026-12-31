@@ -477,6 +477,30 @@ describe('splitText', () => {
         expect([sheet().value(0, 1), sheet().value(1, 1)]).toEqual(['keep', 'b']);
     });
 
+    test.each([
+        ['a long number, at a point it does not hold', 123456789012, 'General', '\\.', [123456789012, null]],
+        ['a long number, at the E it is shown with', 123456789012, 'General', 'E', [123456789012, null]],
+        ['a very long number', 1e21, 'General', 'E', [1e21, null]],
+        ['a very small number', 1.5e-10, 'General', 'E', [1.5e-10, null]],
+        ['a number with float noise', 0.1 + 0.2, 'General', '\\.', [0, 3]],
+        ['a number with decimals', 1.5, 'General', '\\.', [1, 5]],
+        ['more decimals than the cell shows', 12.3456789012, 'General', '\\.', [12, 3456789012]],
+        ['an amount, as shown', 1234.5, '#,##0.00', ',', [1, 234.5]],
+        ['a date, as shown', dateSerial(2024, 6, 15), 'yyyy-MM-dd', '-', [2024, 6]],
+    ])('a number is cut by its digits, not by a short form: %s', (_, value, fa, pattern, held) => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: value }, looks: [['A1', { fa }]] });
+        select(ctx, 'A1');
+        splitText(ctx, apply, pattern, 3);
+        expect([sheet().value(0, 0), sheet().value(0, 1)]).toEqual(held);
+    });
+
+    test("a formula's long result is cut by its digits too", () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: '=123456789012*1' } });
+        select(ctx, 'A1');
+        splitText(ctx, apply, '\\.', 2);
+        expect(sheet().formula(0, 0)).toBe('=123456789012*1');
+    });
+
     test('a cell without the separator keeps its exact number, or its formula', () => {
         const { ctx, apply, sheet } = writerGrid({
             cells: { A1: 123456789012, A2: 12.3456, A3: '=1/3' },

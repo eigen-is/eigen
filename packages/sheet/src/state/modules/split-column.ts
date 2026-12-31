@@ -1,8 +1,10 @@
-// Split text to columns: the separator pattern built from the dialog's choices, and the rows of the selected
-// column a split writes, which the dialog and the writer both read, and the pieces the dialog previews.
+// Split text cuts each cell of a column into pieces at the separators picked in its dialog. This file builds the pattern
+// of those separators, cuts a cell's text at it and says which rows a split writes. The dialog's preview and the writer
+// both read them here, so what is written is what was shown.
 
 import { escapeRegExp } from 'es-toolkit';
 import type { Sheet } from '../../engine/book/handle';
+import { plainNumberText } from '../../engine/format';
 import type { Context } from '../context';
 import { scalarText } from './cell';
 
@@ -20,11 +22,19 @@ export function getRegStr(selected: ReadonlySet<string>, otherValue: string) {
 // The rows of pieces the dialog's preview shows, the first of a selection that can be a whole column.
 const PREVIEW_ROWS = 100;
 
-// Cuts the text a cell of `column` shows at the pattern. With no pattern each cell is one piece.
+// Writes a number out in full, where its text would be in E notation.
+const DIGITS = new Intl.NumberFormat('en', { useGrouping: false, maximumSignificantDigits: 21 });
+
+// Cuts the text a cell of `column` shows at the pattern, or a General number's digits, as the grid can show those cut
+// short. With no pattern each cell is one piece.
 export function cellSplitter(pattern: string, sheet: Sheet, column: number): (row: number) => string[] {
     const reg = pattern === '' ? null : new RegExp(pattern, 'g');
     return (row) => {
-        const text = sheet.display(row, column) || scalarText(sheet, row, column);
+        const value = sheet.value(row, column);
+        const text =
+            typeof value === 'number' && (sheet.look(row, column).fa ?? 'General') === 'General'
+                ? DIGITS.format(Number(plainNumberText(value)))
+                : sheet.display(row, column) || scalarText(sheet, row, column);
         return reg ? text.split(reg) : [text];
     };
 }
