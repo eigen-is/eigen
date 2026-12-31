@@ -247,10 +247,7 @@ export function EmailList({
                                         {/* Both marks sit centered in the row's left gutter, so the text keeps the list's one left
                                         edge: the dot beside the sender, the arrow beside the subject. */}
                                         {!email.isRead && (
-                                            <span
-                                                aria-hidden
-                                                className="absolute left-0 top-3.5 flex w-(--app-gutter-x) justify-center"
-                                            >
+                                            <span className="absolute left-0 top-3.5 flex w-(--app-gutter-x) justify-center">
                                                 <UnreadDot className="static bg-(--app-current-color)" />
                                             </span>
                                         )}

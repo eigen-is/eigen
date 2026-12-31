@@ -19,6 +19,7 @@ import { messageBox, pressInBox, shownText, typeInBox } from '@workspace/ui/test
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, menuRows } from '@workspace/ui/test/menu-rows';
 import { nextTask, pressKeyAtFocus, pressTrigger } from '@workspace/ui/test/pointer-press';
+import { readAloud } from '@workspace/ui/test/read-aloud';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // A desktop window, where the sidebar shows its labels.
@@ -253,11 +254,16 @@ async function open(url: string) {
     };
 }
 
-// The sidebar's chat links in order, each as its label and target, with whether it wears the unread dot.
+// The sidebar's chat links in order, each as what a screen reader reads and its target, with whether it wears the
+// unread dot.
 const chatLinks = () =>
     [...document.querySelectorAll('a[href^="/"]')]
         .filter((a) => a.querySelector('.lucide-message-square'))
-        .map((a) => [a.textContent, a.getAttribute('href'), !!a.querySelector('.rounded-full.bg-destructive')]);
+        .map((a) => [
+            readAloud(a).join(' '),
+            a.getAttribute('href'),
+            !!a.querySelector('.rounded-full.bg-destructive'),
+        ]);
 const buttonTexts = () => [...document.querySelectorAll('button')].map((b) => b.textContent?.trim());
 
 test('the sidebar lists personal chats first, then team chats under Team chats, without the extension', async () => {
@@ -270,12 +276,12 @@ test('the sidebar lists personal chats first, then team chats under Team chats, 
     expect(page.text()).toContain('Team chats');
 });
 
-test('an unread chat wears the dot and a read one does not', async () => {
+test('an unread chat wears the dot and says so, and a read one does neither', async () => {
     unread.add('c2');
     await open('/me@test.eigen.is/default/c1');
     expect(chatLinks().map(([label, , dot]) => [label, dot])).toEqual([
         ['General', false],
-        ['Random', true],
+        ['Unread Random', true],
         ['Design crit', false],
     ]);
 });

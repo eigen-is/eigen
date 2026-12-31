@@ -2,10 +2,12 @@
 // The key opens the menu of the message under the cursor, at its row, and the contextmenu event the browser may send
 // after it opens nothing more. A list a change emptied that the server says goes on loads its next page.
 import { afterAll, afterEach, expect, test } from 'bun:test';
+import { present } from '@workspace/lib/test/present';
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import { contextMenuEvent } from '@workspace/ui/test/context-menu-event';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows } from '@workspace/ui/test/menu-rows';
+import { readAloud } from '@workspace/ui/test/read-aloud';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 installHappyDom();
@@ -129,7 +131,7 @@ test('the browser’s contextmenu after the key opens no second menu', async () 
     expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
 });
 
-test('an unread message shows the unread dot in the app color, and a read one shows none', async () => {
+test('an unread message shows the unread dot in the app color and says so, and a read one does neither', async () => {
     const emails = [{ ...email('m1', 'Plans'), isRead: false }, email('m2', 'Budget')];
     ({ unmount } = await renderInDocument(createElement(AuthProvider, null, createElement(List, { emails }))));
     const dotIn = (index: number) =>
@@ -137,6 +139,9 @@ test('an unread message shows the unread dot in the app color, and a read one sh
     expect(dotIn(0)?.className).toContain('rounded-full');
     expect(dotIn(0)?.className).not.toContain('bg-destructive');
     expect(dotIn(1)).toBeNull();
+    const read = (index: number) => readAloud(present(document.querySelector(`[data-index="${index}"]`), 'the row'));
+    expect(read(0)[0]).toBe('Unread');
+    expect(read(1)).not.toContain('Unread');
 });
 
 test('a list with no rows that goes on loads its next page and shows no empty state', async () => {

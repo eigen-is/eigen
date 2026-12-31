@@ -48,7 +48,7 @@ export function ActivityRow({
         <>
             {/* Unread looks as it does in Mail's list: a dot centered in the left gutter, and bolder text. */}
             {unread && (
-                <span aria-hidden className="absolute left-0 top-3.5 flex w-(--app-gutter-x) justify-center">
+                <span className="absolute left-0 top-3.5 flex w-(--app-gutter-x) justify-center">
                     <UnreadDot className="static bg-(--app-current-color)" />
                 </span>
             )}
