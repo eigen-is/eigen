@@ -35,7 +35,6 @@ let layout: LayoutProps | undefined;
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realDrive = { ...(await import('@workspace/lib/drive')) };
 const realLayout = { ...(await import('../../../components/drive/drive-layout')) };
-const realQuickLook = { ...(await import('../../../components/drive/use-drive-quick-look')) };
 const listing = { data: [row, otherRow], isLoading: false, error: null };
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => ({ user: { id: 'owner-1' } }) }));
 mock.module('@workspace/lib/drive', () => ({
@@ -60,12 +59,10 @@ mock.module('../../../components/drive/drive-layout', () => ({
         return null;
     },
 }));
-mock.module('../../../components/drive/use-drive-quick-look', () => ({ useDriveQuickLook: () => () => {} }));
 afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/drive', () => realDrive);
     mock.module('../../../components/drive/drive-layout', () => realLayout);
-    mock.module('../../../components/drive/use-drive-quick-look', () => realQuickLook);
 });
 
 const { act, createElement } = await import('react');
@@ -127,7 +124,7 @@ async function open(url: string) {
     const history = createMemoryHistory({ initialEntries: [url] });
     const router = createRouter({ routeTree, history });
     await router.load();
-    const preview = { openPreview: () => {}, updatePreview: () => {}, closePreview: () => {}, isPreviewOpen: false };
+    const preview = { openPreview: () => {} };
     ({ unmount } = await renderInDocument(
         createElement(PreviewContext.Provider, { value: preview }, createElement(RouterProvider, { router })),
     ));

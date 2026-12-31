@@ -59,7 +59,6 @@ export function EigenDocListView({ config, route }: EigenDocListViewProps) {
     const { data: folderContents = [], isLoading, error } = isMountScoped ? mountScoped : aggregate;
 
     const { onRowSelect, onRowActivate, onQuickLook, onClose, onAfterAction } = useDriveListRoute({
-        items: folderContents,
         capabilities,
         onOpenFolder: openDocument,
         pid,

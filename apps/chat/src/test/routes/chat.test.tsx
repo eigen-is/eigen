@@ -5,17 +5,21 @@
 // belongs to one room, so neither a draft nor an attachment follows the user to the next. A toggle in the room's bar
 // opens a column with the files posted in the room, which the URL names: beside the messages, or over them on a phone.
 // What waits to be sent stays, and the files never take the keyboard by themselves. A file there leads to its message.
+// The sidebar warns when Drive is nearly full.
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { present } from '@workspace/lib/test/present';
 import { testRef } from '@workspace/lib/test/reference';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { ChatMessage } from '@workspace/lib/types/chat';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import { DRIVE_MIME_CHAT } from '@workspace/lib/types/drive';
+import type { HomeSizeResponse } from '@workspace/lib/types/settings';
 import { drivePath } from '@workspace/ui/test/drive-path';
 import { messageBox, pressInBox, shownText, typeInBox } from '@workspace/ui/test/form-contract';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { clickRow, menuRows } from '@workspace/ui/test/menu-rows';
 import { nextTask, pressKeyAtFocus, pressTrigger } from '@workspace/ui/test/pointer-press';
+import { readAloud } from '@workspace/ui/test/read-aloud';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
 
 // A desktop window, where the sidebar shows its labels.
@@ -122,10 +126,23 @@ const messageReads = mock((_ownerId: string, _mountId: string, _chatId: string) 
 // The setter of the room on screen. A send that ends after its room was left calls the setter of that room.
 const roomAttachments: { set: (attachments: string[]) => void } = { set: () => {} };
 
+// Drive is nearly full and home data nearly empty.
+const MB = 1024 * 1024;
+const homeSize: { data: HomeSizeResponse; isLoading: boolean } = {
+    data: {
+        homeData: { used: 10 * MB, max: 100 * MB },
+        drive: { default: { used: 450 * MB, max: 500 * MB } },
+        total: { used: 460 * MB },
+    },
+    isLoading: false,
+};
+
 // Copies, because mock.module rewrites a loaded module's exports in place, and afterAll puts the originals back.
 const realAuth = { ...(await import('@workspace/lib/auth')) };
 const realChat = { ...(await import('@workspace/lib/chat')) };
 const realDrive = { ...(await import('@workspace/lib/drive')) };
+const realHome = { ...(await import('@workspace/lib/home')) };
+mock.module('@workspace/lib/home', () => ({ ...realHome, useHomeSize: () => homeSize }));
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => guest.value }));
 mock.module('@workspace/lib/chat', () => ({
     ...realChat,
@@ -158,6 +175,7 @@ afterAll(() => {
     mock.module('@workspace/lib/auth', () => realAuth);
     mock.module('@workspace/lib/chat', () => realChat);
     mock.module('@workspace/lib/drive', () => realDrive);
+    mock.module('@workspace/lib/home', () => realHome);
 });
 
 const { act, createElement, useState } = await import('react');
@@ -236,11 +254,16 @@ async function open(url: string) {
     };
 }
 
-// The sidebar's chat links in order, each as its label and target, with whether it wears the unread dot.
+// The sidebar's chat links in order, each as what a screen reader reads and its target, with whether it wears the
+// unread dot.
 const chatLinks = () =>
     [...document.querySelectorAll('a[href^="/"]')]
         .filter((a) => a.querySelector('.lucide-message-square'))
-        .map((a) => [a.textContent, a.getAttribute('href'), !!a.querySelector('.rounded-full.bg-destructive')]);
+        .map((a) => [
+            readAloud(a).join(' '),
+            a.getAttribute('href'),
+            !!a.querySelector('.rounded-full.bg-destructive'),
+        ]);
 const buttonTexts = () => [...document.querySelectorAll('button')].map((b) => b.textContent?.trim());
 
 test('the sidebar lists personal chats first, then team chats under Team chats, without the extension', async () => {
@@ -253,12 +276,12 @@ test('the sidebar lists personal chats first, then team chats under Team chats, 
     expect(page.text()).toContain('Team chats');
 });
 
-test('an unread chat wears the dot and a read one does not', async () => {
+test('an unread chat wears the dot and says so, and a read one does neither', async () => {
     unread.add('c2');
     await open('/me@test.eigen.is/default/c1');
     expect(chatLinks().map(([label, , dot]) => [label, dot])).toEqual([
         ['General', false],
-        ['Random', true],
+        ['Unread Random', true],
         ['Design crit', false],
     ]);
 });
@@ -643,4 +666,10 @@ test('on a phone the files take the whole screen, and the back in their bar show
     await goBackFromColumn();
     expect(fileNames()).toEqual([]);
     expect(messagesHidden()).toBe(false);
+});
+
+test("the storage warning is about Drive's storage", async () => {
+    await open('/me@test.eigen.is/default/c1');
+    const bar = present(document.querySelector('[role="progressbar"]'), 'the storage bar');
+    expect(bar.closest('button')?.textContent).toBe('Storage450.00 MB / 500.00 MB');
 });

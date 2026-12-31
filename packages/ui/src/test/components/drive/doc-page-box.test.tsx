@@ -45,7 +45,7 @@ const path = drivePath({
     size: 2048,
 });
 
-const preview = { openPreview: () => {}, updatePreview: () => {}, closePreview: () => {}, isPreviewOpen: true };
+const preview = { openPreview: () => {} };
 
 function heroScale(container: HTMLElement): number {
     const transform = container.querySelector<HTMLElement>('.eigen-prose')?.style.transform;
@@ -78,9 +78,8 @@ async function renderQuickLook() {
             createElement(FilePreview, {
                 subject,
                 siblings: [subject],
+                onSubjectChange: () => {},
                 onClose: () => {},
-                onPrev: () => {},
-                onNext: () => {},
             }),
         ),
     );

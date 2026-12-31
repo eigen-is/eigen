@@ -15,13 +15,27 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Pictures while others edit** — in Docs and Sheets, resizing a picture or chart no longer undoes what someone else changed on it meanwhile, and in Sheets neither does moving one
 - **Tables in Docs** — a table no longer fills up with empty columns when several people add rows, columns and text at the same moment
 - **Moving pictures and shapes** — in Docs, Sheets, Slides and Vector, a click with a shaky hand no longer moves what you click. In Sheets, the arrow keys move a selected picture or chart 1 pixel, or 5 with Shift
-- **Currency symbols in Sheets** — under **Format → Number → Custom currency**, 17 currencies such as Thai Baht and Polish Zloty show their own symbol, where a question mark stood. Thanks to [Shreyansh Verma](https://github.com/shreyanshverma7)
+- **Currency symbols in Sheets** — under **Format → Number → Custom currency**, 17 currencies such as Thai Baht show their own symbol, where a question mark stood, and wrong names are corrected. An amount reads `1,000.12 zł`, with a space, and a formula over it keeps the currency. Thanks to [Shreyansh Verma](https://github.com/shreyanshverma7)
 - **Repeating events in Calendar** — an event from another app that repeats on the last day, the last weekday or the second Tuesday of the month says so, also in invitation emails. Thanks to [jmanuellb](https://github.com/jmanuellb)
+- **Custom repeats in Calendar** — an event from another app keeps its days when you change how often it repeats or when it ends
 - **Names with accents** — in address fields, chat mentions, comments and Admin, typing zoe also finds Zoë
 - **Restoring an account from a backup** — a deleted member who is restored can't sign in until an admin clicks **Reactivate**, and **Shared with me** in Drive also lists what your teams were given since the backup. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Dates in a Sheets filter** — type `2023-04` or `2023-03-16` in the **Filter by values** box, and every matching day shows. Before, only the first date of each year did. Thanks to [Jay](https://github.com/jay23606)
-- **Split text in Sheets** — a cell without the separator stays as it is, so a long number keeps all its digits and a formula stays a formula. Thanks to [Jeba Kishore J](https://github.com/jebakishore509-sys)
+- **Search in a Sheets filter** — type `april`, `24/04` or `2023-04` under **Filter by values** to find every matching day. Ticks, **Check all**, **Clear** and **Inverse** then change only what it found. Thanks to [Jay](https://github.com/jay23606)
+- **Conditions, times and colors in a Sheets filter** — **Greater than** 10 no longer shows text such as N/A. A column of times lists times such as 09:30. After a filter by color, **Apply** on the values hides nothing more
+- **Filter buttons in Sheets** — with one column's filter menu open, a click on another column's filter button opens that menu right away, where it took a second click
+- **Split text in Sheets** — a cell without the separator stays as it is, so a long number keeps all its digits and a formula stays a formula. Merged cells come apart, so no piece ends up hidden, and rows a filter hides are left alone. Thanks to [Jeba Kishore J](https://github.com/jebakishore509-sys)
+- **Replace in Sheets** — bold and colored words keep their look, and `'s-Hertogenbosch` its apostrophe, also after **Split text**. A date such as 15/06/2024, and a date or percent that shows less than its cell holds, such as 12.345% shown as 12%, stay as they are, and a notice says so
+- **Codes from a file in Sheets** — a text such as `007`, `2024-06-15` or `=1+1` stays as it is when you open its cell and press Enter without a change. Before, it became a number, a date or a formula
+- **Function names in Sheets** — typing `=N`, `=T` or `=OR` offers that function first, and the list closes when no function matches
+- **Edit data in charts** — a number can have any currency sign, before or after it, such as `₹5` or `5 €`
+- **Keys in lists** — in Drive, Mail, Contacts and Admin, Enter and the arrow keys act on the row you right-clicked, and in Drive and Contacts so does Delete. In Drive, the arrow keys go on from a file you close
+- **Shortcuts in Mail** — after you close a message and press **j**, the keys that archive, delete or report spam act on the message **j** moved to, not on the one you closed
+- **Next and previous in Drive's preview** — they follow the list as you sorted it, and the arrow keys keep working after you click to the first or last file
+- **Storage bar** — Drive, Space and the document apps show how full your Drive is. Chat warns when it is nearly full, and Mail, Calendar and Contacts when the storage they share is. Before, the bar added the two limits up, so a full one could go unnoticed
+- **Storage figures** — after **Delete history…** the storage bar shows the space you got back, and a user's details in Admin show the new limits after you change a quota
+- **Unread dots** — a screen reader says "Unread" at an email, chat, card, file or notification with a dot
 - **Progress bars** — a screen reader says what a bar measures and how full it is, such as an upload in Drive. Thanks to [Shreyansh Verma](https://github.com/shreyanshverma7)
+- **Sidebar on a tablet** — a screen reader reads the name of each icon in the sidebar, such as **Recent files** in Drive, and how much storage you use
 
 ## [0.6.0] - 2026-12-29
 

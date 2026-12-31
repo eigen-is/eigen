@@ -7,7 +7,7 @@ tags: [docs, search, find, replace, editing]
 related: [docs/create-and-edit, docs/comments, getting-started/search-and-command-palette]
 crossSections: [sheets]
 order: 25
-updated: 2026-12-13
+updated: 2026-12-31
 ---
 
 The find bar searches the file you have open, and can replace what it finds. It works the same way in Docs, Sheets, Slides, Stickies boards, drawings, and the text and code editors in Drive.
@@ -34,7 +34,7 @@ Replace works in Docs, Sheets, and the text and code editors in Drive, in a file
 
 Turn on **Preserve case** to give each replacement the capitalization of the text it replaces. A replace is an ordinary edit: press **⌘Z** (**Ctrl+Z**) to undo it.
 
-In Sheets, a replace rewrites the contents of a cell. Cells holding a formula keep it.
+In Sheets, a replace rewrites the contents of a cell. Cells holding a formula keep it, and some dates and percentages stay as they are too. See [Create and edit a spreadsheet](/support/sheets/create-and-edit#find-and-replace).
 
 ## Search the comments as well
 

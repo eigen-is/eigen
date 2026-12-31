@@ -226,17 +226,6 @@ export function occurrenceDateToString(value: Date): string {
     return `${pad(value.getUTCFullYear(), 4)}-${pad(value.getUTCMonth() + 1, 2)}-${pad(value.getUTCDate(), 2)}`;
 }
 
-// rrule spells ordinals by a lookup that stops at the 31st, so a day of the year comes out as "131th".
-const ORDINAL_IN_TEXT = /(\d+)(?:st|nd|rd|th)/g;
-
-function ordinalSuffix(n: number): string {
-    if (n % 100 >= 11 && n % 100 <= 13) return 'th';
-    if (n % 10 === 1) return 'st';
-    if (n % 10 === 2) return 'nd';
-    if (n % 10 === 3) return 'rd';
-    return 'th';
-}
-
 // RFC 5545 makes a UTC UNTIL beside a zoned start an instant, so it moves into the wall clock the rule steps in. A
 // date-only or floating UNTIL names wall-clock time already, and rrule parses all three alike.
 export function wallClockRule(rrule: string, tz: string | null): Partial<Options> {
@@ -245,6 +234,12 @@ export function wallClockRule(rrule: string, tz: string | null): Partial<Options
     return options;
 }
 
+// The words for rrule's 1st to 5th, before a weekday or a "last".
+const PLACES = ['first', 'second', 'third', 'fourth', 'fifth'];
+
+// A number as rrule prints it: "2nd Tuesday", "2nd last Tuesday", or a month day's "2nd" and "2nd last".
+const ORDINAL_IN_TEXT = /(\d+)(?:st|nd|rd|th)( last)?( [A-Z])?/g;
+
 // The sets of days with a name of their own, 0 being Monday.
 const DAY_GROUPS = new Map([
     ['0,1,2,3,4', 'weekday'],
@@ -252,27 +247,35 @@ const DAY_GROUPS = new Map([
     ['0,1,2,3,4,5,6', 'day'],
 ]);
 
-// The day a BYSETPOS counts in a month, as the counted weekday rrule has words for. A group of days counts as Mondays.
-function countedDay(options: Partial<Options>): { day: Weekday; group?: string } | undefined {
+// rrule's words leave BYSETPOS out, so its days are handed over as counted weekdays, or left out when no words fit.
+function sayablePositions(options: Partial<Options>): { options: Partial<Options>; group?: string } {
     const { freq, bymonth, byweekday, bymonthday, byyearday, byweekno, bysetpos } = options;
+    if (!bysetpos || freq === RRule.DAILY) return { options };
+    const dayless = { ...options, byweekday: null, bymonthday: null, byyearday: null, byweekno: null };
     const inOneMonth = freq === RRule.MONTHLY || (freq === RRule.YEARLY && typeof bymonth === 'number');
-    if (!inOneMonth || typeof bysetpos !== 'number' || bymonthday || byyearday || byweekno) return undefined;
+    if (!inOneMonth || bymonthday || byyearday || byweekno) return { options: dayless };
     const days = [byweekday ?? []].flat().filter((day) => day instanceof Weekday);
     const group = DAY_GROUPS.get(String(days.map(({ weekday }) => weekday).sort()));
-    if (days.some(({ n }) => n) || (days.length !== 1 && !group)) return undefined;
-    return { day: (group ? RRule.MO : days[0]).nth(bysetpos), group };
+    if (days.some(({ n }) => n) || (days.length !== 1 && !group)) return { options: dayless };
+    const counted = group ? RRule.MO : days[0];
+    return { options: { ...dayless, byweekday: [bysetpos].flat().map((n) => counted.nth(n)) }, group };
 }
 
 // A file's RRULE is untrusted input, so a rule rrule cannot read is printed verbatim rather than swallowed.
+export function rruleToText(rrule: string, timezone: string | null | undefined): string;
+export function rruleToText(rrule: string | null | undefined, timezone: string | null | undefined): string | null;
 export function rruleToText(rrule: string | null | undefined, timezone: string | null | undefined): string | null {
-    if (!rrule) return null;
+    if (!rrule) return rrule ?? null;
     try {
-        const options = wallClockRule(rrule, normalizeTimezone(timezone));
-        const counted = countedDay(options);
-        const text = new RRule(counted ? { ...options, byweekday: counted.day } : options)
+        const { options, group } = sayablePositions(wallClockRule(rrule, normalizeTimezone(timezone)));
+        const text = new RRule(options)
             .toText(undefined, undefined, (year, month, day) => `${day} ${month} ${year}`)
-            .replace('Monday', (day) => counted?.group ?? day)
-            .replace(ORDINAL_IN_TEXT, (_, digits: string) => `${digits}${ordinalSuffix(Number(digits))}`)
+            .replace(ORDINAL_IN_TEXT, (_, digits: string, last = '', weekday = '') => {
+                const n = Number(digits);
+                const word = (last || weekday) && PLACES[n - 1];
+                return `${word || digits + ordinalSuffix(n)}${last && ' to last'}${weekday}`;
+            })
+            .replaceAll('Monday', group ?? 'Monday')
             // rrule leaves out a word: "every 2 years December on the 24th", "every 2 weeks days", "every month on the last".
             .replace(/(\d years) (?=[A-Z])/, '$1 in ')
             .replace(/(\d weeks) days/, '$1 on every day')
@@ -281,6 +284,15 @@ export function rruleToText(rrule: string | null | undefined, timezone: string |
     } catch {
         return rrule;
     }
+}
+
+// rrule picks these from a list that stops at the 31st, so a day of the year comes out as "131th".
+function ordinalSuffix(n: number): string {
+    if (n % 100 >= 11 && n % 100 <= 13) return 'th';
+    if (n % 10 === 1) return 'st';
+    if (n % 10 === 2) return 'nd';
+    if (n % 10 === 3) return 'rd';
+    return 'th';
 }
 
 // The first day a rule names on or after a day (YYYY-MM-DD), whatever its end, or undefined for a rule that names none,

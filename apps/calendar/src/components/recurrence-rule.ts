@@ -1,18 +1,19 @@
 // A repeat rule as the Custom recurrence dialog's fields, read from the rule the event form holds and written back as
-// one. It writes a rule exactly as the Repeat select writes its presets, so a custom pick that says what a preset says
-// shows as that preset. A last day is written as a date, and the server makes it what the series needs. What the fields
-// can't say, such as a list of month days, reads as the start's own day.
+// one. The days of a rule are carried as its own text, so a new interval or end keeps them, whatever another app wrote.
+// It also makes the rules a start date offers, for the dialog and the Repeat select's presets alike, so the same pick
+// in both is the same rule. A last day is written as a date, and the server makes it what the series needs.
 
 import {
     addDays,
     normalizeTimezone,
     nthWeekdayOfMonth,
     occurrenceDateToString,
+    rruleToText,
     toLocalDateString,
     wallClockRule,
 } from '@workspace/lib/calendar';
 import type { Options } from 'rrule';
-import { Frequency, Weekday } from 'rrule';
+import { Frequency, RRule, Weekday } from 'rrule';
 
 export const REPEAT_UNITS = ['day', 'week', 'month', 'year'] as const;
 
@@ -23,10 +24,8 @@ export type CustomRecurrence = {
     unit: RepeatUnit;
     // 0 is Monday, as rrule numbers them.
     weekdays: number[];
-    // The rule's own part, such as BYMONTHDAY=24 or BYDAY=+4TH.
-    monthly: string;
-    // The same, such as BYMONTH=12;BYMONTHDAY=24.
-    yearly: string;
+    // What each unit repeats on: a rule without its interval and end, such as FREQ=MONTHLY;BYDAY=+4TH.
+    rules: Record<RepeatUnit, string>;
     ends: 'never' | 'on' | 'after';
     // YYYY-MM-DD. Without one the end is the unit's default, and so is the count.
     until?: string;
@@ -34,20 +33,6 @@ export type CustomRecurrence = {
 };
 
 export const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-
-const POSITIONS = new Map([
-    [1, 'first'],
-    [2, 'second'],
-    [3, 'third'],
-    [4, 'fourth'],
-    [5, 'fifth'],
-    [-1, 'last'],
-    // A last weekday moved a week earlier counts from the end still.
-    [-2, 'second to last'],
-    [-3, 'third to last'],
-    [-4, 'fourth to last'],
-    [-5, 'fifth to last'],
-]);
 
 const FREQUENCIES = {
     day: Frequency.DAILY,
@@ -69,40 +54,36 @@ export function defaultUntil(unit: RepeatUnit, startDate: Date): string {
     return toLocalDateString(date);
 }
 
-export function weekdayOf(date: Date): Weekday {
+function weekdayOf(date: Date): Weekday {
     return new Weekday((date.getDay() + 6) % 7);
 }
 
-export function yearlyOn(date: Date): string {
-    return `BYMONTH=${date.getMonth() + 1};BYMONTHDAY=${date.getDate()}`;
-}
-
 export function readRecurrence(rrule: string | null, startDate: Date, timezone: string): CustomRecurrence {
-    const options = parseRule(rrule, timezone);
-    const unit = REPEAT_UNITS.find((unit) => FREQUENCIES[unit] === options.freq) ?? 'week';
-    const weekdays = ruleWeekdays(options).map(({ weekday }) => weekday);
-    const day = monthDay(options) ?? startDate.getDate();
+    const rule = rrule ?? '';
+    const read = parseRule(rule, timezone);
+    const own = REPEAT_UNITS.find((unit) => FREQUENCIES[unit] === read.freq);
+    // The dialog has no field for a frequency such as hourly, so nothing of that rule fits.
+    const options = own ? read : {};
+    const unit = own ?? 'week';
+    const weekdays = [options.byweekday ?? []].flat().filter((day) => day instanceof Weekday);
+    const startDay = weekdayOf(startDate);
+    const { day, week, month, year } = startRules(startDate);
+    const rules = { day: day[0], week: week[0], month: month[0], year: year[0] };
     return {
         interval: options.interval ?? 1,
         unit,
-        weekdays: unit === 'week' && weekdays.length > 0 ? weekdays.sort() : [weekdayOf(startDate).weekday],
-        monthly: monthlyOption(day).value,
-        yearly: yearDay(options) ?? yearlyOn(startDate),
+        weekdays: (unit === 'week' && weekdays.length > 0 ? weekdays : [startDay]).map(({ weekday }) => weekday).sort(),
+        rules: own ? { ...rules, [own]: withoutParts(rule, /^(INTERVAL|COUNT|UNTIL)=/) } : rules,
         ends: options.count ? 'after' : options.until ? 'on' : 'never',
         ...(options.count && { count: options.count }),
         ...(options.until && { until: occurrenceDateToString(options.until) }),
     };
 }
 
-export function writeRecurrence(fields: Required<CustomRecurrence>): string {
-    const { interval, unit, weekdays, monthly, yearly, ends, until, count } = fields;
+export function writeRecurrence({ interval, unit, rules, ends, until, count }: Required<CustomRecurrence>): string {
     return [
-        `FREQ=${Frequency[FREQUENCIES[unit]]}`,
+        rules[unit],
         interval > 1 && `INTERVAL=${interval}`,
-        // The dialog asks for a first day while none is picked.
-        unit === 'week' && weekdays.length > 0 && `BYDAY=${weekdays.map((day) => new Weekday(day))}`,
-        unit === 'month' && monthly,
-        unit === 'year' && yearly,
         ends === 'after' && `COUNT=${count}`,
         ends === 'on' && `UNTIL=${until.replaceAll('-', '')}`,
     ]
@@ -110,48 +91,70 @@ export function writeRecurrence(fields: Required<CustomRecurrence>): string {
         .join(';');
 }
 
-// The days of the month a start can repeat on, and the rule's own when it names another one.
-export function monthlyOptions(rrule: string | null, startDate: Date): { value: string; label: string }[] {
-    const weekday = weekdayOf(startDate);
-    const nth = nthWeekdayOfMonth(startDate.getDate());
-    const isLast = addDays(startDate, 7).getMonth() !== startDate.getMonth();
-    const options = [monthlyOption(startDate.getDate()), monthlyOption(weekday.nth(nth))];
-    if (isLast && nth !== -1) options.push(monthlyOption(weekday.nth(-1)));
-    const own = monthDay(parseRule(rrule));
-    if (own && !options.some(({ value }) => value === monthlyOption(own).value)) options.push(monthlyOption(own));
-    return options;
+// The weekly rule on other weekdays than it opened with. A BYSETPOS counted among the old ones, so it goes with them.
+export function weeklyRule({ weekdays, rules }: CustomRecurrence, picked: readonly number[]): string {
+    if (String(picked) === String(weekdays)) return rules.week;
+    const kept = withoutParts(rules.week, /^(BYDAY|BYSETPOS)=/);
+    // The dialog asks for a first day while none is picked.
+    return picked.length > 0 ? `${kept};BYDAY=${picked.map((day) => new Weekday(day))}` : kept;
 }
 
-export function monthlyOption(day: number | Weekday): { value: string; label: string } {
-    if (typeof day === 'number') return { value: `BYMONTHDAY=${day}`, label: `Monthly on day ${day}` };
-    const position = day.n && POSITIONS.get(day.n);
-    return { value: `BYDAY=${day}`, label: `Monthly on the ${position} ${DAY_NAMES[day.weekday]}` };
+type RepeatChoice = { value: string; label: string };
+
+// What a unit can repeat on: the choices of the start, and the rule the dialog opened with when it says another one.
+export function repeatChoices(unit: RepeatUnit, opened: CustomRecurrence, startDate: Date): RepeatChoice[] {
+    const own = opened.rules[unit];
+    const choices = startRules(startDate)[unit].map(repeatChoice);
+    // A rule that names no day repeats on the day of its start.
+    const { label } = own.includes('BY') ? repeatChoice(own) : choices[0];
+    const same = choices.findIndex((choice) => choice.label === label);
+    return same === -1 ? [...choices, { value: own, label }] : choices.with(same, { value: own, label });
+}
+
+// A rule without interval and end in the select's words: "Monthly on day 24", "Annually on 24 December".
+export function repeatChoice(value: string): RepeatChoice {
+    const label = rruleToText(value, null)
+        .replace(/^Every week on/, 'Weekly on')
+        .replace(/^Every month on the (\d+)(?:st|nd|rd|th)$/, 'Monthly on day $1')
+        .replace(/^Every month/, 'Monthly')
+        .replace(/^Every year/, 'Annually');
+    if (!value.includes('FREQ=YEARLY')) return { value, label };
+    // What is left of "Every" names a month, or several, which stay as they are.
+    const ofOneMonth = label
+        .replace(/^Every (\w+) on the (\d+)(?:st|nd|rd|th)$/, 'Annually on $2 $1')
+        .replace(/^Every (\w+)( on .+)?$/, 'Annually$2 in $1');
+    return { value, label: ofOneMonth };
+}
+
+// The rules a start can repeat on, each unit's default first and a month's counted weekday second.
+export function startRules(date: Date): Record<RepeatUnit, string[]> {
+    const weekday = weekdayOf(date);
+    const nth = nthWeekdayOfMonth(date.getDate());
+    const isLast = addDays(date, 7).getMonth() !== date.getMonth();
+    const places = isLast && nth !== -1 ? [nth, -1] : [nth];
+    return {
+        day: ['FREQ=DAILY'],
+        week: [`FREQ=WEEKLY;BYDAY=${weekday}`],
+        month: [
+            `FREQ=MONTHLY;BYMONTHDAY=${date.getDate()}`,
+            ...places.map((place) => `FREQ=MONTHLY;BYDAY=${weekday.nth(place)}`),
+        ],
+        year: [`FREQ=YEARLY;BYMONTH=${date.getMonth() + 1};BYMONTHDAY=${date.getDate()}`],
+    };
 }
 
 // A file's rule is untrusted input, and one rrule can't read opens the dialog as no rule does.
-function parseRule(rrule: string | null, timezone?: string): Partial<Options> {
+function parseRule(rrule: string, timezone: string): Partial<Options> {
     try {
-        return wallClockRule(rrule ?? '', normalizeTimezone(timezone));
+        return new RRule(wallClockRule(rrule, normalizeTimezone(timezone))).origOptions;
     } catch {
         return {};
     }
 }
 
-function ruleWeekdays({ byweekday }: Partial<Options>): Weekday[] {
-    return [byweekday ?? []].flat().filter((day) => day instanceof Weekday);
-}
-
-// The one day a monthly rule names, if a choice can say it.
-function monthDay(options: Partial<Options>): number | Weekday | undefined {
-    if (options.freq !== Frequency.MONTHLY) return;
-    const { bymonthday } = options;
-    if (typeof bymonthday === 'number' && bymonthday > 0) return bymonthday;
-    const [day, another] = ruleWeekdays(options);
-    if (day?.n && POSITIONS.has(day.n) && !another) return day;
-}
-
-// The one day of the year a yearly rule names as a month and its day.
-function yearDay({ freq, bymonth, bymonthday }: Partial<Options>): string | undefined {
-    if (freq !== Frequency.YEARLY || typeof bymonth !== 'number') return;
-    if (typeof bymonthday === 'number' && bymonthday > 0) return `BYMONTH=${bymonth};BYMONTHDAY=${bymonthday}`;
+function withoutParts(rule: string, names: RegExp): string {
+    return rule
+        .split(';')
+        .filter((part) => !names.test(part))
+        .join(';');
 }

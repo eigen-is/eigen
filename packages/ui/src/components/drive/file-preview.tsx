@@ -27,12 +27,11 @@ import { MailVCardPreviewContent, VCardPreviewContent } from './vcard-preview-co
 type FilePreviewProps = {
     subject: FileSubject;
     siblings: FileSubject[];
+    onSubjectChange: (subject: FileSubject) => void;
     onClose: () => void;
-    onPrev: () => void;
-    onNext: () => void;
 };
 
-export function FilePreview({ subject, siblings, onClose, onPrev, onNext }: FilePreviewProps) {
+export function FilePreview({ subject, siblings, onSubjectChange, onClose }: FilePreviewProps) {
     // The overlay is Quick Look itself, so the registry's own row is the one it drops.
     const runner = useFileActionRunner(subject, siblings, ['quick-look']);
     const { drive } = subject;
@@ -60,8 +59,8 @@ export function FilePreview({ subject, siblings, onClose, onPrev, onNext }: File
             title={info.name}
             hasPrev={hasPrev}
             hasNext={hasNext}
-            onPrev={onPrev}
-            onNext={onNext}
+            onPrev={() => onSubjectChange(siblings[index - 1])}
+            onNext={() => onSubjectChange(siblings[index + 1])}
             onClose={onClose}
             footer={
                 <>

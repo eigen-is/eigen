@@ -6,7 +6,7 @@ category: Files
 tags: [drive, preview, files]
 related: [drive/get-started, drive/download-files]
 order: 60
-updated: 2026-12-28
+updated: 2026-12-31
 ---
 
 Drive shows you what is in a file without opening another app. Images, PDFs, videos, audio, text files, contact files, saved emails, and calendar files all have a preview. So do Eigen's own documents, spreadsheets, presentations, boards, and drawings.
@@ -26,7 +26,7 @@ Click a file to select it, then click it again, or press **Enter**. What opens d
 
 Quick preview lets you glance at a file without leaving the list. Select the file and press **Space**, or right-click it and choose **Quick preview**. Press **Esc**, or click the dark area around the file, to close it.
 
-To move to the next or previous file, click the round arrow buttons at the edges of the preview, or press the left and right arrow keys.
+To move to the next or previous file in the list, click the round arrow buttons at the edges of the preview, or press the left and right arrow keys.
 
 ## Do more from the preview
 

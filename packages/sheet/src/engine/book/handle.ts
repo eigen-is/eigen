@@ -101,13 +101,13 @@ export class Sheet {
         return this.cells.valueOf(this.id, row, column);
     }
 
-    // The value a rule, a filter or a sum compares, an error as its own text.
+    // The value a rule compares, an error as its own text.
     public scalar(row: number, column: number): Scalar | null {
         const value = this.value(row, column);
         return isError(value) ? value.text : value;
     }
 
-    // The serial of a cell that shows a date: a number in a date format.
+    // The serial of a cell that shows a date or a time: a number in the format of one.
     public date(row: number, column: number): number | null {
         const value = this.value(row, column);
         return typeof value === 'number' && isDateFormat(this.look(row, column).fa ?? 'General') ? value : null;

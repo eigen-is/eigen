@@ -28,7 +28,6 @@ function MimeRoute() {
     const { data: folderContents = [], isLoading, error } = useAggregateMimeContent(mimeType);
 
     const { onRowSelect, onRowActivate, onQuickLook, onClose, onAfterAction } = useDriveListRoute({
-        items: folderContents,
         capabilities: DRIVE_CAPABILITIES.listing,
         onOpenFolder: (path) =>
             navigate({

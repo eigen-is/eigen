@@ -123,14 +123,20 @@ export function truncateRRule(rrule: string, cutDate: string, series: Pick<Sched
     return endBefore(options, new Date(cutDate), series);
 }
 
-// A rule less its COUNT and UNTIL, its parts sorted so that two rules compare whatever order each states them in.
 export function withoutEnd(rrule: string): string {
-    const parts = rrule.split(';').filter((part) => !/^(COUNT|UNTIL)=/i.test(part));
-    return parts.toSorted().join(';');
+    return ruleText({ ...RRule.parseString(rrule), count: null, until: null });
 }
 
-// The start moves to the first day the rule names, since Eigen would hide a start other clients show, and an UNTIL
-// takes the form its event needs. An interval counts from `counted`, a date the rule keeps, never before that start.
+// Whether two rules repeat alike from one start, whatever their ends and spelling. rrule fills in the day of a rule that
+// names none, which is its start's.
+export function repeatsAlike(one: string, other: string, start: Date): boolean {
+    const filled = (rrule: string) =>
+        ruleText(new RRule({ ...RRule.parseString(rrule), count: null, until: null, dtstart: start }).options);
+    return filled(one) === filled(other);
+}
+
+// The rule of a pick or a move, made to fit its event. The start goes to the first day it names, since Eigen would hide
+// a start other clients show. An interval counts from `counted`, a date the rule keeps, never before that start.
 export function settleRule<T extends Schedule>(event: T, counted?: Date): T {
     const { rrule, startTime, allDay } = event;
     if (!rrule) return event;
@@ -144,9 +150,12 @@ export function settleRule<T extends Schedule>(event: T, counted?: Date): T {
     const isDate = !/UNTIL=\d{8}T/i.test(rrule);
     const settled = options.until && isDate !== allDay ? endBefore(options, daysAfter(options.until, 1), event) : rrule;
     const { until } = wallClockRule(settled, zone);
+    const wall = zone ? wallClockDate(start, zone) : start;
     // A rule that yields no date would leave the event on no day at all.
-    if (until && until < (zone ? wallClockDate(start, zone) : start)) {
-        throw new ApiError(400, "The event can't stop repeating before it starts");
+    if (until && until < wall) throw new ApiError(400, "The event can't stop repeating before it starts");
+    // The index would keep the event without such a rule, so it would stop repeating without a word.
+    if (!isExpandableRrule(settled, wall)) {
+        throw new ApiError(400, "This event can't repeat like that. Repeat it fewer times or on other days.");
     }
     return { ...event, startTime: start, endTime: end, rrule: settled };
 }

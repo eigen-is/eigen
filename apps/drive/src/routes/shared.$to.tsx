@@ -63,7 +63,6 @@ function SharedRoute() {
           };
 
     const { onRowSelect, onRowActivate, onQuickLook, onClose, onAfterAction } = useDriveListRoute({
-        items: page.folderContents,
         capabilities: page.capabilities,
         onOpenFolder: (path) =>
             navigate({

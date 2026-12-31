@@ -3,6 +3,7 @@ import type { CellRun } from '@workspace/lib/sheets/ops';
 import { Workbook } from '../../engine/book/workbook';
 import type { Context } from '../../index';
 import { collectMatches } from '../../state/modules/search-replace';
+import { workbookOf } from '../book';
 import { LooksGrid } from '../engine/book/looks-grid';
 import { bookContext } from './factories/book-context';
 import type { SheetsContext } from './factories/context';
@@ -82,6 +83,19 @@ describe('collectMatches', () => {
         expect(hits.map((m) => `${m.sheetName}!${m.cellPosition}`)).toEqual(['Alpha!A3']);
         expect(hits[0]?.value).toBe('1234.56');
         expect(collectMatches(fixture(), '€1,234', OPTS)).toEqual([]);
+    });
+
+    it.each([
+        ['float noise, by the number it stands for', 434.99999999999994, '435', ['435']],
+        ['float noise, not by its digits', 3.3000000000000003, '0', []],
+        ['a whole number of 16 digits, by all of them', 1234567890123456, '3456', ['1234567890123456']],
+        ['a very small number, in full', 1.5e-7, '0.00000015', ['0.00000015']],
+        ['a very small number, not by an exponent', 1.5e-7, '07', []],
+        ['a very long number, in full', 1e21, '000', ['1000000000000000000000']],
+        ['a negative zero, as 0', -0, '0', ['0']],
+    ])('a number matches by 15 digits, a whole one by its own: %s', (_, value, query, texts) => {
+        const ctx = bookContext(workbookOf({ cells: { A1: value } }));
+        expect(collectMatches(ctx, query, OPTS).map((match) => match.value)).toEqual(texts);
     });
 
     it('returns nothing for an empty or invalid-regex query', () => {

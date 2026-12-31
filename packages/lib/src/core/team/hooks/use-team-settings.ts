@@ -10,7 +10,7 @@ import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarShareInput } from '@workspace/lib/types/calendar';
 import type { TeamAddress, TeamSettings } from '@workspace/lib/types/settings';
 import { toast } from 'sonner';
-import { invalidateTeamLists } from '../../admin/hooks/keys';
+import { invalidateAdminUsersUsage, invalidateTeamLists } from '../../admin/hooks/keys';
 import { AppError, authFailure, onMutationError } from '../../api-error';
 import { authClient } from '../../auth/hooks/use-auth-client';
 import { invalidateCalendarList } from '../../calendar/hooks/keys';
@@ -37,9 +37,8 @@ export function useTeamSettings(teamId: string) {
     });
 }
 
-// The writes go one after another, so a refusal stops the rest and leaves the form open. Each is idempotent, so a
-// retry sends them again, less the name once the renamed team has reloaded. The address goes first: it is the one an
-// admin may find taken.
+// The writes go one after another, so a refusal stops the rest and leaves the form open, and a retry can send them all
+// again. The address goes first: it is the one an admin may find taken.
 export function useSaveTeamSettings(teamId: string, organizationId: string) {
     const queryClient = useQueryClient();
     const ownerId = teamOwnerId(teamId);
@@ -66,6 +65,8 @@ export function useSaveTeamSettings(teamId: string, organizationId: string) {
             const res = await teamApi({ ownerId }).settings.put(settings);
             if (res.error) throw new AppError(res);
             invalidateTeamSettings(queryClient, teamId);
+            // The overrides raise the members' limits.
+            invalidateAdminUsersUsage(queryClient);
         },
         onSuccess: () => toast.success('Team settings saved'),
         onError: toastUnlessTaken,

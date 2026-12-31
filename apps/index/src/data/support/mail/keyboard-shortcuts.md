@@ -6,7 +6,7 @@ category: Basics
 tags: [mail, keyboard, shortcuts, settings]
 related: [mail/archive-delete-spam, mail/work-with-several-emails, mail/get-started]
 order: 130
-updated: 2026-12-14
+updated: 2026-12-31
 ---
 
 Mail has single-key shortcuts in the style of Gmail: **j** and **k** move through the list, **e** archives, **c** starts a new message. Turn them on, and look up every key below.
@@ -78,7 +78,7 @@ Press **\***, then the second key. Each pair replaces the current selection with
 | **[** | Archive & older |
 | **z** | Undo last action |
 
-Archive, delete, report spam, star, and the two mark keys work on the messages you've selected. With nothing selected, they work on the message you have open.
+Archive, delete, report spam, star, and the two mark keys work on the messages you've selected. With nothing selected, they work on the message you have open, or else on the one you just closed or moved to with **j** or **k**.
 
 **Delete** or **Backspace** sends a message to the Trash, and **Ctrl+Z** (**⌘Z** on a Mac) undoes the last action, with the shortcuts on or off.
 

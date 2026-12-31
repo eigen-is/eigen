@@ -6,7 +6,7 @@ category: Basics
 tags: [sheets, cells, data, editing, keyboard, formula-bar]
 related: [sheets/get-started, sheets/create-and-edit, sheets/formulas]
 order: 30
-updated: 2026-12-26
+updated: 2026-12-31
 ---
 
 Type text, numbers, and formulas into any cell, change them later, and fill a range in one go. Changes are saved automatically.
@@ -43,6 +43,8 @@ A number of more than 15 digits, such as a card or ID number, stays text without
 ## Edit a cell
 
 Double-click the cell, or select it and press **F2**. You can also click the formula bar below the menu bar and edit there. Press **Enter** when you're done.
+
+A code from a file, such as `007`, stays as it is when you leave the cell without a change, but once you edit it, it is read as typed, so type `'` in front of it to keep it text.
 
 <div class="eigen-callout">
 

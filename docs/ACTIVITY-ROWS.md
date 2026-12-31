@@ -16,7 +16,7 @@ The topbar bell, the Drive details panel's **Recent activity** and the **Activit
 
 A notification persists to that contract: `title` is the action, `body` the primary line, and `details` holds the secondary line plus the deep-link parameters. `details` never holds text the toast needs, because the toast event doesn't carry it ([NOTIFICATION-CENTER.md](NOTIFICATION-CENTER.md#the-toast-carries-just-enough-to-link)).
 
-The avatar slot is always there, so rows align whether or not an actor resolves. Only the bell marks unread rows, with a tint and a bold primary line.
+The avatar slot is always there, so rows align whether or not an actor resolves. Only the bell marks unread rows, with the dot Mail's list has, which a screen reader reads as "Unread", and bolder text.
 
 ## The action line says who did what, where
 

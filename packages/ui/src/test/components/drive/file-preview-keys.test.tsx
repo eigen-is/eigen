@@ -5,6 +5,7 @@
 // as it opens, so document order says which one paints on top at the same z-index.
 import { expect, mock, test } from 'bun:test';
 import { subjectFromMailAttachment } from '@workspace/lib/file-subject';
+import { present } from '@workspace/lib/test/present';
 import { installHappyDom } from '../../happy-dom';
 import { renderInDocument } from '../../render-in-document';
 
@@ -15,7 +16,7 @@ const realAuth = await import('@workspace/lib/auth');
 mock.module('@workspace/lib/auth', () => ({ ...realAuth, useAuth: () => session, useIsGuest: () => false }));
 
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
-const { act, createElement, Fragment, useState } = await import('react');
+const { act, createElement, Fragment, useEffect, useState } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { flushSync } = await import('react-dom');
 const { Popover, PopoverContent, PopoverTrigger } = await import('../../../components/popover');
@@ -45,7 +46,7 @@ const next = subjectFromMailAttachment('owner-1', 'message-1', 1, {
     size: 2048,
 });
 
-const preview = { openPreview: () => {}, updatePreview: () => {}, closePreview: () => {}, isPreviewOpen: true };
+const preview = { openPreview: () => {} };
 
 async function mount(popoverOpen: boolean) {
     const closed = { count: 0 };
@@ -64,12 +65,11 @@ async function mount(popoverOpen: boolean) {
                     createElement(FilePreview, {
                         subject,
                         siblings: [subject, next],
+                        onSubjectChange: () => {
+                            paged.count += 1;
+                        },
                         onClose: () => {
                             closed.count += 1;
-                        },
-                        onPrev: () => {},
-                        onNext: () => {
-                            paged.count += 1;
                         },
                     }),
                     // The shape of the header's details popover: Radix portals it to the body, above the overlay.
@@ -148,6 +148,41 @@ test('the arrows page from inside the preview, and a key pressed outside it is n
     expect(closed.count).toBe(0);
     outside.remove();
     await cleanup();
+});
+
+// A browser takes the focus from a button that becomes disabled, and the keys then have no target inside the preview.
+// happy-dom leaves it there, so the test asks for the state itself.
+test.each([
+    ['Next (→)', 'ArrowLeft', [0, 1]],
+    ['Previous (←)', 'ArrowRight', [1, 0]],
+])('after a click on %s to the end of the group the keys still work', async (title, back, [from, end]) => {
+    const files = [subject, next];
+    const names = ['ledger.bin', 'journal.bin'];
+    function Opener() {
+        const { openPreview } = usePreview();
+        useEffect(() => openPreview(files[from], files), [openPreview]);
+        return null;
+    }
+    const { unmount } = await renderInDocument(createElement(PreviewProvider, null, createElement(Opener)));
+    const shown = () => document.querySelector('[data-slot="preview-lightbox"] h2')?.textContent;
+    const button = present(document.querySelector<HTMLButtonElement>(`button[title="${title}"]`), title);
+    button.focus();
+    await act(async () => button.click());
+    expect(shown()).toBe(names[end]);
+    expect(document.activeElement === button).toBe(true);
+    expect(button.disabled).toBe(false);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+
+    // Nothing is left to page to, and the click is not one on the backdrop around the button, which closes.
+    await act(async () => button.click());
+    expect(shown()).toBe(names[end]);
+
+    await act(async () => {
+        button.dispatchEvent(new KeyboardEvent('keydown', { key: back, bubbles: true, cancelable: true }));
+    });
+    expect(shown()).toBe(names[from]);
+    expect(button.getAttribute('aria-disabled')).toBe('false');
+    await unmount();
 });
 
 // The browser seeks and plays on the key's default action, so the preview may not prevent it.

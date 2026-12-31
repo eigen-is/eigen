@@ -17,7 +17,7 @@ import { Input } from '@workspace/ui/components/input';
 import { useContext, useId, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useDialog, useDialogProps } from '../../hooks/useDialog';
-import { getRegStr, rangeLabel, splitPieces } from '../../state';
+import { getRegStr, rangeLabel, splitPieces, splitRows } from '../../state';
 import { splitText } from '../../state/writers/cells';
 
 // Each id is the one getRegStr reads.
@@ -78,7 +78,10 @@ export function SplitColumn() {
         const c = selection.column[0];
         const write = () => setContext((ctx, apply) => splitText(ctx, apply, regStr, pieces.width));
         const target = { row: [r1, r2], column: [c + 1, c + pieces.width - 1] };
-        if (sheet.values([r1, c + 1, r2, c + pieces.width - 1]).next().done) {
+        const overwrites = [...splitRows(sheet, c, r1, r2)].some(
+            (row) => sheet.nextInRow(row, c + 1, c + pieces.width - 1) >= 0,
+        );
+        if (!overwrites) {
             write();
             return;
         }

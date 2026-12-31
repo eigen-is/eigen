@@ -150,6 +150,8 @@ export type Context = {
     editingCellPosition: number[];
     // Whether the open cell is gone, such as deleted, or under a cut-paste of a peer: its text has no cell to be typed in.
     editingCellGone?: boolean;
+    // The markup the open cell was loaded as, or none where a typed key opened it.
+    editingCellLoaded?: string;
 
     cellSelectMoving: boolean;
     cellSelectMoveIndex: number[];

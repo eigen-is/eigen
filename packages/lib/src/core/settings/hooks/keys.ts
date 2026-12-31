@@ -4,6 +4,7 @@
 
 import type { QueryClient } from '@tanstack/react-query';
 import type { SecurityLogKind } from '@workspace/lib/types/security-log';
+import { invalidateAdminUsersUsage } from '../../admin/hooks/keys';
 import { invalidatePublicConfig } from '../../public/hooks/keys';
 
 export const settingsKeys = {
@@ -22,8 +23,9 @@ export const ssoKeys = {
 };
 
 // The public config carries some of the settings, such as whether the waitlist is on. The promise settles once both
-// have been read again.
+// have been read again, but never waits for the users page, whose limits follow the quotas: that sizes every home.
 export async function invalidateServerSettings(queryClient: QueryClient): Promise<void> {
+    invalidateAdminUsersUsage(queryClient);
     await Promise.all([
         queryClient.invalidateQueries({ queryKey: settingsKeys.server() }),
         invalidatePublicConfig(queryClient),

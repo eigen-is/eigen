@@ -23,7 +23,6 @@ function WatchedRoute() {
     const { data: selectedPath = null } = usePathInfo(uid || '', mid || DEFAULT_MOUNT_ID, pid);
 
     const { onRowSelect, onRowActivate, onQuickLook, onClose } = useDriveListRoute({
-        items: watches,
         capabilities: DRIVE_CAPABILITIES.readOnly,
         onOpenFolder: (path) =>
             navigate({

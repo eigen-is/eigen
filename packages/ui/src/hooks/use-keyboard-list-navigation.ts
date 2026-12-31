@@ -6,7 +6,7 @@
 import { matchesKeyboardEvent } from '@tanstack/react-hotkeys';
 import { SELECT_ALL_HOTKEY } from '@workspace/lib/constants/hotkeys';
 import type { KeyboardEvent, RefObject } from 'react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isKeyboardContextMenu } from '../components/context-menu/use-context-menu';
 import { isTypingTarget } from './is-typing-target';
 import { isDialogOpen, isMenuOpen } from './use-dialog-open';
@@ -16,12 +16,6 @@ import type { UseListSelectionReturn } from './use-list-selection';
 // stands for the row, so Enter there still opens the row.
 const OWNS_ENTER_AND_SPACE = 'button, input, select, textarea';
 
-// With both props the parent owns the cursor, such as a list that tracks it by id so it survives a new sort. The hook
-// then doesn't follow activeId, since the parent decides where the cursor goes when a row opens.
-type LiftedCursorOptions =
-    | { cursorIndex: number; onCursorChange: (index: number) => void }
-    | { cursorIndex?: undefined; onCursorChange?: undefined };
-
 type UseKeyboardListNavigationOptions<T> = {
     items: readonly T[];
     activeId?: string;
@@ -29,7 +23,8 @@ type UseKeyboardListNavigationOptions<T> = {
     onSelect: (id: string) => void;
     onQuickLook?: (id: string) => void;
     containerRef: RefObject<HTMLElement | null>;
-    onDelete?: (item: T) => void;
+    // Gets the selected rows, else the row the keys act on.
+    onDelete?: (items: readonly T[]) => void;
     // Shift+F10 and the ContextMenu key call this for the row Enter would open, so the list opens that row's menu at
     // anchor, as its ⋮ button would. The anchor is the row, a grid's tile, or the list when neither is drawn.
     onMenu?: (item: T, index: number, anchor: HTMLElement) => void;
@@ -41,12 +36,27 @@ type UseKeyboardListNavigationOptions<T> = {
     // Off while another part of the page owns typing, such as mail's inline composer, so the arrows can't switch
     // conversations under a half-written reply.
     reclaimFocus?: boolean;
-} & LiftedCursorOptions;
+};
 
 type UseKeyboardListNavigationReturn = {
     selectedIndex: number;
     handleKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
 };
+
+// The row the keys act on, which the list marks with the stripe: the cursor's, else the topmost selected one, such as
+// after ⌘A in a fresh list, else the open one.
+export function currentRowIndex<T>(
+    items: readonly T[],
+    getId: (item: T) => string,
+    { cursorId, isSelected }: Pick<UseListSelectionReturn<T>, 'cursorId' | 'isSelected'>,
+    activeId: string | undefined,
+): number {
+    const indexWhere = (matches: (id: string) => boolean) => items.findIndex((item) => matches(getId(item)));
+    const cursorIndex = indexWhere((id) => id === cursorId);
+    if (cursorIndex >= 0) return cursorIndex;
+    const topmostSelected = indexWhere(isSelected);
+    return topmostSelected >= 0 ? topmostSelected : indexWhere((id) => id === activeId);
+}
 
 export function useKeyboardListNavigation<T>({
     items,
@@ -62,30 +72,12 @@ export function useKeyboardListNavigation<T>({
     columns = 1,
     scrollToIndex,
     reclaimFocus = true,
-    cursorIndex,
-    onCursorChange,
 }: UseKeyboardListNavigationOptions<T>): UseKeyboardListNavigationReturn {
-    const lifted = cursorIndex !== undefined;
-    const [internalIndex, setInternalIndex] = useState(-1);
-    const selectedIndex = cursorIndex ?? internalIndex;
-    const setSelectedIndex: (index: number) => void = onCursorChange ?? setInternalIndex;
-
-    const getIdRef = useRef(getId);
-    useEffect(() => {
-        getIdRef.current = getId;
-    });
-
-    useEffect(() => {
-        if (lifted) return;
-        if (activeId && items.length > 0) {
-            const index = items.findIndex((item) => getIdRef.current(item) === activeId);
-            if (index !== -1) {
-                setInternalIndex(index);
-            }
-        } else {
-            setInternalIndex(-1);
-        }
-    }, [lifted, activeId, items]);
+    // The cursor of a list without a selection, such as Admin's teams.
+    const [ownCursorId, setOwnCursorId] = useState<string | null>(null);
+    useEffect(() => setOwnCursorId(activeId ?? null), [activeId]);
+    const cursor = selection ?? { cursorId: ownCursorId, isSelected: () => false };
+    const selectedIndex = currentRowIndex(items, getId, cursor, activeId);
 
     // The list owns the keyboard, so it takes the focus on mount and whenever the focus falls to <body>, as after a
     // click on the detail column or a page restored from the back/forward cache.
@@ -137,36 +129,28 @@ export function useKeyboardListNavigation<T>({
         }
     };
 
-    const updateSelection = (item: T, e: KeyboardEvent<HTMLElement>) => {
-        if (!selection) return;
-        const id = getId(item);
-        if (e.shiftKey) selection.selectRange(id);
+    const moveCursor = (index: number, extend: boolean) => {
+        const id = getId(items[index]);
+        if (!selection) setOwnCursorId(id);
+        else if (extend) selection.selectRange(id);
         else selection.select(id);
+        scrollToIndex(index);
     };
-
-    // ⌘A on a list nobody clicked yet selects every row while the cursor is still at -1. Space, Enter, Delete and the
-    // menu key then act on the topmost selected row, and a list's onDelete may widen that to the whole selection.
-    const targetIndex = () =>
-        selectedIndex >= 0 && selectedIndex < items.length
-            ? selectedIndex
-            : items.findIndex((item) => selection?.isSelected(getId(item)));
 
     // With no row to act on, the key does nothing here, and the page behind the list may open its own menu.
     const openMenu = (e: KeyboardEvent<HTMLElement> | MouseEvent) => {
-        const index = targetIndex();
-        if (!onMenu || index < 0) return false;
+        if (!onMenu || selectedIndex < 0) return false;
         e.preventDefault();
-        scrollToIndex(index);
+        scrollToIndex(selectedIndex);
         // A row scrolled out of view is drawn only once its scroll lands, which the browser handles before the next
         // frame. The menu waits for that frame, so it opens at the row.
-        const item = items[index];
         requestAnimationFrame(() => {
             const list = containerRef.current;
             if (!list) return;
             // Each drawn row's wrapper carries the virtualizer's data-index, and a grid's holds its tiles.
-            const row = list.querySelector(`[data-index="${Math.floor(index / columns)}"]`);
-            const anchor = columns > 1 ? row?.children[index % columns] : row;
-            onMenu(item, index, anchor instanceof HTMLElement ? anchor : list);
+            const row = list.querySelector(`[data-index="${Math.floor(selectedIndex / columns)}"]`);
+            const anchor = columns > 1 ? row?.children[selectedIndex % columns] : row;
+            onMenu(items[selectedIndex], selectedIndex, anchor instanceof HTMLElement ? anchor : list);
         });
         return true;
     };
@@ -176,7 +160,9 @@ export function useKeyboardListNavigation<T>({
         // list too: Enter in its field would open the row. Only a key pressed inside the list's own DOM is the list's.
         if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
         if (items.length === 0) return;
-        const onControl = e.target instanceof Element && e.target.closest(OWNS_ENTER_AND_SPACE) !== null;
+        const control = e.target instanceof Element ? e.target.closest(OWNS_ENTER_AND_SPACE) : null;
+        // A row that is itself a button, as in Admin's tables, is no control in a row: the list's keys act on it.
+        const onControl = control !== null && !control.hasAttribute('data-index');
         if (onControl && (e.key === 'Enter' || e.key === ' ')) return;
 
         if (selection && matchesKeyboardEvent(e.nativeEvent, SELECT_ALL_HOTKEY)) {
@@ -195,46 +181,40 @@ export function useKeyboardListNavigation<T>({
         // After a row's menu closes, the focus is back on that row's ⋮ button, where Enter opens the menu again. A
         // key that moves the cursor hands the focus back to the list, so the next Enter opens the cursor's row.
         const leaveControl = () => {
-            if (onControl) containerRef.current?.focus({ preventScroll: true });
+            if (control) containerRef.current?.focus({ preventScroll: true });
         };
 
-        const moveTo = (computeNext: (prev: number) => number) => {
+        const moveTo = (index: number) => {
             e.preventDefault();
             leaveControl();
-            const next = computeNext(selectedIndex);
-            if (next >= 0 && next !== selectedIndex) {
-                updateSelection(items[next], e);
-                if (!e.shiftKey) notify(items[next], next);
-                scrollToIndex(next);
-            }
-            setSelectedIndex(next);
+            if (getId(items[index]) === cursor.cursorId) return;
+            moveCursor(index, e.shiftKey);
+            if (!e.shiftKey) notify(items[index], index);
         };
 
         const jumpTo = (index: number) => {
             e.preventDefault();
             leaveControl();
-            setSelectedIndex(index);
-            selection?.select(getId(items[index]));
+            moveCursor(index, false);
             notify(items[index], index);
-            scrollToIndex(index);
         };
 
         switch (e.key) {
             case 'ArrowDown':
-                // With no row under the cursor, Down starts at the first row, also in a grid.
-                moveTo((prev) => (prev < 0 ? 0 : Math.min(prev + columns, items.length - 1)));
+                // With no row to go on from, Down starts at the first row, also in a grid.
+                moveTo(selectedIndex < 0 ? 0 : Math.min(selectedIndex + columns, items.length - 1));
                 break;
 
             case 'ArrowUp':
-                moveTo((prev) => Math.max(prev - columns, 0));
+                moveTo(Math.max(selectedIndex - columns, 0));
                 break;
 
             case 'ArrowRight':
-                if (columns > 1) moveTo((prev) => Math.min(prev + 1, items.length - 1));
+                if (columns > 1) moveTo(Math.min(selectedIndex + 1, items.length - 1));
                 break;
 
             case 'ArrowLeft':
-                if (columns > 1) moveTo((prev) => Math.max(prev - 1, 0));
+                if (columns > 1) moveTo(Math.max(selectedIndex - 1, 0));
                 break;
 
             case ' ': {
@@ -242,12 +222,11 @@ export function useKeyboardListNavigation<T>({
                 // The quick-look overlay is drawn before this event reaches the document, where a hotkey closes it on
                 // Space, so the press that opened it would close it again.
                 e.stopPropagation();
-                const index = targetIndex();
-                if (index >= 0) {
-                    const id = getId(items[index]);
+                if (selectedIndex >= 0) {
+                    const id = getId(items[selectedIndex]);
                     if (onQuickLook) onQuickLook(id);
                     else onSelect(id);
-                    scrollToIndex(index);
+                    scrollToIndex(selectedIndex);
                 }
                 break;
             }
@@ -256,10 +235,9 @@ export function useKeyboardListNavigation<T>({
                 // Cmd or Ctrl+Enter is the form's submit, such as a file picker's, which confirms the picked row once.
                 if (e.metaKey || e.ctrlKey) break;
                 e.preventDefault();
-                const index = targetIndex();
-                if (index >= 0) {
-                    onSelect(getId(items[index]));
-                    scrollToIndex(index);
+                if (selectedIndex >= 0) {
+                    onSelect(getId(items[selectedIndex]));
+                    scrollToIndex(selectedIndex);
                 }
                 break;
             }
@@ -274,8 +252,9 @@ export function useKeyboardListNavigation<T>({
             case 'Delete':
             case 'Backspace': {
                 e.preventDefault();
-                const index = targetIndex();
-                if (onDelete && index >= 0) onDelete(items[index]);
+                if (selectedIndex >= 0) {
+                    onDelete?.(selection?.hasSelection ? selection.selectedItems : [items[selectedIndex]]);
+                }
                 break;
             }
 

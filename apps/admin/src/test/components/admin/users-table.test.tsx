@@ -3,6 +3,7 @@
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
+import { contextMenuEvent } from '@workspace/ui/test/context-menu-event';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -21,7 +22,7 @@ afterAll(() => {
     mock.module('@workspace/lib/admin', () => realAdmin);
 });
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
 const { AuthProvider } = await import('@workspace/lib/auth');
 const { AdminUsersTable, AdminUsersToolbar } = await import('../../../components/admin/users-table');
 
@@ -44,7 +45,7 @@ const linus = user({ id: U3, name: 'Linus', email: 'torvalds@test.eigen.is', rol
 const used = (bytes: number): HomeSizeResponse => ({
     homeData: { used: 0, max: 0 },
     drive: { default: { used: bytes, max: 0 } },
-    total: { used: bytes, max: 0 },
+    total: { used: bytes },
 });
 const usage = { [U1]: used(10), [U2]: used(3000), [U3]: used(500) };
 
@@ -151,6 +152,106 @@ test('the arrow keys open the rows in the order the list shows them', async () =
     expect(cursor.map((cell) => cell.textContent)).toEqual(['Linus']);
 });
 
+const selectedNames = (container: HTMLElement) =>
+    [...container.querySelectorAll('.eigen-list-item-selected .truncate.font-medium')].map((cell) => cell.textContent);
+
+test('after a right-click, the arrows go on from that user', async () => {
+    const opened: string[] = [];
+    const table = await renderTable({
+        users: [ada, grace, { ...linus, role: 'member' }],
+        activeUserId: U1,
+        onRowClick: (id) => opened.push(id),
+    });
+    await act(async () => {
+        table.querySelectorAll('button.eigen-list-item')[1].dispatchEvent(contextMenuEvent('right-click'));
+    });
+    await pressListKey(table, 'ArrowDown');
+    expect(opened).toEqual([U3]);
+});
+
+test('Shift and the arrows select across an account outside the organization, which stays out', async () => {
+    const zed = user({ id: 'u4'.padEnd(32, '0'), name: 'Zed', email: 'zed@test.eigen.is' });
+    const table = await renderTable({ users: [grace, linus, zed] });
+    await pressListKey(table, 'ArrowDown');
+    await pressListKey(table, 'ArrowDown', { shiftKey: true });
+    expect(selectedNames(table)).toEqual(['Grace Hopper']);
+    await pressListKey(table, 'ArrowDown', { shiftKey: true });
+    expect(selectedNames(table)).toEqual(['Grace Hopper', 'Zed']);
+});
+
+test('a click on an account outside the organization moves the cursor there', async () => {
+    const opened: string[] = [];
+    const table = await renderTable({ onRowClick: (id) => opened.push(id) });
+    await pressListKey(table, 'ArrowDown');
+    await act(async () => table.querySelectorAll<HTMLElement>('button.eigen-list-item')[2].click());
+    await pressListKey(table, 'ArrowUp');
+    expect(opened).toEqual([U1, U3, U2]);
+});
+
+test('a Cmd-click on an account outside the organization opens nothing and leaves the cursor', async () => {
+    const opened: string[] = [];
+    const table = await renderTable({ onRowClick: (id) => opened.push(id) });
+    const rows = table.querySelectorAll('button.eigen-list-item');
+    for (const row of [rows[0], rows[2]]) {
+        await act(async () => row.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })));
+    }
+    await pressListKey(table, 'Enter');
+    expect(opened).toEqual([U1]);
+});
+
+test('Enter and Space on the row Cmd-clicked off open the user still selected, and a column header keeps them', async () => {
+    const opened: string[] = [];
+    const table = await renderTable({ onRowClick: (id) => opened.push(id) });
+    const [adaRow, graceRow] = table.querySelectorAll('button.eigen-list-item');
+    for (const row of [adaRow, graceRow, graceRow]) {
+        await act(async () => row.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })));
+    }
+    // Returns whether the list took the key, so the browser doesn't click the button that has the focus.
+    const taken = async (target: Element | null | undefined, key: string) => {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        await act(async () => void target?.dispatchEvent(event));
+        return event.defaultPrevented;
+    };
+    expect([await taken(graceRow, 'Enter'), await taken(graceRow, ' ')]).toEqual([true, true]);
+    expect(opened).toEqual([U1, U1]);
+    const header = [...table.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Email');
+    expect([await taken(header, 'Enter'), await taken(header, ' ')]).toEqual([false, false]);
+    expect(opened).toEqual([U1, U1]);
+});
+
+test('an account a link opens takes the cursor from the members selected before it', async () => {
+    const opened: string[] = [];
+    let openAccount = (_id: string) => {};
+    function Page() {
+        const [activeUserId, setActiveUserId] = useState<string>();
+        openAccount = setActiveUserId;
+        return createElement(AdminUsersTable, {
+            users: [ada, grace, linus],
+            usage,
+            searchQuery: '',
+            activeUserId,
+            onRowClick: (id) => opened.push(id),
+        });
+    }
+    const rendered = await renderInDocument(createElement(AuthProvider, null, createElement(Page)));
+    unmount = rendered.unmount;
+    const table = rendered.container;
+    await act(async () =>
+        table
+            .querySelectorAll('button.eigen-list-item')[0]
+            .dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })),
+    );
+    for (const [id, selected] of [
+        [U2, ['Grace Hopper']],
+        [U3, []],
+    ] as const) {
+        await act(async () => openAccount(id));
+        expect(selectedNames(table)).toEqual([...selected]);
+        await pressListKey(table, 'Enter');
+        expect(opened.at(-1)).toBe(id);
+    }
+});
+
 test('the menu key opens the menu of a member, and none for an account outside the organization', async () => {
     const outside = await renderTable({ activeUserId: U3 });
     await pressListKey(outside, 'ContextMenu');
@@ -186,7 +287,6 @@ test('only a member who signs in with SSO has a badge beside the role', async ()
     expect(roleCells).toEqual([['Member'], ['Member', 'SSO'], ['Member']]);
 });
 
-// The badges in each row's name cell, the first, which every page and width shows.
 // Each row's name as the eye sees it, struck through or not, and what a screen reader hears beside it.
 const nameStates = (container: HTMLElement) =>
     [...container.querySelectorAll('button.eigen-list-item')].map((row) => ({

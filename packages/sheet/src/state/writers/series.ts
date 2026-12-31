@@ -40,7 +40,7 @@ const NAMES = [
 const MOST_DIGITS = 15;
 // The most decimal places toFixed writes; a source finer than that goes on along its trend.
 const MOST_PLACES = 100;
-const SECOND = 1 / 86_400;
+export const SECOND = 1 / 86_400;
 
 // The series of each source cell of a lane, `cells` in the sheet's order, or null where the cell repeats. A fill up or
 // left reads the lane from its far end, so a series counts away from the source either way.

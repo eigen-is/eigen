@@ -18,7 +18,8 @@ export const DEFAULT_CALENDAR_COLOR = '#4285f4';
 // when that start leaves it less than 15 minutes, in New event and Edit event alike.
 export const NEW_EVENT_MINUTES = 60;
 
-// The most dates a repeat may end after, ten years of a daily one. The server drops the repeats of a rule past it.
+// The most dates a repeat may end after, ten years of a daily one. The server refuses a picked rule past it, and keeps
+// an event from a file without its repeats.
 export const MAX_RECURRENCE_COUNT = 3650;
 
 // The rarest date, a 29 February on a given weekday, comes back within 40 years, 2100 included.

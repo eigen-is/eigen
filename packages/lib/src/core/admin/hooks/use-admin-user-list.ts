@@ -1,5 +1,6 @@
-// The Admin users page's two reads: every account with its role and teams, and how much each home stores. Any change
-// to the users, such as a create, a delete or a role change, refreshes both, and a finished backup job the sizes.
+// The Admin users page's two reads: every account with its role and teams, and how much each home stores of what it
+// may. Any change to the users, such as a create, a delete or a role change, refreshes both. A finished backup job or a
+// changed quota refreshes the second alone.
 
 import { useQuery } from '@tanstack/react-query';
 import { settingsApi } from '@workspace/lib/api';

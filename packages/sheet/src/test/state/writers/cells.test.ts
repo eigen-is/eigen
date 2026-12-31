@@ -2,8 +2,9 @@
 // text and Replace. Each batch is read as the wire reads it and landed on the workbook the context reads.
 
 import { describe, expect, test } from 'bun:test';
-import { parseA1Range } from '@workspace/formula/text';
+import { dateSerial, GRID_ROWS, parseA1Range } from '@workspace/formula/text';
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
+import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import type { Context } from '../../../state/context';
 import { onCellsMoveEnd } from '../../../state/modules/move-cells';
@@ -359,6 +360,16 @@ describe('splitText', () => {
         expect(batches).toHaveLength(1);
     });
 
+    test('a piece that starts with an apostrophe keeps it, also in a cell in the text format', () => {
+        const { ctx, apply, sheet } = writerGrid({
+            cells: { A1: "'t Hart,'s-Hertogenbosch,'t Gooi" },
+            looks: [['C1', { fa: '@' }]],
+        });
+        select(ctx, 'A1');
+        splitText(ctx, apply, ',', 3);
+        expect([0, 1, 2].map((column) => sheet().value(0, column))).toEqual(["'t Hart", "'s-Hertogenbosch", "'t Gooi"]);
+    });
+
     test('a row whose cell is empty, or that the filter leaves out, is left as it is', () => {
         const { ctx, apply, sheet } = writerGrid({
             cells: { A1: 'a b', B2: 'keep', A3: 'c d' },
@@ -377,8 +388,26 @@ describe('splitText', () => {
         ]);
     });
 
+    test('a row hidden by hand is split', () => {
+        const { ctx, apply, sheet } = writerGrid({
+            cells: { A1: 'a,b', A2: 'c,d' },
+            rows: [[[1, 1], { hidden: 1 }]],
+        });
+        select(ctx, 'A1:A2');
+        splitText(ctx, apply, ',', 2);
+        expect([sheet().value(1, 0), sheet().value(1, 1)]).toEqual(['c', 'd']);
+    });
+
+    // A peer can edit the cells while the dialog asks whether to replace data.
+    test('a row of more pieces than the width refuses the whole split, with the reason', () => {
+        const { ctx, apply, batches } = writerGrid({ cells: { A1: 'a,b', A2: 'c,d,e' } });
+        select(ctx, 'A1:A2');
+        splitText(ctx, apply, ',', 2);
+        expect([batches, ctx.warning]).toEqual([[], 'These cells changed, so nothing was split. Try again.']);
+    });
+
     test('pieces that would pass the last column are refused, with the reason', () => {
-        const { ctx, apply, batches } = writerGrid({ cells: { XFC1: 'a,b,c' } });
+        const { ctx, apply, batches } = writerGrid({ cells: { XFC1: 'a,b' } });
         select(ctx, 'XFC1');
         splitText(ctx, apply, ',', 3);
         expect([batches, ctx.warning]).toEqual([[], 'This edit would push cells past the last row or column.']);
@@ -386,11 +415,90 @@ describe('splitText', () => {
         expect(batches).toHaveLength(1);
     });
 
-    test('pieces that would cut a merge in two are refused', () => {
-        const { ctx, apply, batches } = writerGrid({ cells: { A1: 'a,b' }, merges: ['B1:C1'] });
+    // A1:E1 lies over the title and the value under D1 stays; a merge that starts in the pieces goes too.
+    test('a merge that reaches past the pieces comes apart whole and keeps its text', () => {
+        const { ctx, apply, sheet, batches } = writerGrid({
+            cells: { A1: 'Title', D1: 'under', A2: 'a,b', A3: 'c,d' },
+            merges: ['A1:E1', 'B3:C3'],
+        });
+        select(ctx, 'A1:A3');
+        splitText(ctx, apply, ',', 2);
+        expect(sheet().mergesIn(WHOLE_GRID)).toEqual([]);
+        expect([0, 1, 3].map((column) => sheet().value(0, column))).toEqual(['Title', null, 'under']);
+        expect([1, 2].map((row) => [sheet().value(row, 0), sheet().value(row, 1)])).toEqual([
+            ['a', 'b'],
+            ['c', 'd'],
+        ]);
+        expect([batches.length, ctx.warning]).toEqual([1, undefined]);
+    });
+
+    test('a merged cell comes apart for its pieces, in one step', () => {
+        const { ctx, apply, sheet, batches } = writerGrid({ cells: { A1: 'Ada,Lovelace' }, merges: ['A1:B1'] });
         select(ctx, 'A1');
         splitText(ctx, apply, ',', 2);
-        expect([batches, ctx.warning]).toEqual([[], 'This edit would cut merged cells in two.']);
+        expect(sheet().mergesIn(WHOLE_GRID)).toEqual([]);
+        expect([sheet().value(0, 0), sheet().value(0, 1)]).toEqual(['Ada', 'Lovelace']);
+        expect([batches.length, ctx.warning]).toEqual([1, undefined]);
+    });
+
+    test('a merged title without the separator comes apart too and keeps its text', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: 'Title', A2: 'a,b,c' }, merges: ['A1:C1'] });
+        select(ctx, 'A1:C2');
+        splitText(ctx, apply, ',', 3);
+        expect(sheet().mergesIn(WHOLE_GRID)).toEqual([]);
+        expect([0, 1, 2].map((column) => sheet().value(0, column))).toEqual(['Title', null, null]);
+        expect([0, 1, 2].map((column) => sheet().value(1, column))).toEqual(['a', 'b', 'c']);
+    });
+
+    test('a merge that lies on no row that is split stays, also where it reaches past the pieces', () => {
+        const { ctx, apply, sheet } = writerGrid({
+            cells: { A1: 'a,b', A2: 'c,d', B3: 'beside a blank' },
+            merges: ['A2:B2', 'B3:C3', 'A900000:B900000'],
+            records: {
+                filter: { f: { rect: [0, 0, 9, 0] } },
+                filterColumn: { c: { filter: 'f', column: 0, rows: [[1, 1]] } },
+            },
+        });
+        select(ctx, `A1:A${GRID_ROWS}`);
+        splitText(ctx, apply, ',', 2);
+        expect([sheet().value(0, 1), sheet().value(1, 0), ctx.warning]).toEqual(['b', 'c,d', undefined]);
+        expect(sheet().mergesIn(WHOLE_GRID)).toEqual([
+            [1, 0, 1, 1],
+            [2, 1, 2, 2],
+            [899_999, 0, 899_999, 1],
+        ]);
+    });
+
+    test('a merge over a row that is split and rows that are not goes whole', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A2: 'a,b', B1: 'keep' }, merges: ['B1:B3'] });
+        select(ctx, 'A1:A3');
+        splitText(ctx, apply, ',', 2);
+        expect(sheet().mergesIn(WHOLE_GRID)).toEqual([]);
+        expect([sheet().value(0, 1), sheet().value(1, 1)]).toEqual(['keep', 'b']);
+    });
+
+    test.each([
+        ['a long number, at a point it does not hold', 123456789012, 'General', '\\.', [123456789012, null]],
+        ['a long number, at the E it is shown with', 123456789012, 'General', 'E', [123456789012, null]],
+        ['a very long number', 1e21, 'General', 'E', [1e21, null]],
+        ['a very small number', 1.5e-10, 'General', 'E', [1.5e-10, null]],
+        ['a number with float noise', 0.1 + 0.2, 'General', '\\.', [0, 3]],
+        ['a number with decimals', 1.5, 'General', '\\.', [1, 5]],
+        ['more decimals than the cell shows', 12.3456789012, 'General', '\\.', [12, 3456789012]],
+        ['an amount, as shown', 1234.5, '#,##0.00', ',', [1, 234.5]],
+        ['a date, as shown', dateSerial(2024, 6, 15), 'yyyy-MM-dd', '-', [2024, 6]],
+    ])('a number is cut by its digits, not by a short form: %s', (_, value, fa, pattern, held) => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: value }, looks: [['A1', { fa }]] });
+        select(ctx, 'A1');
+        splitText(ctx, apply, pattern, 3);
+        expect([sheet().value(0, 0), sheet().value(0, 1)]).toEqual(held);
+    });
+
+    test("a formula's long result is cut by its digits too", () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: '=123456789012*1' } });
+        select(ctx, 'A1');
+        splitText(ctx, apply, '\\.', 2);
+        expect(sheet().formula(0, 0)).toBe('=123456789012*1');
     });
 
     test('a cell without the separator keeps its exact number, or its formula', () => {
@@ -441,5 +549,111 @@ describe('replaceCells', () => {
         const cells = [0, 1, 2].map((r) => ({ sheetId: 's1', r, c: 0 }));
         expect(replaceCells(ctx, apply, cells, 'x', '', opts, false)).toBe(1);
         expect([sheet().value(0, 0), sheet().formula(1, 0), sheet().value(2, 0)]).toEqual([12, '="x"&1', 'y']);
+    });
+
+    // The one cell of a grid that shows `value` in `fa`, with every `query` in it replaced.
+    const replaceIn = (value: string | number | boolean, fa: string, query: string, replacement: string) => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: value }, looks: [['A1', { fa }]] });
+        const count = replaceCells(ctx, apply, [{ sheetId: 's1', r: 0, c: 0 }], query, replacement, opts, false);
+        return [count, sheet().value(0, 0), sheet().display(0, 0)];
+    };
+    const thisYear = new Date().getFullYear();
+    const juneFifteenth = (year: number) => dateSerial(year, 6, 15);
+
+    test.each([
+        ['a day before its month', juneFifteenth(2024), 'dd/MM/yyyy', '2024', '15/06/2024'],
+        ['a date of another year, without it', juneFifteenth(thisYear - 1), 'd MMM', '15', '15 Jun'],
+        ['a date without its time', juneFifteenth(2024) + 0.5, 'yyyy-MM-dd', '2024', '2024-06-15'],
+        ['a time without its seconds', 9.5 / 24 + 5 / 86_400, 'HH:mm', '30', '09:30'],
+        ['a percent without its decimals', 0.12345, '0%', '2', '12%'],
+        ['more digits than a number is read with', 1234567890123456, '0', '9', '1234567890123460'],
+        ['the same below zero', -1234567890123456, '0', '9', '-1234567890123460'],
+        ['a number written with an exponent', 1e21, 'General', '1', '1E+21'],
+        ['a number its 15 digits round up', 999999999999999.5, 'General', '1', '1E+15'],
+    ])('a number whose text shows less than it holds is left alone: %s', (_, value, fa, query, shown) => {
+        expect(replaceIn(value, fa, query, '7')).toEqual([0, value, shown]);
+    });
+
+    test('a number left alone is told, beside the cells that are replaced', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: 0.12345, A2: 'v2' }, looks: [['A1', { fa: '0%' }]] });
+        const cells = [0, 1].map((r) => ({ sheetId: 's1', r, c: 0 }));
+        expect(replaceCells(ctx, apply, cells, '2', '3', opts, false)).toBe(1);
+        expect([sheet().value(0, 0), sheet().value(1, 0), ctx.warning]).toEqual([
+            0.12345,
+            'v3',
+            "Some dates and numbers can't be replaced. Edit them in the cell.",
+        ]);
+    });
+
+    test.each([
+        ['yyyy-MM-dd', juneFifteenth(2024), '2024', '2025', juneFifteenth(2025), '2025-06-15'],
+        ['d MMM yyyy', juneFifteenth(2024), '15', '16', juneFifteenth(2024) + 1, '16 Jun 2024'],
+        ['d MMM', juneFifteenth(thisYear), '15', '16', juneFifteenth(thisYear) + 1, '16 Jun'],
+        ['HH:mm', 9.5 / 24, '30', '45', 9.75 / 24, '09:45'],
+        // A fill adds up steps, so its times carry float noise past 15 digits.
+        ['HH:mm', 0.3819444444444446, '10', '15', 9.25 / 24, '09:15'],
+        ['0%', 0.12, '2', '3', 0.13, '13%'],
+        ['0%', 1 - 0.93, '7', '8', 0.08, '8%'],
+        ['£#,##0.00', 1234.5678, '4', '9', 1239.5678, '£1,239.57'],
+        ['General', 0.1 + 0.2, '3', '4', 0.4, '0.4'],
+        ['General', 434.99999999999994, '435', '436', 436, '436'],
+        ['General', 1.5e-7, '15', '25', 2.5e-7, '0.00000025'],
+        ['@', '2024', '4', '5', '2025', '2025'],
+        ['General', true, 'TRUE', 'FALSE', false, 'FALSE'],
+    ])('a value whose text is all of it stays its kind: %p, %p', (fa, value, query, replacement, held, shown) => {
+        expect(replaceIn(value, fa, query, replacement)).toEqual([1, held, shown]);
+    });
+
+    test.each([
+        [
+            'an apostrophe of its own',
+            { v: "'s-Hertogenbosch Noord" },
+            'General',
+            'Noord',
+            'Zuid',
+            "'s-Hertogenbosch Zuid",
+        ],
+        ['a text typed behind a quote', { v: '007', qp: 1 }, 'General', '7', '8', '008'],
+        ['the text format', { v: "'t Hart" }, '@', 'Hart', 'Gooi', "'t Gooi"],
+        ['a plain text that becomes a number', { v: 'abc' }, 'General', 'abc', '5', 5],
+        ['a plain text that becomes a formula', { v: 'abc' }, 'General', 'abc', '=1+1', 2],
+        ['a text that would read as a number', { v: '007' }, 'General', '7', '8', '008'],
+        ['a text that would read as a date', { v: '2024-06-15' }, 'General', '15', '16', '2024-06-16'],
+        ['a text that would read as a formula', { v: '=1+1' }, 'General', '1', '2', '=2+2'],
+        ['a text that would read as an error', { v: '#N/A' }, 'General', 'N/A', 'REF!', '#REF!'],
+        ['a quoted text replaced by nothing', { v: '007', qp: 1 }, 'General', '007', '', null],
+    ] as const)(
+        'a replaced text stays a text where it was held as one: %s',
+        (_, cell, fa, query, replacement, held) => {
+            const { ctx, apply, sheet } = writerGrid({ cells: { A1: cell }, looks: [['A1', { fa }]] });
+            replaceCells(ctx, apply, [{ sheetId: 's1', r: 0, c: 0 }], query, replacement, opts, false);
+            expect([sheet().value(0, 0), sheet().content(0, 0)?.e]).toEqual([held, undefined]);
+        },
+    );
+
+    const red = { bl: 1, fc: '#ff0000' } as const;
+    const pie = [{ v: 'red ' }, { v: 'apple', ...red }, { v: ' pie' }];
+    test.each([
+        ['a styled word', pie, 'apple', 'pear', [{ v: 'red ' }, { v: 'pear', ...red }, { v: ' pie' }]],
+        ['a plain word', pie, 'pie', 'tart', [{ v: 'red ' }, { v: 'apple', ...red }, { v: ' tart' }]],
+        ['several matches', pie, 'p', 'bb', [{ v: 'red ' }, { v: 'abbbble', ...red }, { v: ' bbie' }]],
+        ['a match across runs', pie, 'd app', 'X', [{ v: 'reX' }, { v: 'le', ...red }, { v: ' pie' }]],
+        ['a run emptied', pie, 'apple', '', [{ v: 'red ' }, { v: ' pie' }]],
+        ['a match of nothing', [{ v: 'ax', ...red }, { v: 'b' }], 'x*', '-', [{ v: '-a-', ...red }, { v: '-b-' }]],
+        ['a number', [{ v: 'abc', ...red }], 'abc', '5', [{ v: '5', ...red }]],
+    ])('a styled text keeps its styles: %s', (_, runs, query, replacement, left) => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: { s: runs, link } } });
+        const cells = [{ sheetId: 's1', r: 0, c: 0 }];
+        expect(replaceCells(ctx, apply, cells, query, replacement, { ...opts, regex: true }, false)).toBe(1);
+        expect([sheet().content(0, 0)?.s, sheet().content(0, 0)?.link]).toEqual([left, link]);
+    });
+
+    test('a styled text keeps the case of each match where asked, and is empty once all of it is replaced', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: { s: [{ v: 'Cat ' }, { v: 'cat', ...red }] } } });
+        const cells = [{ sheetId: 's1', r: 0, c: 0 }];
+        replaceCells(ctx, apply, cells, 'cat', 'dog', opts, true);
+        expect(sheet().content(0, 0)?.s).toEqual([{ v: 'Dog ' }, { v: 'dog', ...red }]);
+        replaceCells(ctx, apply, cells, '.*', '', { ...opts, regex: true }, false);
+        expect(sheet().content(0, 0)).toBeNull();
     });
 });

@@ -6,6 +6,7 @@ import { expect, mock, test } from 'bun:test';
 import { testRef } from '@workspace/lib/test/reference';
 import type { Reference } from '@workspace/lib/types/owner';
 import { installHappyDom } from '../../happy-dom';
+import { readAloud } from '../../read-aloud';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -65,7 +66,7 @@ test('the unread dot leads the footer, before the replies, and stays unmuted', a
     expect(footer?.firstElementChild?.className).toContain('bg-destructive');
     expect(footer?.firstElementChild?.className).not.toContain('opacity-50');
     expect(footer?.firstElementChild?.className).not.toContain('absolute');
-    expect(footer?.textContent).toBe('2 replies');
+    expect(readAloud(container)).toEqual(['A card', 'Unread', '2', ' ', 'replies']);
 });
 
 test('an unread card with no replies still shows the dot, and a read one has no footer', async () => {

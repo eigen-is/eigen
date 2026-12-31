@@ -2,6 +2,7 @@
 // gives it. It says there are none only once the list has arrived, shows a loader while it hasn't, and what
 // failed and why when it can't. Its label never stands over the open list.
 import { afterAll, expect, mock, test } from 'bun:test';
+import { present } from '@workspace/lib/test/present';
 import { testRef } from '@workspace/lib/test/reference';
 import type { Notification } from '@workspace/lib/types/notification';
 import type { Reference } from '@workspace/lib/types/owner';
@@ -9,6 +10,7 @@ import { formatMention } from '@workspace/lib/validation';
 import { installHappyDom } from '../../../happy-dom';
 import { nextTask, pressKeyAtFocus } from '../../../pointer-press';
 import { pressKey } from '../../../press-key';
+import { readAloud } from '../../../read-aloud';
 import { renderInDocument } from '../../../render-in-document';
 
 installHappyDom();
@@ -105,11 +107,18 @@ test('the bell looks up the people of chat text only, so a mail that quotes a to
     await cleanup();
 });
 
-test('an unread row shows the unread dot in the app color, and a read one shows none', async () => {
-    const { cleanup } = await openBell([notice({ title: 'Unread' }), notice({ title: 'Read', read: true })]);
+test('an unread row shows the unread dot in the app color and says so, and a read one does neither', async () => {
+    const { cleanup } = await openBell([notice({ title: 'Lunch?' }), notice({ title: 'Budget', read: true })]);
     const dots = document.querySelectorAll('[class*="bg-(--app-current-color)"]');
     expect(dots).toHaveLength(1);
-    expect(dots[0]?.closest('.app-gutter-x')?.textContent).toContain('Unread');
+    const row = (title: string) =>
+        present(
+            [...document.querySelectorAll('.app-gutter-x')].find((r) => r.textContent?.includes(title)),
+            title,
+        );
+    expect(row('Lunch?').contains(dots[0])).toBe(true);
+    expect(readAloud(row('Lunch?'))[0]).toBe('Unread');
+    expect(readAloud(row('Budget'))).not.toContain('Unread');
     await cleanup();
 });
 

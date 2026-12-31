@@ -87,6 +87,24 @@ test('a settings write alone refreshes the public config too, which carries whet
     expect(hasKey(invalidated, publicKeys.config)).toBe(true);
 });
 
+// The limits beside each user come from the quotas, and sizing every home is disk work on the server.
+test('a settings write refreshes the limits on the users page, and does not wait for every home to be sized', async () => {
+    const { queryClient, invalidated } = trackingClient();
+    const track = queryClient.invalidateQueries.bind(queryClient);
+    spyOn(queryClient, 'invalidateQueries').mockImplementation((filters, options) => {
+        const result = track(filters, options);
+        return hasKey([[...(filters?.queryKey ?? [])]], adminKeys.usersUsage()) ? new Promise(() => {}) : result;
+    });
+    const { latest, unmount } = await renderHook(() => useSaveServerSettingsPage('org-1'), queryClient);
+    await act(async () => {
+        await latest.mutateAsync({ settings: { quotas: { homeDataMaxMB: 200 } } });
+    });
+    await unmount();
+
+    expect(hasKey(invalidated, adminKeys.usersUsage())).toBe(true);
+    expect(toasts).toEqual(['success: Settings saved']);
+});
+
 test('a refused write stops the rest, toasts only its error, and what landed before it is refreshed', async () => {
     refuse = 'settings';
     const { queryClient, invalidated } = trackingClient();

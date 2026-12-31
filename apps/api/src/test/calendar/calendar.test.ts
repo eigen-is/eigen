@@ -830,6 +830,9 @@ describe('Calendar', () => {
     });
 
     describe('What a recurrence rule is refused for', () => {
+        const CANNOT_REPEAT = "This event can't repeat like that. Repeat it fewer times or on other days.";
+        const TOO_COSTLY =
+            "A repeat rule can't be sub-daily, list more than 31 values, state a DTSTART or have an INTERVAL other than 1 or a higher whole number";
         let calendarId: string;
 
         beforeAll(async () => {
@@ -851,17 +854,21 @@ describe('Calendar', () => {
         });
 
         // rrule walks the first three a second, minute or hour at a time, can step by 1.5 days or back for ever, and
-        // reads a DTSTART and its zone out of the rule.
+        // reads a DTSTART and its zone out of the rule. Then a date no year holds, and too many days to count.
         test.each([
-            'FREQ=SECONDLY',
-            'FREQ=MINUTELY;INTERVAL=5',
-            'FREQ=HOURLY',
-            'FREQ=DAILY;INTERVAL=1.5',
-            'FREQ=DAILY;INTERVAL=-1',
-            'FREQ=DAILY;DTSTART=20250101T000000Z',
-            'FREQ=DAILY;DTSTART;TZID=Europe/Amsterdam:20250101T000000',
-        ])('a create with %s, which stores nothing', async (rrule) => {
-            expect((await create({ rrule, title: rrule })).status).toBe(400);
+            ['FREQ=SECONDLY', TOO_COSTLY],
+            ['FREQ=MINUTELY;INTERVAL=5', TOO_COSTLY],
+            ['FREQ=HOURLY', TOO_COSTLY],
+            ['FREQ=DAILY;INTERVAL=1.5', TOO_COSTLY],
+            ['FREQ=DAILY;INTERVAL=-1', TOO_COSTLY],
+            ['FREQ=DAILY;DTSTART=20250101T000000Z', TOO_COSTLY],
+            ['FREQ=DAILY;DTSTART;TZID=Europe/Amsterdam:20250101T000000', TOO_COSTLY],
+            ['FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30', CANNOT_REPEAT],
+            ['FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=3000', CANNOT_REPEAT],
+            ['FREQ=MONTHLY;BYDAY=MO;BYSETPOS=0', 'Invalid RRULE'],
+        ])('a create with %s, which stores nothing', async (rrule, message) => {
+            const res = await create({ rrule, title: rrule });
+            expect([res.status, await res.text()]).toEqual([400, message]);
             expect((await occurrencesIn(alice, calendarId, 1)).map((e) => e.title)).not.toContain(rrule);
         });
 
@@ -902,14 +909,6 @@ describe('Calendar', () => {
             const event = await newEvent(alice, calendarId, { title: 'Ancient single event', ...FAR_PAST });
             expect((await update(event.id, { rrule: 'FREQ=DAILY' })).status).toBe(400);
         });
-    });
-
-    test.each([
-        ['a date no year holds', 'FREQ=DAILY;BYMONTH=2;BYMONTHDAY=30'],
-        ['a position rrule refuses', 'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=0'],
-    ])('a create with %s keeps the event, without its repeats', async (_name, rrule) => {
-        const calendarId = (await newCalendar(alice, 'Never fires')).id;
-        expect((await newEvent(alice, calendarId, { title: 'Kept', rrule })).rrule).toBeNull();
     });
 
     describe('The date a scoped write names', () => {

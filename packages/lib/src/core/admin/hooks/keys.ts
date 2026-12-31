@@ -31,6 +31,11 @@ export function invalidateAdminUsers(queryClient: QueryClient): void {
     queryClient.invalidateQueries({ queryKey: adminKeys.users() });
 }
 
+// The storage figures alone, for a change that touches no account, such as a restore or a new quota.
+export function invalidateAdminUsersUsage(queryClient: QueryClient): void {
+    queryClient.invalidateQueries({ queryKey: adminKeys.usersUsage() });
+}
+
 // The rows alone, for a change that stores nothing: sizing every home is disk work. The promise settles once the shown
 // list has refetched.
 export async function invalidateAdminUserRows(queryClient: QueryClient): Promise<void> {

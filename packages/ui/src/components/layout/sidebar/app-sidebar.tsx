@@ -121,13 +121,13 @@ function UserAppSidebar({ user, condensed, newButton }: { user: AuthUser; conden
                 />
             </SidebarSection>
 
-            <SidebarSection condensed={condensed} title={condensed ? undefined : 'Filters'}>
+            <SidebarSection condensed={condensed} title="Filters">
                 {FILTER_ENTRIES.map((entry) => (
                     <FilterRow key={entry.label} entry={entry} hostApp={host?.type ?? null} condensed={condensed} />
                 ))}
             </SidebarSection>
 
-            <SidebarSection condensed={condensed} title={condensed ? undefined : 'Sharing'}>
+            <SidebarSection condensed={condensed} title="Sharing">
                 <SidebarItem
                     icon={<UsersRound className="h-4 w-4" />}
                     to="/shared/by-me"
@@ -158,7 +158,7 @@ function UserAppSidebar({ user, condensed, newButton }: { user: AuthUser; conden
             </SidebarSection>
 
             {myTeams?.some((team) => team.mounts.length > 0) && (
-                <SidebarSection condensed={condensed} title={condensed ? undefined : 'Team drives'}>
+                <SidebarSection condensed={condensed} title="Team drives">
                     {myTeams.flatMap((team) =>
                         team.mounts.map((mount) => {
                             const owner = teamOwnerId(team.id);
@@ -180,7 +180,7 @@ function UserAppSidebar({ user, condensed, newButton }: { user: AuthUser; conden
                 </SidebarSection>
             )}
 
-            <StorageUsage className="mt-auto" condensed={condensed} />
+            <StorageUsage budget="drive" condensed={condensed} />
         </SidebarBody>
     );
 }

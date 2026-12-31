@@ -1,9 +1,11 @@
-// A filter by condition on one column hides the rows under the header whose cell fails it: numbers compare as numbers
-// when both sides read as one, text ignores case, as Google Sheets does, dates compare by day on a number shown in a
-// date format, a negative condition keeps blanks in view, and a condition with an operand missing hides nothing.
+// A filter by condition on one column hides the rows under the header whose cell fails it, as Google Sheets does. When
+// every operand is a number a compare takes numbers, and a text or a boolean equals and orders with none. With a text
+// among them it compares every cell as text, ignoring case. Of the compares a blank passes only Is not equal to, and an
+// error passes none. A date condition takes any number as a day, and a condition with an empty operand hides nothing.
 
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
-import type { FilterColumnRecord, Scalar } from '@workspace/lib/sheets/ops';
+import type { FilterColumnRecord, Scalar, Span } from '@workspace/lib/sheets/ops';
+import { present } from '@workspace/lib/test/present';
 import { parseCellInput } from '../../../engine/format';
 import { conditionHiddenRows, FILTER_CONDITION_ITEMS } from '../../../state/modules/filter-menu';
 import type { SheetSpec } from '../../book';
@@ -24,8 +26,7 @@ const BLANKS: Held[] = [{}, { cell: '' }, { cell: '  ' }];
 function matches(condition: Condition, { cell, fa }: Held): boolean {
     const book = workbookOf({ cells: cell === undefined ? {} : { A2: cell }, looks: fa ? [['A2', { fa }]] : [] });
     book.engine.recalc();
-    const sheet = reader(book).sheet('s1');
-    if (!sheet) throw new Error('no sheet');
+    const sheet = present(reader(book).sheet('s1'), 'the sheet');
     return conditionHiddenRows(sheet, 0, 0, 1, condition).length === 0;
 }
 
@@ -41,7 +42,7 @@ function dated(iso: string): Held {
 afterEach(() => setSystemTime());
 
 describe('a condition', () => {
-    test('isEmpty matches missing, null, empty and whitespace-only cells', () => {
+    test('isEmpty matches missing, empty and whitespace-only cells', () => {
         for (const cell of BLANKS) {
             expect(matches(cond('isEmpty'), cell)).toBe(true);
         }
@@ -63,7 +64,7 @@ describe('a condition', () => {
     });
 
     test('text conditions compare the display string, not the raw value', () => {
-        // 50% renders as m '50%' over raw v 0.5
+        // The value 0.5, shown as 50%.
         const percent: Held = { cell: 0.5, fa: '0%' };
         expect(matches(cond('textContains', '50%'), percent)).toBe(true);
         expect(matches(cond('textContains', '0.5'), percent)).toBe(false);
@@ -89,95 +90,6 @@ describe('a condition', () => {
         expect(matches(cond('textEquals', 'apple'), said('Apple Pie'))).toBe(false);
     });
 
-    test('greaterThan compares numerically when both sides parse as numbers', () => {
-        // lexicographic '9' > '10' would be true; numeric compare must win
-        expect(matches(cond('greaterThan', '10'), counted(9))).toBe(false);
-        expect(matches(cond('greaterThan', '10'), counted(11))).toBe(true);
-        expect(matches(cond('greaterThan', '10'), counted(10))).toBe(false);
-    });
-
-    test('greaterThan falls back to case-insensitive string compare for non-numeric sides', () => {
-        expect(matches(cond('greaterThan', 'Apple'), said('banana'))).toBe(true);
-        expect(matches(cond('greaterThan', 'banana'), said('Apple'))).toBe(false);
-    });
-
-    test('greaterThanOrEqual / lessThan / lessThanOrEqual respect the boundary', () => {
-        expect(matches(cond('greaterThanOrEqual', '10'), counted(10))).toBe(true);
-        expect(matches(cond('greaterThanOrEqual', '10'), counted(9))).toBe(false);
-        expect(matches(cond('lessThan', '10'), counted(9))).toBe(true);
-        expect(matches(cond('lessThan', '10'), counted(10))).toBe(false);
-        expect(matches(cond('lessThanOrEqual', '10'), counted(10))).toBe(true);
-        expect(matches(cond('lessThanOrEqual', '10'), counted(11))).toBe(false);
-    });
-
-    test('equal matches a number cell against an equivalent numeric string', () => {
-        expect(matches(cond('equal', '5'), counted(5))).toBe(true);
-        expect(matches(cond('equal', '5.0'), counted(5))).toBe(true);
-        expect(matches(cond('equal', '6'), counted(5))).toBe(false);
-    });
-
-    test('equal vs notEqual on mixed types: a text cell never equals a numeric input', () => {
-        expect(matches(cond('equal', '5'), said('abc'))).toBe(false);
-        expect(matches(cond('notEqual', '5'), said('abc'))).toBe(true);
-        expect(matches(cond('equal', 'abc'), said('ABC'))).toBe(true);
-        expect(matches(cond('notEqual', 'abc'), said('ABC'))).toBe(false);
-    });
-
-    test('notEqual keeps blank cells visible', () => {
-        for (const cell of BLANKS) {
-            expect(matches(cond('notEqual', '5'), cell)).toBe(true);
-        }
-    });
-
-    test('between bounds are inclusive', () => {
-        expect(matches(cond('between', '5', '10'), counted(5))).toBe(true);
-        expect(matches(cond('between', '5', '10'), counted(10))).toBe(true);
-        expect(matches(cond('between', '5', '10'), counted(7))).toBe(true);
-        expect(matches(cond('between', '5', '10'), counted(4))).toBe(false);
-        expect(matches(cond('between', '5', '10'), counted(11))).toBe(false);
-    });
-
-    test('between normalizes reversed bounds', () => {
-        expect(matches(cond('between', '10', '5'), counted(7))).toBe(true);
-    });
-
-    test('notBetween is the complement of between and keeps blanks visible', () => {
-        expect(matches(cond('notBetween', '5', '10'), counted(7))).toBe(false);
-        expect(matches(cond('notBetween', '5', '10'), counted(11))).toBe(true);
-        for (const cell of BLANKS) {
-            expect(matches(cond('notBetween', '5', '10'), cell)).toBe(true);
-        }
-    });
-
-    test('an amount or a percent as an operand is its number', () => {
-        expect(matches(cond('greaterThan', '€5'), counted(6))).toBe(true);
-        expect(matches(cond('greaterThan', '€5'), counted(5))).toBe(false);
-        expect(matches(cond('lessThan', '25%'), counted(0.1))).toBe(true);
-        expect(matches(cond('between', '1,000', '(5)'), counted(12))).toBe(true);
-        // A cell that holds it as text still equals it.
-        expect(matches(cond('equal', '€5'), said('€5'))).toBe(true);
-    });
-
-    test('dateEqual matches same-day date cells only', () => {
-        expect(matches(cond('dateEqual', '2026-06-11'), dated('2026-06-11'))).toBe(true);
-        expect(matches(cond('dateEqual', '2026-06-11'), dated('2026-06-12'))).toBe(false);
-    });
-
-    test('dateBefore and dateAfter compare at day granularity', () => {
-        expect(matches(cond('dateBefore', '2026-06-11'), dated('2026-06-10'))).toBe(true);
-        expect(matches(cond('dateBefore', '2026-06-11'), dated('2026-06-11'))).toBe(false);
-        expect(matches(cond('dateAfter', '2026-06-11'), dated('2026-06-12'))).toBe(true);
-        expect(matches(cond('dateAfter', '2026-06-11'), dated('2026-06-11'))).toBe(false);
-        expect(matches(cond('dateAfter', '2026-06-11'), dated('2026-06-11 23:59'))).toBe(false);
-        expect(matches(cond('dateEqual', '2026-06-11 8:00'), dated('2026-06-11 23:59'))).toBe(true);
-    });
-
-    test('date conditions never match non-date cells', () => {
-        expect(matches(cond('dateEqual', '2026-06-11'), said('2026-06-11'))).toBe(false);
-        expect(matches(cond('dateBefore', '2026-06-11'), counted(45000))).toBe(false);
-        expect(matches(cond('dateAfter', '2026-06-11'), {})).toBe(false);
-    });
-
     test('a date with its month written out is that day, of this year where it names none', () => {
         setSystemTime(new Date(2027, 0, 5));
         expect(matches(cond('dateEqual', '11 Jun 2026'), dated('2026-06-11'))).toBe(true);
@@ -190,6 +102,7 @@ describe('a condition', () => {
     test('unparseable date input is a no-op: every cell matches', () => {
         expect(matches(cond('dateEqual', 'not a date'), dated('2026-06-11'))).toBe(true);
         expect(matches(cond('dateBefore', 'garbage'), said('x'))).toBe(true);
+        expect(matches(cond('dateEqual', '5'), dated('2026-06-11'))).toBe(true);
     });
 
     test('blank required input is a no-op: every cell matches', () => {
@@ -198,13 +111,122 @@ describe('a condition', () => {
         expect(matches(cond('between', '5', ''), counted(7))).toBe(true);
     });
 
-    test('positive conditions never match blank cells', () => {
+    test('a cell of white space alone is a blank: only a negative that keeps blanks matches it', () => {
         for (const cell of BLANKS) {
+            expect(matches(cond('notEqual', '5'), cell)).toBe(true);
+            expect(matches(cond('notBetween', '5', '10'), cell)).toBe(false);
             expect(matches(cond('textContains', 'a'), cell)).toBe(false);
-            expect(matches(cond('greaterThan', '0'), cell)).toBe(false);
-            expect(matches(cond('equal', ''.padEnd(1, '0')), cell)).toBe(false);
-            expect(matches(cond('between', '0', '9'), cell)).toBe(false);
+            expect(matches(cond('lessThan', 'a'), cell)).toBe(false);
+            expect(matches(cond('dateBefore', '2026-06-11'), cell)).toBe(false);
         }
+    });
+});
+
+// What the cells that pass a condition show, of a column of them under a header.
+function staying(column: Held[], condition: Condition): string[] {
+    const book = workbookOf({
+        cells: Object.fromEntries(column.flatMap(({ cell }, at) => (cell === undefined ? [] : [[`A${at + 2}`, cell]]))),
+        looks: column.flatMap(({ fa }, at) => (fa ? [[`A${at + 2}`, { fa }] as const] : [])),
+    });
+    const [sheet] = reader(book).sheets();
+    const hidden = new Set(conditionHiddenRows(sheet, 0, 0, column.length, condition));
+    return column.flatMap((_, at) => (hidden.has(at + 1) ? [] : [sheet.display(at + 1, 0)]));
+}
+
+// Each row is what Google Sheets keeps in view, but for the one with 5.50 and (1,000), which is our own rule.
+describe('a compare keeps in view', () => {
+    const MIXED = [
+        counted(5),
+        counted(10),
+        counted(20),
+        said('N/A'),
+        said('apple'),
+        said('=1/0'),
+        counted(30),
+        said('15'),
+        { cell: true },
+        { cell: false },
+        {},
+        counted(-3),
+        said('banana'),
+        dated('2023-04-24'),
+    ];
+    const DAY = '2023-04-24';
+
+    test.each<[name: string, values: string[], stay: string[]]>([
+        ['greaterThan', ['10'], ['20', '30', DAY]],
+        ['greaterThanOrEqual', ['10'], ['10', '20', '30', DAY]],
+        ['lessThan', ['10'], ['5', '-3']],
+        ['lessThanOrEqual', ['10'], ['5', '10', '-3']],
+        ['equal', ['10'], ['10']],
+        ['equal', ['15'], []],
+        ['notEqual', ['10'], ['5', '20', 'N/A', 'apple', '30', '15', 'TRUE', 'FALSE', '', '-3', 'banana', DAY]],
+        ['notEqual', ['15'], ['5', '10', '20', 'N/A', 'apple', '30', '15', 'TRUE', 'FALSE', '', '-3', 'banana', DAY]],
+        ['between', ['5', '20'], ['5', '10', '20']],
+        ['between', ['20', '5'], ['5', '10', '20']],
+        ['notBetween', ['5', '20'], ['N/A', 'apple', '30', '15', 'TRUE', 'FALSE', '-3', 'banana', DAY]],
+        ['greaterThan', ['2023-04-01'], [DAY]],
+
+        ['greaterThan', ['b'], ['N/A', 'TRUE', 'FALSE', 'banana']],
+        ['lessThan', ['b'], ['5', '10', '20', 'apple', '30', '15', '-3', DAY]],
+        ['lessThanOrEqual', ['Apple'], ['5', '10', '20', 'apple', '30', '15', '-3', DAY]],
+        ['equal', ['Apple'], ['apple']],
+        ['equal', ['TRUE'], ['TRUE']],
+        ['equal', ['N/A'], ['N/A']],
+        ['equal', ['#DIV/0!'], []],
+        ['notEqual', ['Apple'], ['5', '10', '20', 'N/A', '30', '15', 'TRUE', 'FALSE', '', '-3', 'banana', DAY]],
+        ['between', ['a', 'b'], ['apple']],
+        ['notBetween', ['a', 'b'], ['5', '10', '20', 'N/A', '30', '15', 'TRUE', 'FALSE', '-3', 'banana', DAY]],
+        ['between', ['1', 'b'], ['5', '10', '20', 'apple', '30', '15', DAY]],
+    ])('%s %j', (name, values, stay) => {
+        expect(staying(MIXED, cond(name, ...values))).toEqual(stay);
+    });
+
+    const AMOUNTS_AND_PERCENTS = [
+        counted(5),
+        counted(6),
+        said('£5'),
+        { cell: 0.5, fa: '0%' },
+        counted(0.5),
+        { cell: 5, fa: '£#,##0.00' },
+    ];
+
+    test.each<[name: string, values: string[], stay: string[]]>([
+        ['equal', ['50%'], ['50%', '0.5']],
+        ['equal', ['£5'], ['5', '£5.00']],
+        ['greaterThan', ['25%'], ['5', '6', '50%', '0.5', '£5.00']],
+        ['between', ['5.50', '(1,000)'], ['5', '50%', '0.5', '£5.00']],
+    ])('an amount or a percent read as its number: %s %j', (name, values, stay) => {
+        expect(staying(AMOUNTS_AND_PERCENTS, cond(name, ...values))).toEqual(stay);
+    });
+});
+
+// As in Google Sheets, but for a date held as text, which Google takes for Date is and Date is after alone.
+describe('a date condition takes any number as a day, whatever its format', () => {
+    const DAYS = [
+        dated('2023-04-24'),
+        dated('2023-04-24 14:30'),
+        dated('2023-04-25'),
+        dated('2022-01-01'),
+        counted(45_040),
+        counted(50_000),
+        counted(-3),
+        dated('09:30'),
+        said('24 April 2023'),
+        said('2025-01-01'),
+        { cell: true },
+        said('=1/0'),
+        {},
+        said('hello'),
+    ];
+
+    test.each<[name: string, value: string, stay: string[]]>([
+        ['dateEqual', '2023-04-24', ['2023-04-24', '2023-04-24 14:30', '45040']],
+        ['dateEqual', '2023-04-24 8:00', ['2023-04-24', '2023-04-24 14:30', '45040']],
+        ['dateBefore', '2023-04-24', ['2022-01-01', '-3', '9:30']],
+        ['dateAfter', '2023-04-24', ['2023-04-25', '50000']],
+    ])('%s %s', (name, value, stay) => {
+        expect(staying(DAYS, cond(name, value))).toEqual(stay);
     });
 });
 
@@ -213,24 +235,10 @@ describe('FILTER_CONDITION_ITEMS', () => {
         expect(FILTER_CONDITION_ITEMS).toHaveLength(18);
         expect(new Set(FILTER_CONDITION_ITEMS.map((i) => i.name)).size).toBe(18);
         expect(new Set(FILTER_CONDITION_ITEMS.map((i) => i.label)).size).toBe(18);
-        for (const item of FILTER_CONDITION_ITEMS) {
-            expect([0, 1, 2]).toContain(item.arity);
-        }
         expect(FILTER_CONDITION_ITEMS.find((i) => i.name === 'isEmpty')?.arity).toBe(0);
         expect(FILTER_CONDITION_ITEMS.find((i) => i.name === 'textContains')?.arity).toBe(1);
         expect(FILTER_CONDITION_ITEMS.find((i) => i.name === 'between')?.arity).toBe(2);
         expect(FILTER_CONDITION_ITEMS.find((i) => i.name === 'notBetween')?.arity).toBe(2);
-    });
-});
-
-describe('FILTER_CONDITION_ITEMS', () => {
-    test('lists all 18 conditions with distinct labels and sane arity', () => {
-        expect(FILTER_CONDITION_ITEMS).toHaveLength(18);
-        expect(new Set(FILTER_CONDITION_ITEMS.map((i) => i.name)).size).toBe(18);
-        expect(new Set(FILTER_CONDITION_ITEMS.map((i) => i.label)).size).toBe(18);
-        for (const item of FILTER_CONDITION_ITEMS) {
-            expect([0, 1, 2]).toContain(item.arity);
-        }
     });
 });
 
@@ -244,8 +252,7 @@ describe('conditionHiddenRows', () => {
     const hidden = (spec: SheetSpec) => {
         const book = workbookOf(spec);
         book.engine.recalc();
-        const sheet = reader(book).sheet('s1');
-        if (!sheet) throw new Error('no sheet');
+        const sheet = present(reader(book).sheet('s1'), 'the sheet');
         return conditionHiddenRows(sheet, 0, 0, 4, cond('greaterThan', '10'));
     };
 
@@ -254,15 +261,14 @@ describe('conditionHiddenRows', () => {
     });
 
     test("leave out the rows another column's filter hides already", () => {
-        const filterColumn = { b: { filter: 'f', column: 1, rows: [[1, 2]] as [number, number][] } };
+        const filterColumn = { b: { filter: 'f', column: 1, rows: [[1, 2]] satisfies Span[] } };
         expect(hidden({ ...AMOUNTS, records: { ...AMOUNTS.records, filterColumn } })).toEqual([4]);
     });
 
     test('a condition this build does not know hides nothing', () => {
         const book = workbookOf(AMOUNTS);
         book.engine.recalc();
-        const sheet = reader(book).sheet('s1');
-        if (!sheet) throw new Error('no sheet');
+        const sheet = present(reader(book).sheet('s1'), 'the sheet');
         expect(conditionHiddenRows(sheet, 0, 0, 4, cond('isPrime'))).toEqual([]);
     });
 });

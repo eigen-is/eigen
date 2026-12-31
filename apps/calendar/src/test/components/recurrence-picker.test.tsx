@@ -82,7 +82,7 @@ test('Custom… opens the dialog, and the rule changes with Done', async () => {
     await type('Repeat every', '2');
     await done();
     expect(dialogTitles()).toEqual([]);
-    expect(onChange.mock.calls).toEqual([['FREQ=WEEKLY;INTERVAL=2;BYDAY=FR']]);
+    expect(onChange.mock.calls).toEqual([['FREQ=WEEKLY;BYDAY=FR;INTERVAL=2']]);
     expect(field('Repeat').textContent).toBe('Custom: Every 2 weeks on Friday');
 });
 

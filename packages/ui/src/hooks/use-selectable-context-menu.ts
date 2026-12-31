@@ -16,7 +16,8 @@ export function useSelectableContextMenu<T>({ selection, getId }: UseSelectableC
     const contextMenu = useContextMenu<T>();
 
     const ensureSelected = (item: T) => {
-        if (!selection.isSelected(getId(item))) selection.select(getId(item));
+        if (selection.isSelected(getId(item))) selection.setCursor(getId(item));
+        else selection.select(getId(item));
     };
 
     const handleContextMenu = (e: React.MouseEvent, item: T) => {

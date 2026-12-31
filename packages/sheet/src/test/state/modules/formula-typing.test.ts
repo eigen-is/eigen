@@ -93,3 +93,24 @@ describe('typing a formula key by key', () => {
         expect(input.textContent).toBe('hello');
     });
 });
+
+describe('the functions offered for a name being typed', () => {
+    const offered = () => ctx.functionCandidates.map(({ n }) => n);
+
+    test('the one of that name first, then those that start with it, then those that hold it, ten in all', () => {
+        type('=N');
+        expect(offered().slice(0, 4)).toEqual(['N', 'NA', 'NETWORKDAYS', 'NETWORKDAYS.INTL']);
+        expect(offered()).toHaveLength(10);
+        input.replaceChildren();
+        document.getSelection()?.collapse(input, 0);
+        type('=OR');
+        expect(offered().slice(0, 4)).toEqual(['OR', 'CORREL', 'ERROR.TYPE', 'FLOOR']);
+    });
+
+    test('a name no function holds closes the list', () => {
+        type('=SUM');
+        expect(offered()).toContain('SUM');
+        type('ZZ');
+        expect(offered()).toEqual([]);
+    });
+});

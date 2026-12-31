@@ -1,5 +1,5 @@
 // The routes with facts about the signed-in user's own Home, such as how much storage it uses and which teams the user
-// belongs to, with those teams' members, mounts and calendars. The app uses them for its storage meter and its
+// belongs to, with those teams' members, mounts and calendars. The app uses them for its storage bar and its
 // team lists.
 
 import type { HomeSizeResponse, MyTeam } from '@workspace/lib/types/settings';

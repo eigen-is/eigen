@@ -6,13 +6,13 @@ import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { parseA1Range } from '@workspace/formula/text';
 import type { DataValidationRule } from '@workspace/lib/sheets';
 import { fittedRowHeight, SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
-import type { Op, Rect } from '@workspace/lib/sheets/ops';
+import type { CellContent, Op, Rect } from '@workspace/lib/sheets/ops';
 import { readEntry } from '@workspace/lib/sheets/yjs-state';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { applyOps } from '../../../engine/book/apply-ops';
 import type { Workbook } from '../../../engine/book/workbook';
 import type { Context } from '../../../state/context';
-import { openCellEditor } from '../../../state/modules/cell-editor';
+import { closeCellEditor, openCellEditor } from '../../../state/modules/cell-editor';
 import { onFill, onFillEnd } from '../../../state/modules/fill-handle';
 import { clearMeasureTextCache } from '../../../state/modules/fonts';
 import { runStyleOf, runsHtml } from '../../../state/modules/inline-string';
@@ -150,24 +150,17 @@ describe('typeCell', () => {
         expect([sheet().display(0, 0), sheet().display(1, 0)]).toEqual(['25%', '€5.00']);
     });
 
-    test("a number's own text typed back changes nothing, though it says less than the number", () => {
-        const { ctx, apply, sheet, batches } = grid({
+    test('a text typed afresh is read, also where the cell holds or shows that same text', () => {
+        const { ctx, apply, sheet } = grid({
             id: 'S',
-            cells: { A1: 0.12345, A2: 0.3756, A3: 1e12, A4: 4111111111111111, A5: 7 },
+            cells: { A1: '5', A2: 0.12345, A3: 7 },
             looks: [
-                ['A1', { fa: '0%' }],
-                ['A2', { fa: 'h:mm' }],
-                ['A5', { fa: '@' }],
+                ['A2', { fa: '0%' }],
+                ['A3', { fa: '@' }],
             ],
         });
-        const shown = ['12%', '9:00', '1000000000000', '4111111111111111'];
-        for (const [row, typed] of shown.entries()) typeCell(ctx, apply, row, 0, typed);
-        expect(batches).toEqual([]);
-        typeCell(ctx, apply, 0, 0, '13%');
-        expect(sheet().value(0, 0)).toBe(0.13);
-        // A cell in the text format takes it as text.
-        typeCell(ctx, apply, 4, 0, '7');
-        expect(sheet().value(4, 0)).toBe('7');
+        for (const [row, typed] of ['5', '12%', '7'].entries()) typeCell(ctx, apply, row, 0, typed);
+        expect([0, 1, 2].map((row) => sheet().value(row, 0))).toEqual([5, 0.12, '7']);
     });
 
     test('the number a formula shows, typed over it, takes its place', () => {
@@ -664,6 +657,14 @@ describe('commitEdit', () => {
         ctx.editingCellPosition = [row, column];
     }
 
+    // Opens the editor on a cell as F2 or a double click does, or as a typed key does, with `html` of its own.
+    function open(ctx: Context, row: number, column: number, html?: string): HTMLElement {
+        const input = document.createElement('div');
+        Object.assign(ctx.getRefs().cellInput, { current: input });
+        openCellEditor(ctx, row, column, { html });
+        return input;
+    }
+
     test("types the open editor's text into the cell it was opened on, and closes the edit", () => {
         const { ctx, apply, sheet } = grid({ id: 'S' });
         editing(ctx, 2, 1, '42<br>');
@@ -696,36 +697,180 @@ describe('commitEdit', () => {
     test('a text that starts with an apostrophe keeps it, plain and rich, and a quote typed before it is none of it', () => {
         const { ctx, apply, sheet, batches } = grid({
             id: 'S',
-            cells: { A1: "'s-Hertogenbosch", A2: { s: [{ v: "'t " }, { v: 'Hart', bl: 1 }] } },
+            cells: {
+                A1: "'s-Hertogenbosch",
+                A2: { s: [{ v: "'t " }, { v: 'Hart', bl: 1 }] },
+                A3: { s: [{ v: "'s-" }, { v: 'Hertogenbosch' }] },
+            },
         });
-        for (const row of [0, 1]) {
-            editing(ctx, row, 0, '');
-            ctx.editingCellPosition = [];
-            openCellEditor(ctx, row, 0);
+        for (const row of [0, 1, 2]) {
+            open(ctx, row, 0);
             commitEdit(ctx, apply);
         }
         expect(batches).toEqual([]);
-        editing(ctx, 1, 0, "'t <b>Hart</b> 2");
+        open(ctx, 2, 0).append(' 2');
+        commitEdit(ctx, apply);
+        editing(ctx, 1, 0, "''t <b>Hart</b> 2");
         commitEdit(ctx, apply);
         editing(ctx, 0, 0, "''s-<b>Hertogenbosch</b>");
         commitEdit(ctx, apply);
-        expect([0, 1].map((row) => sheet().value(row, 0))).toEqual(["'s-Hertogenbosch", "'t Hart 2"]);
+        expect([0, 1, 2].map((row) => sheet().value(row, 0))).toEqual([
+            "'s-Hertogenbosch",
+            "'t Hart 2",
+            "'s-Hertogenbosch 2",
+        ]);
     });
 
-    test('a cell behind a quote, closed as it opened, applies nothing', () => {
-        const link = { type: 'webpage', address: 'https://eigen.is' } as const;
-        const { ctx, apply, batches } = grid({
-            id: 'S',
-            cells: { A1: { v: '15 Jun 2024', qp: 1 }, A2: { v: '007', qp: 1, link }, A3: { v: '007', qp: 1 } },
-            looks: [['A3', { fa: '@' }]],
-        });
-        for (const row of [0, 1, 2]) {
-            editing(ctx, row, 0, '');
-            ctx.editingCellPosition = [];
-            openCellEditor(ctx, row, 0);
+    const link = { type: 'webpage', address: 'https://eigen.is' } as const;
+    test.each<[string, NonNullable<SheetSpec['cells']>[string], string?]>([
+        ['a number', '007'],
+        ['a date', '2024-06-15'],
+        ['a boolean', 'TRUE'],
+        ['an amount', '€5'],
+        ['a formula', { v: '=1+1' }],
+        ['a number behind a quote', { v: '007', qp: 1, link }],
+        ['a number in the text format', { v: '007', qp: 1 }, '@'],
+        ['two lines', 'one\r\ntwo\n'],
+        ['a percent that shows less than it holds', 0.12345, '0%'],
+        ['a time that shows less than it holds', 0.3756, 'h:mm'],
+        ['a long number', 4111111111111111],
+        ['a number that shows as a day', 45458.5, 'dd/MM/yyyy'],
+        ['a formula it computes', '=1+1'],
+        ['rich text', { s: [{ v: '0', bl: 1 }, { v: '07' }] }],
+        ['rich text all in one look', { s: [{ v: '007' }] }],
+        ['rich text that ends in an empty line', { s: [{ v: 'one', bl: 1 }, { v: '\n' }] }],
+        ['rich text that ends in two empty lines', { s: [{ v: 'one\r\n\r\n', bl: 1 }] }],
+        ['a text that ends in two empty lines', { v: 'one\n\n' }],
+        ['a lone line break', { v: '\n' }],
+    ])('a cell opened and left unchanged applies nothing: %s', (_, held, fa = 'General') => {
+        const { ctx, apply, batches } = grid({ id: 'S', cells: { A1: held }, looks: [['A1', { fa }]] });
+        open(ctx, 0, 0);
+        expect(commitEdit(ctx, apply)).toBe(true);
+        expect(ctx.editingCellPosition).toEqual([]);
+        expect(batches).toEqual([]);
+    });
+
+    test('a text changed in the open editor is read as typed, and typed back it is no edit', () => {
+        const { ctx, apply, sheet, batches } = grid({ id: 'S', cells: { A1: '007', A2: { v: '=1+1' } } });
+        for (const [row, back] of ['007', '=1+1'].entries()) {
+            const input = open(ctx, row, 0);
+            input.innerText = 'other';
+            // A contenteditable shows the end of its text with a break of its own.
+            input.innerHTML = `<span>${back}</span><br>`;
             commitEdit(ctx, apply);
         }
         expect(batches).toEqual([]);
+        open(ctx, 0, 0).innerText = '0078';
+        commitEdit(ctx, apply);
+        expect(sheet().value(0, 0)).toBe(78);
+    });
+
+    // Each `left` is the markup an engine leaves, read off Chromium, WebKit and Firefox.
+    const bold = { v: 'one', bl: 1 } as const;
+    test.each<[string, NonNullable<SheetSpec['cells']>[string], string, CellContent | null]>([
+        ['a lone break emptied, as Chromium leaves it', { v: '\n' }, '\n', null],
+        ['a lone break emptied, as Firefox leaves it', { v: '\n' }, '<br>', null],
+        ['the last of two empty lines taken out', { v: 'one\n\n' }, 'one\n<br>', { v: 'one\n' }],
+        ['the empty line taken out, as Chromium leaves it', { v: 'one\n' }, 'one<br>', { v: 'one' }],
+        ['the empty line taken out, as Firefox leaves it', { v: 'one\n' }, 'one', { v: 'one' }],
+        ['a letter typed before the empty line', { v: 'one\n' }, 'once\n<br>', { v: 'once\n' }],
+        ['a second empty line typed', { v: 'one\n' }, 'one\n\n<br>', { v: 'one\n\n' }],
+        ['text typed on the empty line', { v: 'one\n' }, 'one\nx', { v: 'one\nx' }],
+        ['the empty line taken out of rich text', { s: [{ ...bold, v: 'one\r\n' }] }, '<b>one</b><br>', { s: [bold] }],
+        ['an empty line typed after rich text', { s: [bold] }, '<b>one\n</b><br>', { s: [{ ...bold, v: 'one\r\n' }] }],
+        ['the same after a format rewrote it', { s: [bold] }, '<b>one\n\n</b>', { s: [{ ...bold, v: 'one\r\n' }] }],
+    ])("the last line break of an editor is the browser's, never the text's: %s", (_, held, left, stored) => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: held } });
+        open(ctx, 0, 0).innerHTML = left;
+        commitEdit(ctx, apply);
+        expect(sheet().content(0, 0)).toEqual(stored);
+    });
+
+    test('a letter typed into a text that ends in an empty line keeps the line it opened with', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: { v: 'one\n' } } });
+        const text = open(ctx, 0, 0).firstChild;
+        if (text) text.textContent = 'once\n';
+        commitEdit(ctx, apply);
+        expect(sheet().value(0, 0)).toBe('once\n');
+    });
+
+    test('an editor a typed key opened reads its text, also after an edit that was cancelled', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: '5', A2: 'x' } });
+        open(ctx, 0, 0);
+        closeCellEditor(ctx);
+        open(ctx, 0, 0, '5');
+        commitEdit(ctx, apply);
+        expect(sheet().value(0, 0)).toBe(5);
+        // The key taken back leaves nothing, which empties the cell.
+        open(ctx, 1, 0, '');
+        commitEdit(ctx, apply);
+        expect(sheet().value(1, 0)).toBeNull();
+    });
+
+    test("a cell a peer changed while it was open keeps the peer's text and look when nothing was typed", () => {
+        const runs = [{ v: 'rich', bl: 1 as const }, { v: ' text' }];
+        const { ctx, apply, sheet, batches } = grid({ id: 'S', cells: { A1: '007', A2: { s: runs } } });
+        const peers: [number, Op[]][] = [
+            [0, [{ kind: 'input', sheet: 'S', cells: [[0, 0, { v: 'theirs' }]] }]],
+            [1, [{ kind: 'format', sheet: 'S', ranges: [[1, 0, 1, 0]], set: { it: 1 } }]],
+        ];
+        for (const [row, ops] of peers) {
+            open(ctx, row, 0);
+            apply(ops);
+            commitEdit(ctx, apply);
+        }
+        expect(batches).toHaveLength(2);
+        expect([0, 1].map((row) => sheet().value(row, 0))).toEqual(['theirs', 'rich text']);
+    });
+
+    test('a style given to a text, or taken from all of it, is a change', () => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: '007', A2: { s: [{ v: 'rich', bl: 1 }] } } });
+        open(ctx, 0, 0).innerHTML = '<b>007</b>';
+        commitEdit(ctx, apply);
+        open(ctx, 1, 0).innerHTML = 'rich';
+        commitEdit(ctx, apply);
+        expect([0, 1].map((row) => sheet().content(row, 0))).toEqual([{ s: [{ v: '007', bl: 1 }] }, { v: 'rich' }]);
+    });
+
+    test.each([
+        ['a number', '007', '007', '007'],
+        ['a date', '2024-06-15', '2024-06-15', '2024-06-15'],
+        ['an error', '#N/A', '#N/A', '#N/A'],
+        ['a text that starts with an apostrophe', "'tis", "''tis", "'tis"],
+        ['an apostrophe with text typed after it', "'tis", "''tis so", "'tis so"],
+        ['an apostrophe whose styled word is deleted', "'s Hertog", "''s", "'s"],
+        ['a number and an empty line', '007\n', '007\n<br>', '007\n'],
+        ['a number with a digit typed after it, which is read', '007', '0078', 78],
+        ['a number typed over it behind a quote, which is none of it', 'Total 5', "'007", '007'],
+    ])('rich text with all its styling taken off stays the text it was: %s', (_, held, left, value) => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: { s: [{ v: held, bl: 1 }] } } });
+        open(ctx, 0, 0).innerHTML = left;
+        commitEdit(ctx, apply);
+        expect([sheet().value(0, 0), sheet().content(0, 0)?.e]).toEqual([value, undefined]);
+    });
+
+    test('a quote typed over rich text is none of it, whatever the cell holds by then', () => {
+        const rich = { s: [{ v: 'Total 5', bl: 1 as const }] };
+        const { ctx, apply, sheet } = grid({
+            id: 'S',
+            cells: { A1: rich, A2: rich, A3: rich, A4: { s: [{ v: "'tis", bl: 1 }] } },
+        });
+        open(ctx, 0, 0).innerHTML = "<b>'007</b>";
+        commitEdit(ctx, apply);
+        open(ctx, 1, 0, "'0<b>07</b>");
+        commitEdit(ctx, apply);
+        const input = open(ctx, 2, 0);
+        apply([{ kind: 'input', sheet: 'S', cells: [[2, 0, { v: 'theirs' }]] }]);
+        input.innerHTML = "<b>'007</b>";
+        commitEdit(ctx, apply);
+        open(ctx, 3, 0).innerHTML = "<b>'007</b>";
+        commitEdit(ctx, apply);
+        expect([0, 1, 2, 3].map((row) => sheet().content(row, 0)?.s)).toEqual([
+            [{ v: '007', bl: 1 }],
+            [{ v: '0' }, { v: '07', bl: 1 }],
+            [{ v: '007', bl: 1 }],
+            [{ v: '007', bl: 1 }],
+        ]);
     });
 
     test('a quote before rich text is not a part of it, but in the text format', () => {

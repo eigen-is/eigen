@@ -188,6 +188,9 @@ describe('engine/format — formatAfter, the format a cell has once a number is 
         ['[$€-2] #,##0', '€#,##0.00', '[$€-2] #,##0'],
         ['[$€-2] #,##0', '$#,##0.00', '$#,##0.00'],
         ['[$-409]0.00', '$#,##0.00', '[$-409]0.00'],
+        ['#,##0.00 [$zł]', '€#,##0.00', '€#,##0.00'],
+        // Letters in quotes are text beside a number, which names no currency.
+        ['#,##0.00"zł"', '€#,##0.00', '#,##0.00"zł"'],
         ['0.00%', '0%', '0.00%'],
         ['dd/MM/yyyy', 'yyyy-MM-dd h:mm', 'dd/MM/yyyy'],
         ['HH:mm:ss', 'h:mm AM/PM', 'HH:mm:ss'],

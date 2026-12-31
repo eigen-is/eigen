@@ -266,13 +266,19 @@ const CURRENCY_VARIANTS: Record<CurrencyVariantId, { mask: string; symbolFirst: 
     symbolLastRounded: { mask: '#,##0', symbolFirst: false },
 };
 
+// The currency symbol in a typed text. All but signs alone go in brackets, as in [$kr], where a ] or a hyphen would end
+// the symbol.
+export function currencySymbol(typed: string): string {
+    return typed.replace(/[\]-]/g, '').trim();
+}
+
 export function buildCurrencyPattern(symbol: string, variantId: CurrencyVariantId): string {
-    // A currency sign, such as € or ₼, goes in as it is, so the euro pattern is the menu's Currency preset. A symbol
-    // written in letters, such as kr or Lek, is quoted, or numfmt would read its letters as format codes.
-    const cleaned = symbol.replaceAll('"', '');
-    const literal = /^\p{Sc}+$/u.test(cleaned) ? cleaned : `"${cleaned}"`;
+    // Signs alone go in as they are, so the euro pattern is the menu's Currency preset. Letters in quotes would be text
+    // beside a number, and a formula over the cell would lose the currency.
+    const literal = /^\p{Sc}+$/u.test(symbol) ? symbol : `[$${symbol}]`;
     const variant = CURRENCY_VARIANTS[variantId];
-    return variant.symbolFirst ? `${literal}${variant.mask}` : `${variant.mask}${literal}`;
+    // The space is the one a typed 5 € gets.
+    return variant.symbolFirst ? `${literal}${variant.mask}` : `${variant.mask} ${literal}`;
 }
 
 export const NUMBER_FORMAT_PRESETS = [

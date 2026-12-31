@@ -1,15 +1,14 @@
-// What the filter menu of one column shows: the conditions it offers, the column's values and its date tree with
-// the ones a filter has unchecked, and the cell and text colors to filter by. The menu reads them as it opens and
-// again on Apply, since a peer may have moved the rows meanwhile.
+// What the filter menu of one column shows: the conditions it offers, and the column's values, its tree of dates and its
+// cell and text colors, each with its rows and a tick that says whether they show. The menu reads them as it opens and
+// again on Apply, since a peer may have moved the rows meanwhile, and here the changed ticks become the rows to hide.
 
-import { formatKind, numberDisplay } from '@workspace/formula/format';
-import type { FilterColumnRecord, Span } from '@workspace/lib/sheets/ops';
+import { formatKind, isError, numberDisplay } from '@workspace/formula/format';
+import type { FilterColumnRecord } from '@workspace/lib/sheets/ops';
 import { runsOutside } from '../../engine/book/block-ops';
-import type { Sheet } from '../../engine/book/handle';
+import type { Literal, Sheet } from '../../engine/book/handle';
 import { withRuleLook } from '../../engine/conditional-format';
 import { parseCellInput, textColor } from '../../engine/format';
-import type { Cell } from '../../engine/types';
-import { isRealNull, isRealNum } from '../../engine/validation';
+import { isRealNull } from '../../engine/validation';
 import type { Context, RuleView } from '../context';
 import type { FilterConditionName } from '../types';
 import { rgbToHex } from '../utils';
@@ -48,8 +47,16 @@ export function filterConditionArity(name: FilterConditionName): 0 | 1 | 2 {
     return FILTER_CONDITION_ITEMS.find((item) => item.name === name)?.arity ?? 0;
 }
 
-// The rows under the header of the filter's range that a condition on one column hides. A row another column's filter
-// hides already stays out, as the by-values list offers only the rows in view.
+// The rows under the header that the other columns' filters leave in view, the hidden ones walked past as runs.
+function* rowsInView(sheet: Sheet, col: number, startRow: number, endRow: number) {
+    const columns = [...sheet.records('filterColumn').values()];
+    const hidden = columns.flatMap(({ column, rows }) => (column === col ? [] : rows));
+    for (const [first, last] of runsOutside(startRow + 1, endRow, hidden)) {
+        for (let r = first; r <= last; r += 1) yield r;
+    }
+}
+
+// The rows in view that a condition on one column hides.
 export function conditionHiddenRows(
     sheet: Sheet,
     col: number,
@@ -58,46 +65,24 @@ export function conditionHiddenRows(
     condition: NonNullable<FilterColumnRecord['condition']>,
 ): number[] {
     const matches = conditionMatcher(condition);
-    const hidden: number[] = [];
-    for (const [first, last] of runsOutside(startRow + 1, endRow, othersHide(sheet, col))) {
-        for (let r = first; r <= last; r += 1) if (!matches(sheet, r, col)) hidden.push(r);
-    }
-    return hidden;
+    return [...rowsInView(sheet, col, startRow, endRow)].filter((r) => !matches(sheet, r, col));
 }
 
-// A condition's operand: its text in lower case, and what a cell would hold with it typed in, such as €5 or 15 June.
-type Operand = { text: string; value: string | number | boolean; fa?: string };
-
-// Numeric when both sides read as numbers, a text compare that ignores case otherwise.
-function compareFilterValues(cellValue: string, { text, value }: Operand): number {
-    const numeric = typeof value === 'number' && isRealNum(cellValue);
-    const a = numeric ? Number(cellValue) : cellValue.toLowerCase();
-    const b = numeric ? value : text;
-    return a < b ? -1 : a > b ? 1 : 0;
-}
-
-// A blank cell matches only isEmpty and the negative conditions, as each negative is its positive's complement. A
-// condition with an operand missing or a date that does not read, and a name this build does not know, hide nothing.
+// Tells of a cell whether it passes the condition, by Google Sheets' rules, except that Is not empty and the Text
+// conditions read an error as its text. An empty operand, an unread date and an unknown name hide nothing.
 function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['condition']>) {
     const known = FILTER_CONDITION_ITEMS.find((item) => item.name === name);
     if (!known) return () => true;
-    for (let i = 0; i < known.arity; i += 1) {
-        if (isRealNull(values[i])) return () => true;
-    }
-    const year = new Date().getFullYear();
-    const [first, second] = values.map(
-        (typed): Operand => ({
-            text: typed.toLowerCase(),
-            ...parseCellInput(typed, year),
-        }),
-    );
+    if (values.some(isRealNull)) return () => true;
+    const inputs = values.map((text) => parseCellInput(text, new Date().getFullYear()));
 
     if (name === 'dateEqual' || name === 'dateBefore' || name === 'dateAfter') {
-        if (typeof first.value !== 'number' || formatKind(first.fa ?? 'General') !== 'date') return () => true;
-        const day = Math.floor(first.value);
+        const [{ value: date, fa = 'General' }] = inputs;
+        if (typeof date !== 'number' || formatKind(fa) !== 'date') return () => true;
+        const day = Math.floor(date);
         return (sheet: Sheet, r: number, c: number) => {
-            const value = sheet.date(r, c);
-            if (value == null) return false;
+            const value = sheet.value(r, c);
+            if (typeof value !== 'number') return false;
             const cellDay = Math.floor(value);
             if (name === 'dateEqual') return cellDay === day;
             if (name === 'dateBefore') return cellDay < day;
@@ -105,9 +90,15 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
         };
     }
 
+    const texts = values.map((text) => text.toLowerCase());
+    const numbers = inputs.map(({ value }) => value).filter((value) => typeof value === 'number');
+    // One text among the operands makes the whole condition compare as text.
+    const [first, second] = numbers.length === inputs.length ? numbers : texts;
+    const [text] = texts;
+
     return (sheet: Sheet, r: number, c: number) => {
-        const raw = scalarText(sheet, r, c);
-        const blank = isRealNull(raw);
+        const value = sheet.value(r, c);
+        const blank = isRealNull(value);
         const display = blank ? '' : sheet.display(r, c).toLowerCase();
         switch (known.name) {
             case 'isEmpty':
@@ -115,185 +106,161 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
             case 'isNotEmpty':
                 return !blank;
             case 'textContains':
-                return !blank && display.includes(first.text);
+                return display.includes(text);
             case 'textNotContains':
-                return blank || !display.includes(first.text);
+                return !display.includes(text);
             case 'textStartsWith':
-                return !blank && display.startsWith(first.text);
+                return display.startsWith(text);
             case 'textEndsWith':
-                return !blank && display.endsWith(first.text);
+                return display.endsWith(text);
             case 'textEquals':
-                return !blank && display === first.text;
+                return display === text;
+        }
+        if (blank) return name === 'notEqual';
+        if (isError(value)) return false;
+        const order = compareToOperand(value, first);
+        switch (known.name) {
             case 'greaterThan':
-                return !blank && compareFilterValues(raw, first) > 0;
+                return order > 0;
             case 'greaterThanOrEqual':
-                return !blank && compareFilterValues(raw, first) >= 0;
+                return order >= 0;
             case 'lessThan':
-                return !blank && compareFilterValues(raw, first) < 0;
+                return order < 0;
             case 'lessThanOrEqual':
-                return !blank && compareFilterValues(raw, first) <= 0;
+                return order <= 0;
             case 'equal':
-                return !blank && compareFilterValues(raw, first) === 0;
+                return order === 0;
             case 'notEqual':
-                return blank || compareFilterValues(raw, first) !== 0;
+                return order !== 0;
             default: {
-                if (blank) return name === 'notBetween';
                 // Both ways round, so reversed bounds work without a min and max over numbers and texts.
-                const lo = compareFilterValues(raw, first);
-                const hi = compareFilterValues(raw, second);
-                const within = (lo >= 0 && hi <= 0) || (hi >= 0 && lo <= 0);
+                const other = compareToOperand(value, second);
+                const within = (order >= 0 && other <= 0) || (other >= 0 && order <= 0);
                 return name === 'between' ? within : !within;
             }
         }
     };
 }
 
-export type FilterDate = {
+// A cell's value beside an operand: below 0, 0 or above 0 as it comes before, equals or follows it. Beside a number a
+// text or a boolean is NaN, which equals and orders with nothing.
+function compareToOperand(value: Literal | null, operand: string | number): number {
+    if (typeof operand === 'number') return typeof value === 'number' ? value - operand : Number.NaN;
+    const text = String(value).toLowerCase();
+    return text < operand ? -1 : text > operand ? 1 : 0;
+}
+
+// Something the menu lists with a tick box. As read, the tick is 'indeterminate', Radix's word for a minus in the box,
+// when the column's own filter hides only some of the rows.
+export type FilterEntry = {
     key: string;
-    value: string;
-    text: string;
     rows: number[];
-    dateValues: string[];
-    children: FilterDate[];
+    tick: boolean | 'indeterminate';
 };
 
-export type FilterValue = {
+export type FilterValue = FilterEntry & { text: string };
+
+// A day's key is its ISO date, and `texts` holds what its cells show, as two formats can show one day.
+export type FilterDay = FilterEntry & { month: string; texts: Set<string> };
+
+export type FilterDateNode = {
     key: string;
-    value: Cell['v'] | null;
-    mask: Cell['v'] | null;
     text: string;
-    rows: number[];
+    days: FilterDay[];
+    children: FilterDateNode[];
 };
 
+// The values and days a column's rows show, and in `hidden` which of those rows its own filter hides.
 export function getFilterColumnValues(
     ctx: Pick<Context, 'book' | 'currentSheetId'>,
     col: number,
     startRow: number,
     endRow: number,
 ) {
-    const dates: FilterDate[] = [];
-    const datesUncheck = new Set<string>();
-    const dateRowMap: Record<string, number[]> = {};
-
-    const valuesMap = new Map<string, FilterValue[]>();
-    const valuesUncheck = new Set<string>();
-    const valueRowMap: Record<string, number[]> = {};
+    const values = new Map<string, FilterValue>();
+    const days = new Map<string, FilterDay>();
+    const hidden: number[] = [];
 
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (sheet == null) {
-        return {
-            dates,
-            datesUncheck: [],
-            dateRowMap,
-            values: [],
-            valuesUncheck: [],
-            valueRowMap,
-        };
-    }
+    if (sheet == null) return { values: [], days: [], hidden };
 
-    // The rows the other columns' filters hide are walked past as runs.
     const hiddenByOwn = ownFilterHides(sheet, col);
-    const rows = runsOutside(startRow + 1, endRow, othersHide(sheet, col)).flatMap(([first, last]) =>
-        Array.from({ length: last - first + 1 }, (_, offset) => first + offset),
-    );
-    for (const r of rows) {
-        const hidden = hiddenByOwn(r);
-
-        const date = sheet.date(r, col);
-        if (date != null) {
-            const dateStr = numberDisplay(date, 'YYYY-MM-DD');
-            const [year, month, day] = dateStr.split('-');
-
-            let yearValue = dates.find((node) => node.value === year);
-            if (yearValue == null) {
-                yearValue = {
-                    key: year,
-                    value: year,
-                    text: year,
-                    children: [],
-                    rows: [],
-                    dateValues: [],
-                };
-                dates.push(yearValue);
-            }
-
-            let monthValue = yearValue.children.find((node) => node.value === month);
-            if (monthValue == null) {
-                monthValue = {
-                    key: `${year}-${month}`,
-                    value: month,
-                    // Excel's tree reads 2024 > August > 5.
-                    text: numberDisplay(date, 'MMMM'),
-                    children: [],
-                    rows: [],
-                    dateValues: [],
-                };
-                yearValue.children.push(monthValue);
-            }
-
-            let dayValue = monthValue.children.find((node) => node.value === day);
-            if (dayValue == null) {
-                dayValue = {
-                    key: dateStr,
-                    value: day,
-                    text: String(Number(day)),
-                    children: [],
-                    rows: [],
-                    dateValues: [dateStr],
-                };
-                monthValue.children.push(dayValue);
-                monthValue.dateValues.push(dateStr);
-                yearValue.dateValues.push(dateStr);
-            }
-
-            yearValue.rows.push(r);
-            monthValue.rows.push(r);
-            dayValue.rows.push(r);
-            (dateRowMap[dateStr] ??= []).push(r);
-
-            if (hidden) datesUncheck.add(dateStr);
+    for (const r of rowsInView(sheet, col, startRow, endRow)) {
+        const hides = hiddenByOwn(r);
+        if (hides) hidden.push(r);
+        const value = sheet.value(r, col);
+        if (typeof value === 'number' && formatKind(sheet.look(r, col).fa ?? 'General') === 'date') {
+            const key = numberDisplay(value, 'YYYY-MM-DD');
+            const day = days.get(key) ?? {
+                key,
+                month: numberDisplay(value, 'MMMM'),
+                texts: new Set(),
+                rows: [],
+                tick: !hides,
+            };
+            days.set(key, day);
+            day.texts.add(sheet.display(r, col));
+            addRow(day, r, hides);
         } else {
-            const blank = isRealNull(scalarText(sheet, r, col));
-            const value = blank ? null : sheet.scalar(r, col);
-            const mask = blank ? null : sheet.display(r, col);
-
-            const text = mask ?? '(Null)';
-            const sameValue = valuesMap.get(`${value}`);
-            const shown = sameValue?.find((entry) => entry.mask === mask);
-            // A row files under the entry it joins, so the number 1 and the text "1" uncheck together.
-            const entry = shown ?? { key: JSON.stringify([value, mask]), value, text, mask, rows: [] };
-            if (!shown) {
-                if (sameValue) sameValue.push(entry);
-                else valuesMap.set(`${value}`, [entry]);
-            }
-            entry.rows.push(r);
-
-            if (hidden) valuesUncheck.add(entry.key);
-            (valueRowMap[entry.key] ??= []).push(r);
+            // The user ticks what is on screen, so all that shows alike is one entry.
+            const shown = isRealNull(value) ? null : sheet.display(r, col);
+            const key = JSON.stringify(shown);
+            const entry = values.get(key) ?? { key, text: shown ?? '(Null)', rows: [], tick: !hides };
+            values.set(key, entry);
+            addRow(entry, r, hides);
         }
     }
+    return { values: [...values.values()], days: [...days.values()], hidden };
+}
+
+// An entry starts with the tick of its first row.
+function addRow(entry: FilterEntry, row: number, hidden: boolean) {
+    entry.rows.push(row);
+    if (entry.tick === hidden) entry.tick = 'indeterminate';
+}
+
+// The values and days a typed text finds, by what the user sees of them or a day's ISO date.
+export function foundEntries(listed: { values: readonly FilterValue[]; days: readonly FilterDay[] }, typed: string) {
+    if (typed === '') return listed;
+    const query = typed.toLowerCase();
+    const finds = (text: string) => text.toLowerCase().includes(query);
     return {
-        dates,
-        datesUncheck: [...datesUncheck],
-        dateRowMap,
-        values: [...valuesMap.values()].flat(),
-        valuesUncheck: [...valuesUncheck],
-        valueRowMap,
+        values: listed.values.filter(({ text }) => finds(text)),
+        days: listed.days.filter(({ key, month, texts }) => [key, month, ...texts].some(finds)),
     };
 }
 
-// The spans the other columns' filters hide, in no order.
-function othersHide(sheet: Sheet, col: number): Span[] {
-    return [...sheet.records('filterColumn').values()].flatMap(({ column, rows }) => (column === col ? [] : rows));
+// The days as Excel's tree reads them: 2024 > August > 5.
+export function dateTree(days: readonly FilterDay[]): FilterDateNode[] {
+    return [...Map.groupBy(days, ({ key }) => key.slice(0, -6))].map(([year, inYear]) => ({
+        key: year,
+        text: year,
+        days: inYear,
+        children: [...Map.groupBy(inYear, ({ key }) => key.slice(0, -3))].map(([month, inMonth]) => ({
+            key: month,
+            text: inMonth[0].month,
+            days: inMonth,
+            children: inMonth.map((day) => ({
+                key: day.key,
+                text: String(Number(day.key.slice(-2))),
+                days: [day],
+                children: [],
+            })),
+        })),
+    }));
 }
 
-export type FilterColor = {
-    color: string;
-    checked: boolean;
-    rows: number[];
-};
-
-export const SLOW_RULE_FILTER = 'The colors of this column are still being worked out.';
+// The rows an Apply hides, from what the user ticked or unticked by the entries' keys. A row can be in two entries, its
+// fill's and its text color's: one unticked hides it, else one ticked shows it, else it stays as it is now.
+export function rowsToHide(
+    entries: readonly FilterEntry[],
+    hiddenNow: readonly number[],
+    changed: ReadonlyMap<string, boolean>,
+): number[] {
+    const rowsAt = (tick: boolean) =>
+        new Set(entries.flatMap(({ key, rows }) => (changed.get(key) === tick ? rows : [])));
+    return [...rowsAt(false).union(new Set(hiddenNow).difference(rowsAt(true)))];
+}
 
 // Whether the column's own filter hides a row, asked for rows in ascending order: its spans, ascending too, are walked
 // beside them, so a forged span of a million rows costs no more than one of a row.
@@ -306,24 +273,30 @@ function ownFilterHides(sheet: Sheet, col: number): (row: number) => boolean {
     };
 }
 
+export type FilterColor = FilterEntry & { color: string };
+
+export const SLOW_RULE_FILTER = 'The colors of this column are still being worked out. Try again in a moment.';
+
 // The cell and text colors a column's rows show, those of conditional formats and number formats included. A formula rule
-// still waiting for answers makes the column `late`: a row with no answer would filter wrongly.
+// still waiting for answers makes the column `late`: a row with no answer would filter wrongly. `hidden` is as for values.
 export function getFilterColumnColors(ctx: RuleView, col: number, startRow: number, endRow: number) {
     const bgMap = new Map<string, FilterColor>();
     const fcMap = new Map<string, FilterColor>();
+    const hidden: number[] = [];
 
     const read: RuleRead = { late: false };
     const cfCompute = conditionalStyles(ctx, [[startRow + 1, col, endRow, col]], read);
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (sheet == null || read.late) return { bgColors: [], fcColors: [], late: read.late };
+    if (sheet == null || read.late) return { bgColors: [], fcColors: [], hidden, late: read.late };
 
     const hiddenByOwn = ownFilterHides(sheet, col);
-    for (let r = startRow + 1; r <= endRow; r += 1) {
+    for (const r of rowsInView(sheet, col, startRow, endRow)) {
         const look = withRuleLook(sheet.look(r, col), checkCF(r, col, cfCompute));
-        const hidden = hiddenByOwn(r);
-        addColor(bgMap, look.bg ?? '#ffffff', r, hidden);
+        const hides = hiddenByOwn(r);
+        if (hides) hidden.push(r);
+        addColor(bgMap, 'fill', look.bg ?? '#ffffff', r, hides);
         if (!isRealNull(scalarText(sheet, r, col))) {
-            addColor(fcMap, textColor(look, sheet.value(r, col)) || DEFAULT_TEXT_COLOR, r, hidden);
+            addColor(fcMap, 'text', textColor(look, sheet.value(r, col)) || DEFAULT_TEXT_COLOR, r, hides);
         }
     }
     const bgColors = [...bgMap.values()];
@@ -331,19 +304,22 @@ export function getFilterColumnColors(ctx: RuleView, col: number, startRow: numb
     return {
         bgColors: bgColors.length < 2 ? [] : bgColors,
         fcColors: fcColors.length < 2 ? [] : fcColors,
+        hidden,
         late: false,
     };
 }
 
-function addColor(colors: Map<string, FilterColor>, shown: string, row: number, hidden: boolean) {
+function addColor(
+    colors: Map<string, FilterColor>,
+    kind: 'fill' | 'text',
+    shown: string,
+    row: number,
+    hidden: boolean,
+) {
     const color = toHexColor(shown);
-    const listed = colors.get(color);
-    if (listed) {
-        listed.rows.push(row);
-        if (hidden) listed.checked = false;
-    } else {
-        colors.set(color, { color, checked: !hidden, rows: [row] });
-    }
+    const entry = colors.get(color) ?? { key: `${kind} ${color}`, color, rows: [], tick: !hidden };
+    colors.set(color, entry);
+    addRow(entry, row, hidden);
 }
 
 // A color as six-digit hex in small letters, so one color written as rgb(), #rgb or #RRGGBB lists once.

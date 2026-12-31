@@ -2,11 +2,14 @@ import { describe, expect, test } from 'bun:test';
 import { occurrencesOf } from '@workspace/lib/calendar/calendar-utils';
 import type { CalendarEvent, RecurrenceScope } from '@workspace/lib/types/calendar';
 import type { Calendar } from '../../lib/calendar/calendar';
+import { editSeries } from '../../lib/calendar/series-edit';
 import type { CreateEventRequest, EventPatchRequest } from '../../lib/calendar/types';
+import { buildResource } from '../../lib/ical/ical-component';
 import { recurrenceKeyIn } from '../../lib/ical/wall-clock';
 import type { User } from '../../lib/user';
 import { defaultCalendarId, makeCalendar, putResource, resourceTextOf, storedEvents } from '../calendar-test-helpers';
 import { refusal, statusOf } from '../rejection-test-helpers';
+import { seriesMaster } from '../series-test-helpers';
 import { findOrFail } from '../wait-test-helpers';
 
 const TZ = 'Europe/Amsterdam';
@@ -556,6 +559,13 @@ describe('A rule kept on a series that moves to another day', () => {
         ['on two days of the month', 'FREQ=MONTHLY;BYMONTHDAY=1,15', ['01-15', '01-14T09'], 'all'],
         ['on the last day of the month', 'FREQ=MONTHLY;BYMONTHDAY=-1', ['01-31', '01-30T09'], 'all'],
         ['on the first and third Monday', 'FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1,3', ['01-18', '01-20T09'], 'all'],
+        [
+            'on the first and third Tuesday, with another end',
+            'FREQ=MONTHLY;BYDAY=1TU,3TU',
+            ['01-19', '01-20T09'],
+            'all',
+            'FREQ=MONTHLY;BYDAY=1TU,3TU;COUNT=9',
+        ],
         ['on every Monday of a month', 'FREQ=MONTHLY;INTERVAL=2;BYDAY=MO', ['01-04', '01-02T09'], 'all'],
         ['on a Monday of two months', 'FREQ=YEARLY;BYMONTH=1,2;BYDAY=MO;BYSETPOS=2', ['01-11', '01-13T09'], 'all'],
         ['on the 11th day of the year', 'FREQ=YEARLY;BYYEARDAY=11', ['01-11', '01-13T09'], 'all'],
@@ -571,6 +581,19 @@ describe('A rule kept on a series that moves to another day', () => {
             message: 'This event repeats on fixed days. To move them, change how it repeats.',
         });
         expect(storedEvents(o.calendar, o.calendarId).map((row) => row.etag)).toEqual([etag]);
+    });
+
+    test('a move that leaves the kept rule no date before its end is refused and writes nothing', async () => {
+        const o = await organizer();
+        const { id } = await importedSeries(o, 'FREQ=DAILY;BYMONTH=1;UNTIL=20270131T100000Z', []);
+        const before = await files(o, '');
+        const typed = { startTime: new Date('2027-02-01T09:00:00Z'), endTime: new Date('2027-02-01T10:00:00Z') };
+        const save = update(o, id, { scope: 'this-and-following', occurrence: '2027-01-20', ...typed });
+        expect(await refusal(save)).toEqual({
+            status: 400,
+            message: "The event can't stop repeating before it starts",
+        });
+        expect(await files(o, '')).toEqual(before);
     });
 
     // Monday to Friday from 4 January, 10:00 to 11:00 in Amsterdam unless the row says else.
@@ -1184,12 +1207,37 @@ describe('A rule picked on one date of a series', () => {
         expect((await days(o)).slice(-3)).toEqual(['2027-01-07', '2027-01-09', '2027-01-11']);
     });
 
-    // The calendar shows no repeats of a rule with this many dates, so it has no end to refuse.
-    test('a rule with more dates than a series may have is no refusal', async () => {
+    test.each<[string, string, RecurrenceScope]>([
+        ['that takes too many days to count', 'FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=3000', 'all'],
+        ['that names no day', 'FREQ=WEEKLY;BYDAY=TH;BYSETPOS=2', 'this-and-following'],
+        ['with the same days, too many times', 'FREQ=WEEKLY;BYDAY=MO;COUNT=3651', 'all'],
+    ])('a rule %s is refused and writes nothing', async (_, rrule, scope) => {
         const o = await organizer();
-        const { id } = await series(o);
-        const saved = await update(o, id, { scope: 'all', occurrence: '2027-01-18', rrule: 'FREQ=DAILY;COUNT=5000' });
-        expect(saved.rrule).toBeNull();
+        const { id, etag } = await series(o);
+        expect(await refusal(update(o, id, { scope, occurrence: '2027-01-18', rrule }))).toEqual({
+            status: 400,
+            message: "This event can't repeat like that. Repeat it fewer times or on other days.",
+        });
+        expect(storedEvents(o.calendar, o.calendarId).map((row) => row.etag)).toEqual([etag]);
+    });
+
+    // No write stores such a series any more, so it is handed to the edit as its row reads.
+    test('a rule an older version stored past the limits still takes a new time, but no other day', () => {
+        const old = seriesMaster({
+            startTime: new Date('2027-01-04T09:00:00Z'),
+            endTime: new Date('2027-01-04T10:00:00Z'),
+            allDay: false,
+            rrule: 'FREQ=DAILY;COUNT=5000',
+            timezone: TZ,
+        });
+        const ctx = { now: new Date(0), actorIsOrganizer: true };
+        const startAt = (startTime: Date) => {
+            const typed = { startTime, rrule: old.rrule };
+            return editSeries(buildResource([old]), { master: old, dates: [] }, 'all', null, typed, ctx);
+        };
+        const startTime = new Date('2027-01-04T10:00:00Z');
+        expect(startAt(startTime).edits?.get(null)).toMatchObject({ patch: { startTime } });
+        expect(() => startAt(new Date('2027-01-05T09:00:00Z'))).toThrow('This event repeats on fixed days.');
     });
 
     // Daily since 1995 is more dates than an edit works out, so it may count only those near the edited ones.
@@ -1217,6 +1265,43 @@ describe('A rule picked on one date of a series', () => {
         await remove(o, id, 'this', '2027-01-25');
         const typed = { startTime: new Date('2027-01-12T09:00:00Z'), endTime: new Date('2027-01-12T10:00:00Z') };
         await update(o, id, { scope: 'all', occurrence: '2027-01-11', ...typed, rrule: `FREQ=WEEKLY;BYDAY=TU${end}` });
+        expect(await shown(o)).toEqual(['01-05T09:00 Weekly', '01-12T09:00 Weekly', '01-19T09:00 Renamed']);
+    });
+
+    // A rule that names no day repeats on its start's, so the day it means moves with the series.
+    test.each<[string, string, RecurrenceScope, string[], string]>([
+        ['monthly', 'FREQ=MONTHLY', 'all', ['2027-01-24', '2027-02-24', '2027-02-26', '2027-04-24'], '2027-04-26'],
+        [
+            'monthly, and the dates after it',
+            'FREQ=MONTHLY',
+            'this-and-following',
+            ['2027-01-24', '2027-02-24', '2027-02-26', '2027-04-24'],
+            '2027-04-26',
+        ],
+        ['yearly', 'FREQ=YEARLY', 'all', ['2027-01-24', '2028-01-24', '2028-01-26', '2029-01-24'], '2029-01-26'],
+    ])('a rule that names no day, sent with another end, takes the edits along: %s', async (...row) => {
+        const [, rule, scope, [start, occurrence, moved, edited], expected] = row;
+        const o = await organizer();
+        const at = (day: string) => ({
+            startTime: new Date(`${day}T09:00:00Z`),
+            endTime: new Date(`${day}T10:00:00Z`),
+        });
+        const { id } = await series(o, { ...at(start), rrule: rule });
+        await update(o, id, { scope: 'this', occurrence: edited, title: 'Renamed' });
+        await update(o, id, { scope, occurrence, ...at(moved), rrule: `${rule};UNTIL=20291231` });
+        const renamed = findOrFail(storedEvents(o.calendar, o.calendarId), (event) => event.title === 'Renamed');
+        expect(renamed.recurrenceDate).toBe(expected);
+        const { startTime, rrule } = await master(o, renamed.uid);
+        expect([startTime.getUTCDate(), rrule]).toEqual([26, `${rule};UNTIL=20291231T225959Z`]);
+    });
+
+    test('"Weekly on Tuesday" takes a weekly series that names no day along to Tuesday', async () => {
+        const o = await organizer();
+        const { id } = await series(o, { rrule: 'FREQ=WEEKLY' });
+        await update(o, id, { scope: 'this', occurrence: '2027-01-18', title: 'Renamed' });
+        const typed = { startTime: new Date('2027-01-12T09:00:00Z'), endTime: new Date('2027-01-12T10:00:00Z') };
+        const rrule = 'FREQ=WEEKLY;BYDAY=TU;COUNT=3';
+        await update(o, id, { scope: 'all', occurrence: '2027-01-11', ...typed, rrule });
         expect(await shown(o)).toEqual(['01-05T09:00 Weekly', '01-12T09:00 Weekly', '01-19T09:00 Renamed']);
     });
 

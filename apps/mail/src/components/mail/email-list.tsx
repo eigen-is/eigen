@@ -1,7 +1,7 @@
 // Mail's message list and the search toolbar above it, which on a phone also holds Compose. The list draws the messages
 // of the open mailbox or search in a virtualized scroller and composes the shared list hooks: keyboard navigation,
-// selection, drag and one context menu for every row. The mail route owns the order and the keyboard cursor and passes
-// both in, so the shortcuts layer reads the same cursor.
+// selection, drag and one context menu for every row. The mail route owns the order and the selection with its cursor
+// and passes both in, so the shortcuts layer acts on the same row.
 
 import { MAILBOX_SENT } from '@workspace/lib/constants/mailboxes';
 import { formatDateTime } from '@workspace/lib/date';
@@ -73,8 +73,6 @@ type EmailListProps = {
     // The mail route holds these through useMailList, in the order they show.
     orderedEmails: EmailSummary[];
     selection: UseListSelectionReturn<EmailSummary>;
-    cursorIndex: number;
-    setCursorIndex: (index: number) => void;
     onRowClick: (emailId: string) => void;
     activeRowId?: string;
     // The list then neither takes nor reclaims the focus, or the arrows would switch conversations under a half-written
@@ -107,8 +105,6 @@ type EmailListProps = {
 export function EmailList({
     orderedEmails,
     selection,
-    cursorIndex,
-    setCursorIndex,
     isLoading,
     error,
     resetKey,
@@ -147,6 +143,7 @@ export function EmailList({
         resetKey,
     });
 
+    const cursorIndex = orderedEmails.findIndex((e) => e.id === selection.cursorId);
     // The cursor also moves outside the list's own key handler, such as by j and k in the shortcuts layer.
     useEffect(() => {
         if (cursorIndex >= 0) virtualizer.scrollToIndex(cursorIndex);
@@ -172,16 +169,15 @@ export function EmailList({
 
     // There is no onDelete: Delete and Backspace live in useMailShortcuts, which also covers an open conversation, and
     // the list only swallows the key.
-    const { handleKeyDown } = useKeyboardListNavigation({
+    const { selectedIndex, handleKeyDown } = useKeyboardListNavigation({
         items: orderedEmails,
+        activeId: activeRowId,
         getId: (e) => e.id,
         onSelect: onRowClick,
         containerRef: tableRef,
         selection,
         scrollToIndex: (index) => virtualizer.scrollToIndex(index),
         reclaimFocus: !isComposing,
-        cursorIndex,
-        onCursorChange: setCursorIndex,
         // The menu key opens the menu at the row, as a right-click would.
         onMenu: (email, _index, anchor) => openBelow(anchor, email),
     });
@@ -235,7 +231,7 @@ export function EmailList({
                                             // The open row gets the full active look, stripe and wash.
                                             isOpen && 'eigen-list-item-active',
                                             // The keyboard cursor on another row gets the stripe only.
-                                            !isOpen && cursorIndex === index && 'eigen-list-item-cursor',
+                                            !isOpen && selectedIndex === index && 'eigen-list-item-cursor',
                                             selection.isSelected(email.id) && 'eigen-list-item-selected',
                                         )}
                                         onClick={(e) => {
@@ -251,10 +247,7 @@ export function EmailList({
                                         {/* Both marks sit centered in the row's left gutter, so the text keeps the list's one left
                                         edge: the dot beside the sender, the arrow beside the subject. */}
                                         {!email.isRead && (
-                                            <span
-                                                aria-hidden
-                                                className="absolute left-0 top-3.5 flex w-(--app-gutter-x) justify-center"
-                                            >
+                                            <span className="absolute left-0 top-3.5 flex w-(--app-gutter-x) justify-center">
                                                 <UnreadDot className="static bg-(--app-current-color)" />
                                             </span>
                                         )}

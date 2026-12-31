@@ -1,7 +1,7 @@
 // shadcn's Progress on Radix: a horizontal bar that fills to a value from 0 to 100, such as an upload's
-// progress. Every caller names its bar for a screen reader, which reads the value as a percentage. A null
-// value draws an empty bar and gives no percentage, for progress nobody knows. indicatorClassName is our own
-// prop, so a caller can color the fill.
+// progress. Every caller names its bar for a screen reader, which reads the value as a percentage, or as the
+// text getValueLabel gives. A null value draws an empty bar and reads as no value, for progress nobody knows.
+// indicatorClassName is our own prop, so a caller can color the fill.
 
 import { cn } from '@workspace/ui/lib/utils';
 import { Progress as ProgressPrimitive } from 'radix-ui';

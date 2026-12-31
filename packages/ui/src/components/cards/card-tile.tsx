@@ -99,7 +99,8 @@ export function CardTile({
                         </div>
                     )}
                     {(unread || !!replyCount || !!attachmentCount || resolved || assignee) && (
-                        <p className="text-xs mt-2 flex items-center gap-2">
+                        // Without relative, the dot's hidden word escapes the list's scroll and scrolls the page.
+                        <p className="relative text-xs mt-2 flex items-center gap-2">
                             {unread && <UnreadDot className="static shrink-0" />}
                             {!!replyCount && (
                                 <span className="opacity-50">

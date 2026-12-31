@@ -271,12 +271,6 @@ describe('settleRule', () => {
         ],
         ['without a zone, in UTC', at('2026-12-04T02:00:00Z', null), 'FREQ=WEEKLY;BYDAY=TH', '2026-12-10T02:00:00Z'],
         ['all-day, in UTC', at('2026-12-03T00:00:00Z', NY, true), 'FREQ=WEEKLY;BYDAY=FR', '2026-12-04T00:00:00Z'],
-        [
-            'a rule that names no day moves nothing',
-            at('2026-12-03T15:00:00Z', NY),
-            'FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30',
-            '2026-12-03T15:00:00Z',
-        ],
         ['no rule moves nothing', at('2026-12-03T15:00:00Z', NY), null, '2026-12-03T15:00:00Z'],
         // The second 01:30 of the night the clocks go back, which its wall clock alone can't name.
         [

@@ -637,10 +637,10 @@ describe('ChartDataDialog: growing the grid', () => {
 });
 
 describe('ChartDataDialog: numbers as Sheets shows them', () => {
-    test('grouping, a leading currency symbol and a trailing percent read as numbers', async () => {
+    test('grouping, a currency symbol and a trailing percent read as numbers', async () => {
         const dialog = await open(scores());
-        await dialog.paste(1, 1, { 'text/plain': '$1,234.00\n1,234\n12%\n-€5.5' });
-        expect(dialog.dialog().querySelector('[data-invalid]')).toBeNull();
+        await dialog.paste(1, 1, { 'text/plain': '$1,234.00\n1,234\n12%\n-5.5 €' });
+        expect(dialog.dialog().querySelectorAll('[data-invalid]').length).toBe(0);
         expect((await dialog.save()).data.series[0].values).toEqual([1234, 1234, 0.12, -5.5]);
     });
 

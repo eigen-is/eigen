@@ -231,7 +231,7 @@ Siblings come from one surface, so a batch is all Drive items or all mail parts,
 
 ## The overlay picks its mode from the subject
 
-`PreviewProvider` stores the subject and its siblings and renders `FilePreview` (`packages/ui/src/components/drive/file-preview.tsx`), the body for the subject's mode and a footer of Open and the file's actions, inside the quick preview lightbox. `openPreview(subject, siblings?)` takes the siblings the side buttons and the arrow keys page through. A Drive listing passes its folder without the `attachment` flag, so the overlay never offers to copy a folder onto itself.
+`PreviewProvider` stores the subject and its siblings and renders `FilePreview` (`packages/ui/src/components/drive/file-preview.tsx`), the body for the subject's mode and a footer of Open and the file's actions, inside the quick preview lightbox. `openPreview(subject, siblings?)` takes the siblings the side buttons and the arrow keys page through. Only the overlay itself pages and closes: it is modal, so no row behind it can be picked while it is open. A listing in `DriveLayout` passes its rows in the order it draws them, so the next file is the next one on screen. It passes them without the `attachment` flag, so the overlay never offers to copy a folder onto itself.
 
 `getPreviewMode(subject)` runs the text gate of [§ Loose bytes preview as what their name says](#loose-bytes-preview-as-what-their-name-says) on the client. An image needs a mount to be resized, so only a Drive image uses `/preview`. A mail image shows its original bytes, which makes it an image only for a mime in `BROWSER_IMAGE_MIMES`. A HEIC part gets the file card rather than a broken box.
 
@@ -253,7 +253,7 @@ The content fills the screen, so a click on the dark backdrop lands inside the d
 
 Escape is Radix's. All four arrow keys page, and Space closes the way it opened, like Finder's Quick Look. These listen on the document, and they act only when the key's target is inside the overlay. A layer open above the overlay holds the focus, so a key pressed in it is that layer's. A layer dismisses itself on the capture phase of the same keydown the overlay hears on the bubble, so whether a layer is open says nothing about the key in hand: where it was pressed does.
 
-Space on a focused button inside the overlay presses it: the hotkey library leaves a button its own keys. A focused film or sound keeps every key: an arrow seeks it and Space plays it. The overlay therefore registers its keys with `preventDefault: false` and prevents the default itself, because the library would do that before the callback can tell where the key was pressed. A focused Chrome `<audio controls>` swallows every keydown, so while it has focus the X button is the only way out.
+Space on a focused button inside the overlay presses it: the hotkey library leaves a button its own keys. The side button at the end of a group is `aria-disabled` rather than `disabled`, which would drop the focus to the page and leave the keys with no target inside the overlay. A focused film or sound keeps every key: an arrow seeks it and Space plays it. The overlay therefore registers its keys with `preventDefault: false` and prevents the default itself, because the library would do that before the callback can tell where the key was pressed. A focused Chrome `<audio controls>` swallows every keydown, so while it has focus the X button is the only way out.
 
 ## One hook wires every attachment chip to the menu
 

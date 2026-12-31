@@ -66,7 +66,7 @@ const subjectsOf = (ownerId: string): FileSubject[] =>
     }));
 const subjects = subjectsOf('owner-1');
 
-const preview = { openPreview: () => {}, updatePreview: () => {}, closePreview: () => {}, isPreviewOpen: false };
+const preview = { openPreview: () => {} };
 let openPicker: (subjects: FileSubject[]) => void = () => {};
 
 function Runner() {

@@ -129,7 +129,7 @@ On a phone ([MOBILE.md](MOBILE.md)) a `ColumnLayout` with a `mobileColumn` rende
 
 ## The sidebar is a rail on a tablet and a column on a phone
 
-`AppShell`'s `sidebar` prop is a node or a function of `SidebarProps`, whose `condensed` is true on a tablet's rail. On a phone the sidebar replaces `<main>` as the one visible column, and `<main>` is hidden with CSS rather than unmounted, so an editor keeps its collab state and a list its scroll.
+`AppShell`'s `sidebar` prop is a node or a function of `SidebarProps`, whose `condensed` is true on a tablet's rail. A row on the rail hides its label from sight only (`sr-only`), so a screen reader still reads it. A section there shows no title, and its button if it has one. On a phone the sidebar replaces `<main>` as the one visible column, and `<main>` is hidden with CSS rather than unmounted, so an editor keeps its collab state and a list its scroll.
 
 **The colored button at the top of an app's sidebar is also the last one in the bar above its list on a phone**, where the sidebar is a page away: Compose in Mail, Create event in Calendar, Create contact in Contacts, New in Drive and the file apps. Both are `PrimaryActionButton`, in the bar and on the rail `condensed` to its +. The bar leaves it out in a view it can't create in, such as Shared with me or a team's members. Chat has none, because its bar on a phone belongs to the open chat.
 
@@ -374,7 +374,19 @@ Each list owns its rendering and composes the hooks in `packages/ui/src/hooks/`:
 
 A long list draws only the rows near the view through `useListVirtualizer`: it holds the scroller's virtualizer, the spacer and each row wrapper's `data-index`, measure ref and offset, and the list passes its `scrollToIndex` to `useKeyboardListNavigation`, which every list must. The list gives each row a height estimate and the key its measured height is kept under: a row whose height depends on its place, such as `PersonList`'s first row of a letter, which carries the letter's header, puts that in its key, so a new sort or search measures it again. The menu key finds its row by that `data-index`, and in a grid the tile by its column. A new `resetKey`, such as another mailbox or search, scrolls the list back to the top once the new rows are drawn. Drive's table, Mail's list and `PersonList` use it; Drive's grid keeps its own virtualizer, since its virtual rows are rows of tiles.
 
-**A list's Esc clears a selection of two or more rows and does nothing else.** With one row selected, which is the open one, `useKeyboardListNavigation` leaves the key alone and calls no `preventDefault`, so the detail column beside the list closes on it. In Drive the open row is the one selected row too, so Esc closes its detail.
+**A list's Esc clears a selection of two or more rows and does nothing else.** The cursor goes with it, so the keys go on from the open row. With one row selected, which is the open one, `useKeyboardListNavigation` leaves the key alone and calls no `preventDefault`, so the detail column beside the list closes on it. In Drive the open row is the one selected row too, so Esc closes its detail. In Drive the closed row stays selected, and in Mail it keeps only the cursor, so in both the arrows go on from it. Contacts and Admin's users table drop the selection and the cursor with the detail (`openId` of `useListSelection`), so there Down starts at the first row.
+
+Accepted: with nothing open, Down after such an Esc starts at the first row, not at the last one touched, because a cursor that stayed would let Delete take a row the user just let go of.
+
+**The keys act on the row touched last, which has the stripe.** The open row keeps a stripe of its own, so two rows can show one. That row is the cursor: a click, a Cmd-click that selects, a Shift-click, a right-click, ⋮, a key or a drag of an unselected row moves it, and it lives in `useListSelection` beside the selection, so the two can't drift apart. A row Cmd-clicked off drops it, and the anchor of a Shift range with it. It is an id, so it stays on its row through a refetch or a new sort. `currentRowIndex` picks the one row that Enter, Space, the menu key and the arrows start from: the cursor's, else the topmost selected one, such as after ⌘A in a fresh list or a Cmd-click off, else the open one, such as after Esc or after the right-clicked row went to the Trash. A Shift range without an anchor starts from that topmost selected row too. Delete acts on the selected rows, else on that same row, which is then the open one. Mail's Delete takes the open message first, unless other messages are selected.
+
+**A row that opens becomes the selection, whoever opens it**, such as a link or the browser's back button, so Delete never takes a row selected before it. Drive's controller and `openId` select it. An account in Admin that can't join a team can't be selected, so it only takes the cursor when it opens, and a Shift- or Cmd-click on it does nothing.
+
+**Mail differs: a message a link or the back button opens empties the selection it isn't part of, but isn't selected itself.** That happens once, as it opens, also when the list hasn't loaded it, so a next page or a cleared search that brings its row leaves the selection alone. It takes the cursor and keeps it once it closes, also when the list lacks it, so J then starts at the first row and Delete takes no row let go of before. A new draft opens no message when its first save gives it an id: the selection and the cursor stay, so J goes on from its place once the draft closes. A message that closes as the only selected row is let go, since a selection wins over the cursor and Delete would take it wherever J went. The cursor stays, and so does a selection the user built.
+
+**Mail's J and K move the cursor without selecting**, so there a row can have the stripe alone. X keeps the cursor on its row, so a second X lets the message go and J goes on from there. A key that archives, deletes or reports the selection leaves the cursor on its row too, or on a neighbor when that row was selected. Mail's shortcuts read `currentRowIndex` too.
+
+Accepted: in Mail, Delete takes the row that has only the stripe, with nothing open or selected, such as the message just closed or the one J went to, because J is how someone on the keyboard picks a message, and Undo brings it back.
 
 A row's state is a class in `globals.css`, painted in the current app's color:
 
@@ -382,13 +394,13 @@ A row's state is a class in `globals.css`, painted in the current app's color:
 |---|---|---|
 | `eigen-list-item` | every row, at rest and under the pointer | on hover the sidebar's grey (`--muted`), with no stripe and no app color, so it never reads as the open row; no transition, since a fade makes a moving pointer feel slow |
 | `eigen-list-item-active` | the open row | stripe and wash |
-| `eigen-list-item-cursor` | the keyboard cursor on another row | stripe only, so it reads apart from the open row |
+| `eigen-list-item-cursor` | the row the keys act on, when it isn't the open one | stripe, and the wash only when it is selected too |
 | `eigen-list-item-selected` | multi-selected | wash |
 | `eigen-tile-active`, `eigen-tile-selected` | the open or a multi-selected grid tile | a full border, because the wash would cover only a tile's label strip |
 | `eigen-tile` | every grid tile | on hover a fainter app-color border |
-| `eigen-tile-cursor` | the keyboard cursor on a grid tile | the row cursor's stripe on the tile's left edge, drawn over the thumbnail |
+| `eigen-tile-cursor` | the grid tile the keys act on | the row cursor's stripe on the tile's left edge, drawn over the thumbnail |
 
-A row or tile takes every class that holds, so a selected tile under the cursor shows the border and the stripe, and an open or selected one keeps its look under the pointer. A right-click or ⋮ selects its row without opening it, so the open row keeps its look.
+A row or tile takes every class that holds, so a selected tile under the cursor shows the border and the stripe, and an open or selected one keeps its look under the pointer. A right-click or ⋮ selects its row without opening it, so that row gets the stripe and the wash, and the open row keeps its look.
 
 The weekdays in Calendar's Custom recurrence, one joined `ToggleGroup`, show a picked day the same way, with the tile's full border and the row's wash (the owner, 23 Dec 2026). A solid fill would compete with the dialog's Done.
 

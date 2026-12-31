@@ -389,7 +389,7 @@ test('a custom repeat goes out with the event, and Enter and Done in its dialog 
     expect(onOpenChange).not.toHaveBeenCalled();
 
     await create();
-    expect(createEvent.mutateAsync.mock.calls[0]?.[0].rrule).toBe('FREQ=WEEKLY;INTERVAL=2;BYDAY=FR');
+    expect(createEvent.mutateAsync.mock.calls[0]?.[0].rrule).toBe('FREQ=WEEKLY;BYDAY=FR;INTERVAL=2');
 });
 
 test('closing and reopening starts empty', async () => {

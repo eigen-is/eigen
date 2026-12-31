@@ -63,7 +63,7 @@ export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
                 )}
 
                 {teamChats.length > 0 && (
-                    <SidebarSection condensed={condensed} title={condensed ? undefined : 'Team chats'}>
+                    <SidebarSection condensed={condensed} title="Team chats">
                         {teamChats.map((chat) => (
                             <ChatItem
                                 key={chat.id}
@@ -76,7 +76,7 @@ export function ChatSidebar({ condensed = false }: ChatSidebarProps) {
                 )}
 
                 {/* A guest has no storage of their own. */}
-                {!isGuest && <StorageUsage className="mt-auto" condensed={condensed} onlyWhenNearlyFull />}
+                {!isGuest && <StorageUsage budget="drive" condensed={condensed} onlyWhenNearlyFull />}
             </SidebarBody>
 
             {!isGuest && (
