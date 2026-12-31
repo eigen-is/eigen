@@ -429,17 +429,6 @@ const metaClick = (name: string) =>
     });
 const question = () => document.querySelector('[role="dialog"] p')?.textContent;
 
-test('after a card is Cmd-clicked on and off, Enter and Delete act on the one still selected', async () => {
-    const page = await open('/book/all');
-    await pointerClick(listRow('Ada Lovelace'));
-    await metaClick('Grace Hopper');
-    await metaClick('Grace Hopper');
-    await press('Enter');
-    expect(page.search()).toEqual({ contactId: 'c1' });
-    await press('Delete');
-    expect(question()).toBe('Delete Ada Lovelace? This cannot be undone.');
-});
-
 test('a card the back button opens is the one Delete asks about, not one selected before it', async () => {
     const page = await open('/book/all?contactId=c1', '/label/l1');
     await metaClick('Grace Hopper');

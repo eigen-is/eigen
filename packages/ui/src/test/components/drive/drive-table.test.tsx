@@ -194,6 +194,41 @@ test('Shift and an arrow go on from the row a Shift-click ended on', async () =>
     expect(listing.calls).toEqual(['open:a', 'trash:a,b,c,d']);
 });
 
+test.each<[string, (listing: Awaited<ReturnType<typeof renderListing>>) => Promise<void>, string[]]>([
+    [
+        'the file still selected after another is Cmd-clicked off',
+        async ({ click }) => {
+            await click('c', { metaKey: true });
+            await click('e', { metaKey: true });
+            await click('e', { metaKey: true });
+        },
+        ['cd', 'cde', 'cd', 'c', 'bc'],
+    ],
+    [
+        'the first file after everything is selected',
+        ({ press }) => press('a', { ctrlKey: true, code: 'KeyA' }),
+        ['ab', 'abc', 'ab', 'a', 'a'],
+    ],
+])('Shift and the arrows range from %s', async (_, select, ranges) => {
+    const listing = await renderListing();
+    await select(listing);
+    const seen: string[] = [];
+    for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp', 'ArrowUp', 'ArrowUp']) {
+        await listing.press(key, { shiftKey: true });
+        seen.push(listing.selected());
+    }
+    expect(seen).toEqual(ranges);
+});
+
+test('a Shift-click ranges from the file still selected after another is Cmd-clicked off', async () => {
+    const listing = await renderListing();
+    await listing.click('b', { metaKey: true });
+    await listing.click('e', { metaKey: true });
+    await listing.click('e', { metaKey: true });
+    await listing.click('d', { shiftKey: true });
+    expect(listing.selected()).toBe('bcd');
+});
+
 test('once the right-clicked file is in the Trash, the keys go on from the open one', async () => {
     const listing = await renderListing();
     await listing.click('d');

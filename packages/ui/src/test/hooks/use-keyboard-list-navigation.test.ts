@@ -51,11 +51,8 @@ async function keydown(target: Element, key: string, init: KeyboardEventInit = {
     return event;
 }
 
-// A list with one row that holds a ⋮ button, and a field portaled out of it to the body, the way a dialog opened from a row's menu sits in
-// the list's React tree but not in its DOM. The row at startIndex is open, so the cursor starts there; -1 is the state
-// every list starts in. A move opens nothing, as in Drive with no row open. Each callback is
-// recorded as `kind:id`. The list sits on a background with a menu of its own, as Drive's does, and its row opens its
-// own menu on a right-click.
+// A list whose row at startIndex is open, on a background with a menu of its own, as Drive's is. A field portals out of
+// the list to the body, as a dialog opened from a row's menu does. Each callback is recorded as `kind:id`.
 async function mountList(
     startIndex: number,
     selection?: UseListSelectionReturn<Row>,

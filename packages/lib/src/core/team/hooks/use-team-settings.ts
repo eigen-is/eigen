@@ -37,9 +37,8 @@ export function useTeamSettings(teamId: string) {
     });
 }
 
-// The writes go one after another, so a refusal stops the rest and leaves the form open. Each is idempotent, so a
-// retry sends them again, less the name once the renamed team has reloaded. The address goes first: it is the one an
-// admin may find taken.
+// The writes go one after another, so a refusal stops the rest and leaves the form open, and a retry can send them all
+// again. The address goes first: it is the one an admin may find taken.
 export function useSaveTeamSettings(teamId: string, organizationId: string) {
     const queryClient = useQueryClient();
     const ownerId = teamOwnerId(teamId);

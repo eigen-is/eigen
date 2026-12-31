@@ -23,8 +23,8 @@ type UseKeyboardListNavigationOptions<T> = {
     onSelect: (id: string) => void;
     onQuickLook?: (id: string) => void;
     containerRef: RefObject<HTMLElement | null>;
-    // Gets the selected rows, else the open one.
-    onDelete?: (items: T[]) => void;
+    // Gets the selected rows, else the row the keys act on.
+    onDelete?: (items: readonly T[]) => void;
     // Shift+F10 and the ContextMenu key call this for the row Enter would open, so the list opens that row's menu at
     // anchor, as its ⋮ button would. The anchor is the row, a grid's tile, or the list when neither is drawn.
     onMenu?: (item: T, index: number, anchor: HTMLElement) => void;
@@ -160,7 +160,9 @@ export function useKeyboardListNavigation<T>({
         // list too: Enter in its field would open the row. Only a key pressed inside the list's own DOM is the list's.
         if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
         if (items.length === 0) return;
-        const onControl = e.target instanceof Element && e.target.closest(OWNS_ENTER_AND_SPACE) !== null;
+        const control = e.target instanceof Element ? e.target.closest(OWNS_ENTER_AND_SPACE) : null;
+        // A row that is itself a button, as in Admin's tables, is no control in a row: the list's keys act on it.
+        const onControl = control !== null && !control.hasAttribute('data-index');
         if (onControl && (e.key === 'Enter' || e.key === ' ')) return;
 
         if (selection && matchesKeyboardEvent(e.nativeEvent, SELECT_ALL_HOTKEY)) {
@@ -179,7 +181,7 @@ export function useKeyboardListNavigation<T>({
         // After a row's menu closes, the focus is back on that row's ⋮ button, where Enter opens the menu again. A
         // key that moves the cursor hands the focus back to the list, so the next Enter opens the cursor's row.
         const leaveControl = () => {
-            if (onControl) containerRef.current?.focus({ preventScroll: true });
+            if (control) containerRef.current?.focus({ preventScroll: true });
         };
 
         const moveTo = (index: number) => {

@@ -1037,6 +1037,59 @@ test('Delete takes the message the back button opened, not the one selected befo
     expect(movedIds).toEqual([['x1']]);
 });
 
+// The folder's list as a refetch or the next page brings it.
+const listFull = (emails: Email[]) => {
+    LISTS.full = emails;
+    return arrive([...MAILBOXES, mailboxRow('full')]);
+};
+
+test.each([
+    ['the next page brings', () => listFull(MIXED.slice(0, 2)), () => listFull(MIXED)],
+    [
+        'a cleared search brings back',
+        async () => {
+            searchState.hits = MIXED.slice(0, 2);
+            await typeSearch('read');
+            await waitUntil(() => row(2) === undefined, 'the search to hide the open message');
+        },
+        async () => {
+            await typeSearch('');
+            await waitUntil(() => row(2) !== undefined, 'the list to come back');
+        },
+    ],
+])('a selection stays when %s the open message, and Delete takes the selection', async (_, hide, show) => {
+    movedIds.length = 0;
+    await listFull(MIXED);
+    await open(`/${ME}/full?mailId=x3`);
+    await hide();
+    await metaClickRow(0);
+    await metaClickRow(1);
+    await show();
+    expect(selectedSubjects()).toEqual(['Read', 'Unread']);
+    await press('Delete', false, messageList());
+    expect(movedIds).toEqual([['x1', 'x2']]);
+});
+
+test('Delete takes a message a link opened that the list lacks, not the one selected before it', async () => {
+    movedIds.length = 0;
+    const page = await open(`/${ME}/mixed`);
+    await rightClickRow(2);
+    await settle(() => page.router.navigate({ to: '.', search: { mailId: 'a1' } }));
+    expect(selectedSubjects()).toEqual([]);
+    await press('Delete', false, messageList());
+    expect(movedIds).toEqual([['a1']]);
+});
+
+test('j goes on from a message a link opened before the list loaded, once it closes', async () => {
+    settings.keyboardShortcuts = true;
+    await listFull([]);
+    const page = await open(`/${ME}/full?mailId=x2`);
+    await listFull(MIXED);
+    await settle(() => page.router.navigate({ to: '.', search: {} }));
+    await press('j');
+    expect(cursorSubject()).toBe('Starred');
+});
+
 const cursorSubject = () => MIXED.find(({ subject }) => cursorRow()?.textContent?.includes(subject))?.subject;
 // Esc closes the menu the right-click opened, and the row stays selected.
 const rightClickRow = async (index: number) => {

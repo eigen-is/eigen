@@ -27,16 +27,16 @@ export function useMailList({ emails, activeId }: UseMailListOptions): UseMailLi
 
     const selection = useListSelection({ items: orderedEmails, getId: (e) => e.id });
 
-    // Only a row that newly opens takes the cursor, so j and k move freely while one stays open. A message the list
-    // doesn't have, such as a new draft, leaves the cursor and the selection alone.
-    const openRowId = orderedEmails.find((e) => e.id === activeId)?.id;
+    // Runs as a message opens, not as the list changes, so j and k move freely while one stays open. One the list lacks,
+    // such as a new draft, leaves the cursor on the row that has it, so j goes on from there.
     const onOpen = useEffectEvent((id: string) => {
+        const listed = orderedEmails.some((e) => e.id === id);
         if (!selection.isSelected(id)) selection.clearSelection();
-        selection.setCursor(id);
+        selection.setCursor(listed ? id : (selection.cursorId ?? id));
     });
     useEffect(() => {
-        if (openRowId) onOpen(openRowId);
-    }, [openRowId]);
+        if (activeId) onOpen(activeId);
+    }, [activeId]);
 
     return { orderedEmails, selection };
 }

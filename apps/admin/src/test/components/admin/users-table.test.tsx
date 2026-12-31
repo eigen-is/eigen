@@ -199,6 +199,26 @@ test('a Cmd-click on an account outside the organization opens nothing and leave
     expect(opened).toEqual([U1]);
 });
 
+test('Enter and Space on the row Cmd-clicked off open the user still selected, and a column header keeps them', async () => {
+    const opened: string[] = [];
+    const table = await renderTable({ onRowClick: (id) => opened.push(id) });
+    const [adaRow, graceRow] = table.querySelectorAll('button.eigen-list-item');
+    for (const row of [adaRow, graceRow, graceRow]) {
+        await act(async () => row.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })));
+    }
+    // Returns whether the list took the key, so the browser doesn't click the button that has the focus.
+    const taken = async (target: Element | null | undefined, key: string) => {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        await act(async () => void target?.dispatchEvent(event));
+        return event.defaultPrevented;
+    };
+    expect([await taken(graceRow, 'Enter'), await taken(graceRow, ' ')]).toEqual([true, true]);
+    expect(opened).toEqual([U1, U1]);
+    const header = [...table.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Email');
+    expect([await taken(header, 'Enter'), await taken(header, ' ')]).toEqual([false, false]);
+    expect(opened).toEqual([U1, U1]);
+});
+
 test('an account a link opens takes the cursor from the members selected before it', async () => {
     const opened: string[] = [];
     let openAccount = (_id: string) => {};

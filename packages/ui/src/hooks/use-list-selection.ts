@@ -1,6 +1,6 @@
 // The selection of a list of rows, such as files, emails or people: a click selects one row, a
 // Shift-click a range from the anchor and a Cmd- or Ctrl-click toggles one. It also holds the cursor,
-// the row touched last, where the keys start, and a row that leaves the selection takes it along. The
+// the row touched last, where the keys start, which a Cmd-click off or a cleared selection drops. The
 // list draws the selected rows and its context menu, drag and keyboard act on them.
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
@@ -16,7 +16,7 @@ type UseListSelectionOptions<T> = {
 export type UseListSelectionReturn<T> = {
     selectedIds: ReadonlySet<string>;
     isSelected: (id: string) => boolean;
-    selectedItems: T[];
+    selectedItems: readonly T[];
     selectedCount: number;
     hasSelection: boolean;
     select: (id: string) => void;
@@ -50,7 +50,7 @@ export function useListSelection<T>({ items, getId, openId }: UseListSelectionOp
             if (!removed) next.add(id);
             setSelectedIds(next);
             setCursor(removed ? null : id);
-            anchorRef.current = id;
+            anchorRef.current = removed ? null : id;
         },
         [selectedIds],
     );
@@ -61,11 +61,14 @@ export function useListSelection<T>({ items, getId, openId }: UseListSelectionOp
             const toIndex = items.findIndex((i) => getId(i) === toId);
             // A row that can't be selected, such as an account outside the organization, takes the cursor only.
             if (toIndex === -1) return;
-            const anchorIndex = items.findIndex((i) => getId(i) === anchorRef.current);
+            const listedAnchor = items.findIndex((i) => getId(i) === anchorRef.current);
+            // Without an anchor, the topmost selected row has the stripe, so the range starts there.
+            const anchorIndex = listedAnchor >= 0 ? listedAnchor : items.findIndex((i) => selectedIds.has(getId(i)));
             if (anchorIndex === -1) {
                 select(toId);
                 return;
             }
+            anchorRef.current = getId(items[anchorIndex]);
 
             const start = Math.min(anchorIndex, toIndex);
             const end = Math.max(anchorIndex, toIndex);
@@ -75,7 +78,7 @@ export function useListSelection<T>({ items, getId, openId }: UseListSelectionOp
             }
             setSelectedIds(ids);
         },
-        [items, getId, select],
+        [items, getId, select, selectedIds],
     );
 
     const selectAll = useCallback(() => {

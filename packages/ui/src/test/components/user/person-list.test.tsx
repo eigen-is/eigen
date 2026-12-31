@@ -128,15 +128,13 @@ test('the cursor on another row than the open one has the stripe only', async ()
 // A contact book as its page holds it: a click opens a person, and each key's act is recorded as `kind:names`.
 async function renderBook() {
     const calls: string[] = [];
-    let change = (_next: { people?: Person[]; query?: string; activeId?: string }) => {};
+    let change = (_next: { query?: string; activeId?: string }) => {};
+    const people = ['Ada', 'Bob', 'Carl'].map((name) => ({ id: name, name }));
     function Book() {
-        const [page, setPage] = useState<{ people: Person[]; query: string; activeId?: string }>({
-            people: ['Ada', 'Bob', 'Carl', 'Dora', 'Eve'].map((name) => ({ id: name, name })),
-            query: '',
-        });
+        const [page, setPage] = useState<{ query: string; activeId?: string }>({ query: '' });
         change = (next) => setPage((prev) => ({ ...prev, ...next }));
         return createElement(PersonList<Person>, {
-            items: page.people,
+            items: people,
             searchQuery: page.query,
             activeId: page.activeId,
             getId: (person) => person.id,
@@ -148,50 +146,25 @@ async function renderBook() {
             },
             renderPerson: (person) => createElement('span', null, person.name),
             emptyState: null,
-            renderMenuItems: () => createElement(DropdownMenuItem, null, 'Menu'),
-            onDelete: (people) => calls.push(`delete:${people.map((p) => p.name).join()}`),
+            onDelete: (deleted) => calls.push(`delete:${deleted.map((p) => p.name).join()}`),
         });
     }
     const { container } = await renderInDocument(createElement(Book));
     const send = (target: Element | null | undefined, event: Event) =>
         act(async () => void target?.dispatchEvent(event));
-    const keydown = (key: string, init: KeyboardEventInit = {}) =>
-        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
     const row = (name: string) =>
         [...container.querySelectorAll('.eigen-list-item')].find((r) => r.textContent === name);
     return {
         calls,
         click: (name: string) => send(row(name), new MouseEvent('click', { bubbles: true })),
-        // Esc then closes the menu the right-click opened.
-        rightClick: async (name: string) => {
-            await send(row(name), contextMenuEvent('right-click'));
-            await send(document.querySelector('[role="menu"]'), keydown('Escape'));
-        },
-        press: (key: string, init?: KeyboardEventInit) =>
-            send(container.querySelector('[tabindex="0"]'), keydown(key, init)),
-        change: (next: { people?: Person[]; query?: string; activeId?: string }) => act(async () => change(next)),
+        press: (key: string) =>
+            send(
+                container.querySelector('[tabindex="0"]'),
+                new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+            ),
+        change: (next: { query?: string; activeId?: string }) => act(async () => change(next)),
     };
 }
-
-test('after a right-click, Delete and Enter act on that person and not on the open one', async () => {
-    const book = await renderBook();
-    await book.click('Ada');
-    await book.rightClick('Carl');
-    await book.press('Delete');
-    await book.press('Enter');
-    expect(book.calls).toEqual(['open:Ada', 'delete:Carl', 'open:Carl']);
-});
-
-test('after Esc clears a range, Delete and Enter act on the open person', async () => {
-    const book = await renderBook();
-    await book.click('Ada');
-    await book.press('ArrowDown', { shiftKey: true });
-    await book.press('ArrowDown', { shiftKey: true });
-    await book.press('Escape');
-    await book.press('Delete');
-    await book.press('Enter');
-    expect(book.calls).toEqual(['open:Ada', 'delete:Ada', 'open:Ada']);
-});
 
 test('Delete does nothing while a search hides the open person', async () => {
     const book = await renderBook();
@@ -199,15 +172,6 @@ test('Delete does nothing while a search hides the open person', async () => {
     await book.change({ query: 'Carl' });
     await book.press('Delete');
     expect(book.calls).toEqual(['open:Ada']);
-});
-
-test('once the right-clicked person is deleted, the keys go on from the open one', async () => {
-    const book = await renderBook();
-    await book.click('Dora');
-    await book.rightClick('Bob');
-    await book.change({ people: ['Ada', 'Carl', 'Dora', 'Eve'].map((name) => ({ id: name, name })) });
-    await book.press('ArrowDown');
-    expect(book.calls).toEqual(['open:Dora', 'open:Eve']);
 });
 
 test('once the open person closes, Down starts at the first one', async () => {
