@@ -12,7 +12,7 @@ import { parseBackupArtifactName } from '@workspace/lib/validation';
 import { useEffect, useRef } from 'react';
 import { AppError, appErrorFrom, fetchServer, onMutationError } from '../../api-error';
 import { useIsGuest } from '../../auth/hooks/use-is-guest';
-import { adminKeys, backupKeys, invalidateBackup } from './keys';
+import { backupKeys, invalidateAdminUsersUsage, invalidateBackup } from './keys';
 
 // While a job of this home runs the job list polls, because an admin who restores their own home gets no SSE poke
 // until the restore is done.
@@ -63,7 +63,7 @@ export function useBackupJobs(
         if (wasRunning.current && !running) {
             queryClient.invalidateQueries({ queryKey: listKey });
             // A restore changes a home's size, which the users page otherwise keeps for a day.
-            queryClient.invalidateQueries({ queryKey: adminKeys.usersUsage() });
+            invalidateAdminUsersUsage(queryClient);
         }
         wasRunning.current = running;
     }, [running, listKey, queryClient]);

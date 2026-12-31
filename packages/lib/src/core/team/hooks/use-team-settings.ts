@@ -10,7 +10,7 @@ import { teamOwnerId } from '@workspace/lib/types';
 import type { CalendarShareInput } from '@workspace/lib/types/calendar';
 import type { TeamAddress, TeamSettings } from '@workspace/lib/types/settings';
 import { toast } from 'sonner';
-import { invalidateTeamLists } from '../../admin/hooks/keys';
+import { invalidateAdminUsersUsage, invalidateTeamLists } from '../../admin/hooks/keys';
 import { AppError, authFailure, onMutationError } from '../../api-error';
 import { authClient } from '../../auth/hooks/use-auth-client';
 import { invalidateCalendarList } from '../../calendar/hooks/keys';
@@ -66,6 +66,8 @@ export function useSaveTeamSettings(teamId: string, organizationId: string) {
             const res = await teamApi({ ownerId }).settings.put(settings);
             if (res.error) throw new AppError(res);
             invalidateTeamSettings(queryClient, teamId);
+            // The overrides raise the members' limits.
+            invalidateAdminUsersUsage(queryClient);
         },
         onSuccess: () => toast.success('Team settings saved'),
         onError: toastUnlessTaken,
