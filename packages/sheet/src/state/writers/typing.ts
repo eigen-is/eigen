@@ -9,6 +9,7 @@ import { ERROR_LITERALS, GRID_COLUMNS, sheetFinder, storedText } from '@workspac
 import { cellFontSize, fittedRowHeight } from '@workspace/lib/sheets';
 import { MAX_TEXT_LENGTH } from '@workspace/lib/sheets/limits';
 import type {
+    CellAttrs,
     CellContent,
     FormatOp,
     InputContent,
@@ -26,9 +27,8 @@ import type { Book, Sheet } from '../../engine/book/handle';
 import { sheetNames } from '../../engine/book/handle';
 import { formatAfter, parseCellInput, wrapsText } from '../../engine/format';
 import { formulaFormat } from '../../engine/formula-format';
-import type { CellStyle } from '../../engine/types';
 import type { Context } from '../context';
-import { closeCellEditor, openCellGone, quotedText, readsAsOther } from '../modules/cell-editor';
+import { closeCellEditor, openCellGone, quotedText } from '../modules/cell-editor';
 import { cellPassesRule, describeValidationRule } from '../modules/data-validation';
 import { committedRuns, editorText, restoreEditorSelection, runStyleOf, sameRunStyle } from '../modules/inline-string';
 import { lineEdges } from '../modules/location';
@@ -57,14 +57,9 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
     }
     const loaded = loadedEditor(ctx);
     if (!loaded || !isEqual(typed, editorContent(loaded, look))) {
-        let text = typed;
-        // Runs open as spans with no quote, so with their looks taken off they stay the text they were, and a text
-        // keeps an apostrophe of its own.
-        if (typeof typed === 'string' && loaded?.querySelector('span')) {
-            const before = editorText(loaded);
-            const kept = typed === before && readsAsOther(typed);
-            if (kept || before.startsWith("'")) text = quotedText(sheet, row, column, typed, kept);
-        }
+        // Only the looks of a rich text went where its text is as it opened, so it stays the text it was.
+        const kept = typeof typed === 'string' && loaded && typed === editorText(loaded) && readsAsOther(typed);
+        const text = kept ? quotedText(sheet, row, column, typed, true) : typed;
         if (!typeCell(ctx, apply, row, column, text)) return false;
     }
     closeCellEditor(ctx);
@@ -80,12 +75,14 @@ function loadedEditor(ctx: Context): HTMLElement | undefined {
     return loaded;
 }
 
-// What an editor holds: runs where some of its text has a look of its own, else the text.
-function editorContent(input: HTMLElement, look: CellStyle): string | Run[] {
+// What an editor holds: the text as it is typed, or runs where some of it has a look of its own. A first apostrophe is
+// the quote, which runs are stored without, as they are never read as a number. The text format reads no quote.
+function editorContent(input: HTMLElement, look: Readonly<CellAttrs>): string | Run[] {
     const text = editorText(input);
-    const runs = text.startsWith('=') ? [] : committedRuns(input, look);
-    const rich = runs.length > 1 || (runs.length === 1 && !sameRunStyle(runStyleOf(runs[0]), runStyleOf(look)));
-    return rich ? runs : text;
+    const [first, ...rest] = text.startsWith('=') ? [] : committedRuns(input, look);
+    if (!first || (rest.length === 0 && sameRunStyle(runStyleOf(first), runStyleOf(look)))) return text;
+    if (look.fa === '@' || !first.v.startsWith("'")) return [first, ...rest];
+    return [{ ...first, v: first.v.slice(1) }, ...rest].filter(({ v }) => v !== '');
 }
 
 // Types the open edit, if any, before a change that would leave its cell, such as another tab on screen. False when the
@@ -171,26 +168,16 @@ function typedContent(
     const text = typeof typed === 'string' ? typed : textOf(typed);
     if (text.length > MAX_TEXT_LENGTH) return TOO_LONG.text;
     let read: Typed = { content: null, display: text };
-    const held = sheet.content(row, column);
-    const plainText = sheet.look(row, column).fa === '@';
-    if (typeof typed !== 'string') {
-        // A rich cell opens as its runs, with no quote before a text that starts with an apostrophe.
-        const runs = plainText || held?.s ? typed : unquoted(typed);
-        read = { content: runs.length > 0 ? { s: runs } : null, display: textOf(runs) };
-    } else if (plainText && typed !== '') read.content = { v: typed };
+    if (typeof typed !== 'string') read.content = typed.length > 0 ? { s: typed } : null;
+    else if (sheet.look(row, column).fa === '@' && typed !== '') read.content = { v: typed };
     else if (typed.startsWith('=') && typed.length > 1) {
         const stored = storedText(typed, row, column, find);
         if (typeof stored !== 'string') return TOO_LONG.formula;
         read = { content: { f: stored }, display: text, fa: typedFormulaFormat(book, sheet, row, column, stored) };
     } else if (typed !== '') read = typedValue(book, sheet, row, column, typed);
-    if (read.content && held?.link) read.content.link = held.link;
+    const link = sheet.content(row, column)?.link;
+    if (read.content && link) read.content.link = link;
     return read;
-}
-
-// Rich text without the quote it was typed behind, which it needs no mark for, as runs are never read as a number.
-function unquoted(runs: Run[]): Run[] {
-    if (!runs[0].v.startsWith("'")) return runs;
-    return [{ ...runs[0], v: runs[0].v.slice(1) }, ...runs.slice(1)].filter(({ v }) => v !== '');
 }
 
 // The number format a formula gives the cell it is typed in, where that changes. A cell keeps a format of its own, but
@@ -267,6 +254,12 @@ export function valueContent(
     if (ERROR_LITERALS.includes(text)) return { content: { v: text, e: 1 } };
     const { value, fa } = parseCellInput(text, year);
     return { content: { v: value }, fa };
+}
+
+// Whether a text typed as it is would be read as something else than itself, such as 007, a date, an error or a formula.
+export function readsAsOther(text: string): boolean {
+    const { v, e } = valueContent(text, new Date().getFullYear()).content;
+    return text.startsWith('=') || e === 1 || v !== text;
 }
 
 // The row height a writer puts in the same batch once the cells in `written` hold their new text, as Excel fits a row

@@ -187,11 +187,11 @@ test('Escape in the formula bar leaves a styled text as it was', async () => {
     expect(grid.text(FORMULA_BAR)).toBe('Hello World');
 });
 
-test('a styled text that starts with an apostrophe shows and keeps one in the formula bar', async () => {
+test('a styled text that starts with an apostrophe shows one more in the formula bar and keeps its own', async () => {
     const grid = await mount({ s: [{ v: "'s-Her", bl: 1 }, { v: 'togen' }] });
-    expect(grid.text(FORMULA_BAR)).toBe("'s-Hertogen");
+    expect(grid.text(FORMULA_BAR)).toBe("''s-Hertogen");
     await grid.key(FORMULA_BAR, { key: 'X', keyCode: 88 });
-    await grid.input(FORMULA_BAR, "'s-HertogenX");
+    await grid.input(FORMULA_BAR, "''s-HertogenX");
     await grid.enter(FORMULA_BAR);
     expect(grid.stored()).toEqual({ s: [{ v: "'s-Her", bl: 1 }, { v: 'togenX' }] });
 });

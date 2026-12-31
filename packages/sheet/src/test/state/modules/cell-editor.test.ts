@@ -255,20 +255,29 @@ test('a cell shows in the bar as a person edits it: a formula, a date and a perc
 test('a text typed behind a quote opens and shows in the bar with it, but in the text format, which reads none', () => {
     const quoted = { v: '007', qp: 1 } as const;
     const spec: SheetSpec = {
-        cells: { A1: quoted, A2: quoted, A3: '007', A4: "'t Hart", A5: "'t Hart" },
+        cells: {
+            A1: quoted,
+            A2: quoted,
+            A3: '007',
+            A4: "'t Hart",
+            A5: "'t Hart",
+            A6: { s: [{ v: "'t " }, { v: 'Hart', bl: 1 }] },
+        },
         looks: [
             ['A2', { fa: '@' }],
             ['A5', { fa: '@' }],
         ],
     };
     expect(opened(spec).textContent).toBe("'007");
+    expect(opened(spec, 5).textContent).toBe("''t Hart");
     const sheet = cellsOfFirst(spec);
-    expect([0, 1, 2, 3, 4].map((row) => cellTextHtml(sheet, row, 0))).toEqual([
+    expect([0, 1, 2, 3, 4, 5].map((row) => cellTextHtml(sheet, row, 0))).toEqual([
         '&#39;007',
         '007',
         '007',
         '&#39;&#39;t Hart',
         '&#39;t Hart',
+        '&#39;&#39;t Hart',
     ]);
 });
 

@@ -710,7 +710,7 @@ describe('commitEdit', () => {
         expect(batches).toEqual([]);
         open(ctx, 2, 0).append(' 2');
         commitEdit(ctx, apply);
-        editing(ctx, 1, 0, "'t <b>Hart</b> 2");
+        editing(ctx, 1, 0, "''t <b>Hart</b> 2");
         commitEdit(ctx, apply);
         editing(ctx, 0, 0, "''s-<b>Hertogenbosch</b>");
         commitEdit(ctx, apply);
@@ -835,9 +835,10 @@ describe('commitEdit', () => {
     test.each([
         ['a number', '007', '007', '007'],
         ['a date', '2024-06-15', '2024-06-15', '2024-06-15'],
-        ['a text that starts with an apostrophe', "'tis", "'tis", "'tis"],
-        ['an apostrophe with text typed after it', "'tis", "'tis so", "'tis so"],
-        ['an apostrophe whose styled word is deleted', "'s Hertog", "'s", "'s"],
+        ['an error', '#N/A', '#N/A', '#N/A'],
+        ['a text that starts with an apostrophe', "'tis", "''tis", "'tis"],
+        ['an apostrophe with text typed after it', "'tis", "''tis so", "'tis so"],
+        ['an apostrophe whose styled word is deleted', "'s Hertog", "''s", "'s"],
         ['a number and an empty line', '007\n', '007\n<br>', '007\n'],
         ['a number with a digit typed after it, which is read', '007', '0078', 78],
         ['a number typed over it behind a quote, which is none of it', 'Total 5', "'007", '007'],
@@ -845,7 +846,31 @@ describe('commitEdit', () => {
         const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: { s: [{ v: held, bl: 1 }] } } });
         open(ctx, 0, 0).innerHTML = left;
         commitEdit(ctx, apply);
-        expect(sheet().value(0, 0)).toBe(value);
+        expect([sheet().value(0, 0), sheet().content(0, 0)?.e]).toEqual([value, undefined]);
+    });
+
+    test('a quote typed over rich text is none of it, whatever the cell holds by then', () => {
+        const rich = { s: [{ v: 'Total 5', bl: 1 as const }] };
+        const { ctx, apply, sheet } = grid({
+            id: 'S',
+            cells: { A1: rich, A2: rich, A3: rich, A4: { s: [{ v: "'tis", bl: 1 }] } },
+        });
+        open(ctx, 0, 0).innerHTML = "<b>'007</b>";
+        commitEdit(ctx, apply);
+        open(ctx, 1, 0, "'0<b>07</b>");
+        commitEdit(ctx, apply);
+        const input = open(ctx, 2, 0);
+        apply([{ kind: 'input', sheet: 'S', cells: [[2, 0, { v: 'theirs' }]] }]);
+        input.innerHTML = "<b>'007</b>";
+        commitEdit(ctx, apply);
+        open(ctx, 3, 0).innerHTML = "<b>'007</b>";
+        commitEdit(ctx, apply);
+        expect([0, 1, 2, 3].map((row) => sheet().content(row, 0)?.s)).toEqual([
+            [{ v: '007', bl: 1 }],
+            [{ v: '0' }, { v: '07', bl: 1 }],
+            [{ v: '007', bl: 1 }],
+            [{ v: '007', bl: 1 }],
+        ]);
     });
 
     test('a quote before rich text is not a part of it, but in the text format', () => {
