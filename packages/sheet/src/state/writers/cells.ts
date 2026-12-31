@@ -1,13 +1,13 @@
 // The writers of what cells hold, each one batch: Delete and Clear, a tick box's toggle, a block moved by a drag or a
 // cut, Autosum, Split text and Replace. A text they write is read as typed, a formula included. Over a range they
-// skip the rows the filter leaves out and write the rows hidden by hand, and a block that would pass the grid's end
-// or cut a merge in two is refused before it is written.
+// skip the rows the filter leaves out and write the rows hidden by hand. A block that would pass the grid's end is
+// refused before it is written, and so is a clear or a move that would cut a merge in two.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
 import { escapeHtml } from '@workspace/lib/html';
 import type { Op, Placed, Rect, Run } from '@workspace/lib/sheets/ops';
-import { intersect, sameRect, within } from '@workspace/lib/sheets/rect';
+import { intersect, sameRect } from '@workspace/lib/sheets/rect';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import { cutsMerge, filteredRows, runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
@@ -101,9 +101,8 @@ export function moveCells(ctx: Context, apply: Apply, id: string, from: Rect, to
     return apply([{ kind: 'move', sheet: id, from, toSheet: landing.id, toRow, toColumn }]);
 }
 
-// Split text: each text of the first selected column cut at the pattern, its pieces written across `width` columns, a
-// short row's rest emptied. A cell of one piece is not written: it can show a rounded number or a formula's result. The
-// merges on the rows it writes come apart, and any other merge stays. A row of more pieces than `width` refuses it all.
+// Cuts each text of the first selected column at the pattern and writes its pieces across `width` columns. A cell of one
+// piece is not written, as it can show a rounded number or a formula's result.
 export function splitText(ctx: Context, apply: Apply, pattern: string, width: number): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const selection = ctx.selections?.[0];
@@ -119,10 +118,6 @@ export function splitText(ctx: Context, apply: Apply, pattern: string, width: nu
     for (const [id, { rect }] of sheet.records('merge')) {
         const inside = intersect(rect, target);
         if (!inside || splitRows(sheet, column, inside[0], inside[2]).next().done) continue;
-        if (!within(rect, target)) {
-            ctx.warning = REFUSED['merge-cut'];
-            return;
-        }
         unmerged.push({ kind: 'record', sheet: sheet.id, type: 'merge', id });
     }
     const split = cellSplitter(pattern, sheet, column);

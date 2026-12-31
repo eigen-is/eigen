@@ -415,11 +415,21 @@ describe('splitText', () => {
         expect(batches).toHaveLength(1);
     });
 
-    test('pieces that would cut a merge in two are refused', () => {
-        const { ctx, apply, batches } = writerGrid({ cells: { A1: 'a,b' }, merges: ['B1:C1'] });
-        select(ctx, 'A1');
+    // A1:E1 lies over the title and the value under D1 stays; a merge that starts in the pieces goes too.
+    test('a merge that reaches past the pieces comes apart whole and keeps its text', () => {
+        const { ctx, apply, sheet, batches } = writerGrid({
+            cells: { A1: 'Title', D1: 'under', A2: 'a,b', A3: 'c,d' },
+            merges: ['A1:E1', 'B3:C3'],
+        });
+        select(ctx, 'A1:A3');
         splitText(ctx, apply, ',', 2);
-        expect([batches, ctx.warning]).toEqual([[], 'This edit would cut merged cells in two.']);
+        expect(sheet().mergesIn(WHOLE_GRID)).toEqual([]);
+        expect([0, 1, 3].map((column) => sheet().value(0, column))).toEqual(['Title', null, 'under']);
+        expect([1, 2].map((row) => [sheet().value(row, 0), sheet().value(row, 1)])).toEqual([
+            ['a', 'b'],
+            ['c', 'd'],
+        ]);
+        expect([batches.length, ctx.warning]).toEqual([1, undefined]);
     });
 
     test('a merged cell comes apart for its pieces, in one step', () => {
@@ -460,11 +470,11 @@ describe('splitText', () => {
     });
 
     test('a merge over a row that is split and rows that are not goes whole', () => {
-        const { ctx, apply, sheet } = writerGrid({ cells: { A2: 'a,b' }, merges: ['B1:B3'] });
+        const { ctx, apply, sheet } = writerGrid({ cells: { A2: 'a,b', B1: 'keep' }, merges: ['B1:B3'] });
         select(ctx, 'A1:A3');
         splitText(ctx, apply, ',', 2);
         expect(sheet().mergesIn(WHOLE_GRID)).toEqual([]);
-        expect(sheet().value(1, 1)).toBe('b');
+        expect([sheet().value(0, 1), sheet().value(1, 1)]).toEqual(['keep', 'b']);
     });
 
     test('a cell without the separator keeps its exact number, or its formula', () => {

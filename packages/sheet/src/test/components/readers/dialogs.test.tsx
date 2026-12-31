@@ -80,10 +80,14 @@ const tickComma = () =>
         document.getElementById(comma?.getAttribute('for') ?? '')?.click();
     });
 
-test.each(['B1', 'B2'])('Split text asks before it overwrites a value right of the column, in %s', async (at) => {
+test.each([
+    ['B1', []],
+    ['B2', []],
+    ['B1', ['B1:C1']],
+])('Split text asks before it overwrites a value right of the column, in %s, merges %p', async (at, merges) => {
     const dialog = await open(
         createElement(SplitColumn),
-        { cells: { A1: 'a,b', A2: 'c,d', [at]: 'kept' } },
+        { cells: { A1: 'a,b', A2: 'c,d', [at]: 'kept' }, merges },
         { selections: [{ row: [0, 1], column: [0, 0], row_focus: 0, column_focus: 0 }] },
     );
     await tickComma();
