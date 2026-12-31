@@ -59,8 +59,6 @@ Verified, user-visible, bounded.
 
 - [ ] **A list rule compares texts, so a right number can fail it**: `cellPassesRule` (`state/modules/data-validation.ts`) looks for the text a cell shows among the options, so a 7 shown as 7.00 is marked invalid, and `7.50` picked from a price list is held as text, which a sum skips. An option that starts with an apostrophe loses it when picked. Read each option as a typed value and compare values, as the pills and the drop-down then can too. **M**
 
-- [ ] **A rich text drops an apostrophe at its start when its last styled word is deleted**: the editor opens a rich text without a quote, and once no styled run is left `commitEdit` (`state/writers/typing.ts`) types the text as plain, which reads the first apostrophe as the mark of a quoted text. So `'s Hertog` with a bold Hertog deleted becomes `s`. **S**
-
 - [ ] **A plain-text paste drops an apostrophe at its start**: `pasteText` (`state/writers/paste/paste.ts`) reads each cell as typed, so a pasted `'s-Hertogenbosch` becomes `s-Hertogenbosch`, where Replace, Split text and a pasted table keep it. Check first what Google Sheets and Excel do with one. **S**
 
 - [ ] **A merge throws filled cells away without asking**: a merge keeps the block's first value and drops the rest (`mergeCells` in `state/writers/looks.ts`). Google Sheets asks first. Ask only when more than one cell is filled. **S**

@@ -115,3 +115,8 @@ function cellEditText(sheet: Sheet, r: number, c: number): string {
 export function quotedText(sheet: Sheet, r: number, c: number, text: string, quoted = false): string {
     return sheet.look(r, c).fa !== '@' && (quoted || text.startsWith("'")) ? `'${text}` : text;
 }
+
+// Whether a text typed as it is would be read as something else than itself, such as 007, a date or a formula.
+export function readsAsOther(text: string): boolean {
+    return text.startsWith('=') || parseCellInput(text, new Date().getFullYear()).value !== text;
+}

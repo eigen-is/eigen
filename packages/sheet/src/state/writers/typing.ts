@@ -28,7 +28,7 @@ import { formatAfter, parseCellInput, wrapsText } from '../../engine/format';
 import { formulaFormat } from '../../engine/formula-format';
 import type { CellStyle } from '../../engine/types';
 import type { Context } from '../context';
-import { closeCellEditor, openCellGone } from '../modules/cell-editor';
+import { closeCellEditor, openCellGone, quotedText, readsAsOther } from '../modules/cell-editor';
 import { cellPassesRule, describeValidationRule } from '../modules/data-validation';
 import { committedRuns, editorText, restoreEditorSelection, runStyleOf, sameRunStyle } from '../modules/inline-string';
 import { lineEdges } from '../modules/location';
@@ -55,7 +55,16 @@ export function commitEdit(ctx: Context, apply: Apply): boolean {
         else ctx.warning = CELL_GONE;
         return typed === '';
     }
-    if (!isEqual(typed, loadedContent(ctx, look)) && !typeCell(ctx, apply, row, column, typed)) return false;
+    const loaded = loadedContent(ctx, look);
+    if (!isEqual(typed, loaded)) {
+        // Runs are never read as a number, so with their looks taken off they stay the text they were, and a text
+        // keeps an apostrophe of its own.
+        const text =
+            typeof typed === 'string' && Array.isArray(loaded)
+                ? quotedText(sheet, row, column, typed, typed === textOf(loaded) && readsAsOther(typed))
+                : typed;
+        if (!typeCell(ctx, apply, row, column, text)) return false;
+    }
     closeCellEditor(ctx);
     return true;
 }

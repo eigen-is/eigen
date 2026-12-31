@@ -822,6 +822,20 @@ describe('commitEdit', () => {
         expect([0, 1].map((row) => sheet().content(row, 0))).toEqual([{ s: [{ v: '007', bl: 1 }] }, { v: 'rich' }]);
     });
 
+    test.each([
+        ['a number', '007', '007', '007'],
+        ['a date', '2024-06-15', '2024-06-15', '2024-06-15'],
+        ['a text that starts with an apostrophe', "'tis", "'tis", "'tis"],
+        ['an apostrophe with text typed after it', "'tis", "'tis so", "'tis so"],
+        ['an apostrophe whose styled word is deleted', "'s Hertog", "'s", "'s"],
+        ['a number with a digit typed after it, which is read', '007', '0078', 78],
+    ])('rich text with all its styling taken off stays the text it was: %s', (_, held, left, value) => {
+        const { ctx, apply, sheet } = grid({ id: 'S', cells: { A1: { s: [{ v: held, bl: 1 }] } } });
+        open(ctx, 0, 0).innerHTML = left;
+        commitEdit(ctx, apply);
+        expect(sheet().value(0, 0)).toBe(value);
+    });
+
     test('a quote before rich text is not a part of it, but in the text format', () => {
         const { ctx, apply, sheet } = grid({ id: 'S', looks: [['A3', { fa: '@' }]] });
         for (const row of [0, 2]) {
