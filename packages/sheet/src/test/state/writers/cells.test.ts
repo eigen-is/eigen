@@ -569,6 +569,7 @@ describe('replaceCells', () => {
         ['more digits than a number is read with', 1234567890123456, '0', '9', '1234567890123460'],
         ['the same below zero', -1234567890123456, '0', '9', '-1234567890123460'],
         ['a number written with an exponent', 1e21, 'General', '1', '1E+21'],
+        ['a number its 15 digits round up', 999999999999999.5, 'General', '1', '1E+15'],
     ])('a number whose text shows less than it holds is left alone: %s', (_, value, fa, query, shown) => {
         expect(replaceIn(value, fa, query, '7')).toEqual([0, value, shown]);
     });
@@ -596,6 +597,7 @@ describe('replaceCells', () => {
         ['£#,##0.00', 1234.5678, '4', '9', 1239.5678, '£1,239.57'],
         ['General', 0.1 + 0.2, '3', '4', 0.4, '0.4'],
         ['General', 434.99999999999994, '435', '436', 436, '436'],
+        ['General', 1.5e-7, '15', '25', 2.5e-7, '0.00000025'],
         ['@', '2024', '4', '5', '2025', '2025'],
         ['General', true, 'TRUE', 'FALSE', false, 'FALSE'],
     ])('a value whose text is all of it stays its kind: %p, %p', (fa, value, query, replacement, held, shown) => {

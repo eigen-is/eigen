@@ -89,6 +89,10 @@ describe('collectMatches', () => {
         ['float noise, by the number it stands for', 434.99999999999994, '435', ['435']],
         ['float noise, not by its digits', 3.3000000000000003, '0', []],
         ['a whole number of 16 digits, by all of them', 1234567890123456, '3456', ['1234567890123456']],
+        ['a very small number, in full', 1.5e-7, '0.00000015', ['0.00000015']],
+        ['a very small number, not by an exponent', 1.5e-7, '07', []],
+        ['a very long number, in full', 1e21, '000', ['1000000000000000000000']],
+        ['a negative zero, as 0', -0, '0', ['0']],
     ])('a number matches by 15 digits, a whole one by its own: %s', (_, value, query, texts) => {
         const ctx = bookContext(workbookOf({ cells: { A1: value } }));
         expect(collectMatches(ctx, query, OPTS).map((match) => match.value)).toEqual(texts);

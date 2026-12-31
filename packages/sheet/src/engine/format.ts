@@ -50,10 +50,17 @@ export function numberText(value: number): string {
     return exponent === undefined ? mantissa : `${mantissa}E${exponent[0]}${exponent.slice(1).padStart(2, '0')}`;
 }
 
+// Writes a number out in full, where its text would be in E notation, and a negative zero as 0.
+const DIGITS = new Intl.NumberFormat('en', {
+    useGrouping: false,
+    maximumSignificantDigits: 21,
+    signDisplay: 'negative',
+});
+
 // A plain number as a search and a split read it: a whole one with every digit it holds, any other to 15, so the noise
 // of 0.1+0.2 is left out.
 export function plainNumberText(value: number): string {
-    return Number.isInteger(value) ? String(value) : numberText(value);
+    return DIGITS.format(Number.isInteger(value) ? value : Number(numberText(value)));
 }
 
 // Wrap breaks text alone: a number, a date, a boolean and an error stay on one line and clip, as in Excel and Google.

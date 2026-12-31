@@ -22,9 +22,6 @@ export function getRegStr(selected: ReadonlySet<string>, otherValue: string) {
 // The rows of pieces the dialog's preview shows, the first of a selection that can be a whole column.
 const PREVIEW_ROWS = 100;
 
-// Writes a number out in full, where its text would be in E notation.
-const DIGITS = new Intl.NumberFormat('en', { useGrouping: false, maximumSignificantDigits: 21 });
-
 // Cuts the text a cell of `column` shows at the pattern, or a General number's digits, as the grid can show those cut
 // short. With no pattern each cell is one piece.
 export function cellSplitter(pattern: string, sheet: Sheet, column: number): (row: number) => string[] {
@@ -33,7 +30,7 @@ export function cellSplitter(pattern: string, sheet: Sheet, column: number): (ro
         const value = sheet.value(row, column);
         const text =
             typeof value === 'number' && (sheet.look(row, column).fa ?? 'General') === 'General'
-                ? DIGITS.format(Number(plainNumberText(value)))
+                ? plainNumberText(value)
                 : sheet.display(row, column) || scalarText(sheet, row, column);
         return reg ? text.split(reg) : [text];
     };
