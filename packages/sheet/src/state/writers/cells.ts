@@ -28,6 +28,7 @@ import { deleteFloatingObject } from './objects';
 import { typeCell, typedCells } from './typing';
 
 const FILTERED_MOVE = 'Cells in rows a filter hides cannot be moved. Clear the filter first.';
+const CHANGED_SPLIT = 'These cells changed. Split them again.';
 
 // The walk back over blanks for numbers to sum gives up past this many blank cells.
 const MOST_BLANKS = 40;
@@ -102,7 +103,7 @@ export function moveCells(ctx: Context, apply: Apply, id: string, from: Rect, to
 
 // Split text: each text of the first selected column cut at the pattern, its pieces written across `width` columns, a
 // short row's rest emptied. A cell of one piece is not written: it can show a rounded number or a formula's result. The
-// merges on the rows it writes come apart, and any other merge stays.
+// merges on the rows it writes come apart, and any other merge stays. A row of more pieces than `width` refuses it all.
 export function splitText(ctx: Context, apply: Apply, pattern: string, width: number): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const selection = ctx.selections?.[0];
@@ -128,6 +129,10 @@ export function splitText(ctx: Context, apply: Apply, pattern: string, width: nu
     const typed: Placed<string>[] = [];
     for (const row of splitRows(sheet, column, top, bottom)) {
         const pieces = split(row);
+        if (pieces.length > width) {
+            ctx.warning = CHANGED_SPLIT;
+            return;
+        }
         for (let at = pieces.length > 1 ? 0 : 1; at < width; at += 1) {
             typed.push([row, column + at, quotedText(sheet, row, column + at, pieces[at] ?? '')]);
         }

@@ -388,8 +388,26 @@ describe('splitText', () => {
         ]);
     });
 
+    test('a row hidden by hand is split', () => {
+        const { ctx, apply, sheet } = writerGrid({
+            cells: { A1: 'a,b', A2: 'c,d' },
+            rows: [[[1, 1], { hidden: 1 }]],
+        });
+        select(ctx, 'A1:A2');
+        splitText(ctx, apply, ',', 2);
+        expect([sheet().value(1, 0), sheet().value(1, 1)]).toEqual(['c', 'd']);
+    });
+
+    // A peer can edit the cells while the dialog asks whether to replace data.
+    test('a row of more pieces than the width refuses the whole split, with the reason', () => {
+        const { ctx, apply, batches } = writerGrid({ cells: { A1: 'a,b', A2: 'c,d,e' } });
+        select(ctx, 'A1:A2');
+        splitText(ctx, apply, ',', 2);
+        expect([batches, ctx.warning]).toEqual([[], 'These cells changed. Split them again.']);
+    });
+
     test('pieces that would pass the last column are refused, with the reason', () => {
-        const { ctx, apply, batches } = writerGrid({ cells: { XFC1: 'a,b,c' } });
+        const { ctx, apply, batches } = writerGrid({ cells: { XFC1: 'a,b' } });
         select(ctx, 'XFC1');
         splitText(ctx, apply, ',', 3);
         expect([batches, ctx.warning]).toEqual([[], 'This edit would push cells past the last row or column.']);

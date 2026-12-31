@@ -80,16 +80,16 @@ const tickComma = () =>
         document.getElementById(comma?.getAttribute('for') ?? '')?.click();
     });
 
-test('Split text asks before its pieces overwrite a value right of the column', async () => {
+test.each(['B1', 'B2'])('Split text asks before it overwrites a value right of the column, in %s', async (at) => {
     const dialog = await open(
         createElement(SplitColumn),
-        { cells: { A1: 'a,b', B1: 'kept' } },
-        { selections: [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }] },
+        { cells: { A1: 'a,b', A2: 'c,d', [at]: 'kept' } },
+        { selections: [{ row: [0, 1], column: [0, 0], row_focus: 0, column_focus: 0 }] },
     );
     await tickComma();
     await dialog.click('Apply');
     expect(dialog.title()).toBe('Replace data?');
-    expect(document.body.textContent).toContain("There's already data in B1. Do you want to replace it?");
+    expect(document.body.textContent).toContain("There's already data in B1:B2. Do you want to replace it?");
 });
 
 test('Split text does not ask about a value beside a row it leaves as it is', async () => {
