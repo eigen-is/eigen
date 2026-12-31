@@ -382,7 +382,7 @@ Accepted: with nothing open, Down after such an Esc starts at the first row, not
 
 **A row that opens becomes the selection, whoever opens it**, such as a link or the browser's back button, so Delete never takes a row selected before it. Drive's controller and `openId` select it. An account in Admin that can't join a team can't be selected, so it only takes the cursor when it opens, and a Shift- or Cmd-click on it does nothing.
 
-**Mail differs: a message a link or the back button opens empties the selection it isn't part of, but isn't selected itself.** That happens once, as it opens, also when the list hasn't loaded it, so a next page or a cleared search that brings its row leaves the selection alone. It takes the cursor and keeps it once it closes, unless the list lacks it and another row has the cursor: J goes on from its place after a new draft.
+**Mail differs: a message a link or the back button opens empties the selection it isn't part of, but isn't selected itself.** That happens once, as it opens, also when the list hasn't loaded it, so a next page or a cleared search that brings its row leaves the selection alone. It takes the cursor and keeps it once it closes, also when the list lacks it, so J then starts at the first row and Delete takes no row let go of before. A new draft opens no message when its first save gives it an id: the selection and the cursor stay, so J goes on from its place once the draft closes.
 
 **Mail's J and K move the cursor without selecting**, so there a row can have the stripe alone. X keeps the cursor on its row, so a second X lets the message go and J goes on from there. Mail's shortcuts read `currentRowIndex` too.
 

@@ -170,7 +170,8 @@ function MailRoute() {
     // The ordered rows, selection and cursor live here, not in EmailList, so the shortcuts act on the list shown.
     const { orderedEmails, selection } = useMailList({
         emails: listEmails,
-        activeId: mailId,
+        // The id a new draft's first save puts in the URL opens nothing, so it leaves the selection and cursor alone.
+        activeId: mode === 'compose' ? undefined : mailId,
     });
 
     // Opening a row also selects it, so the batch keys act on the message the user is reading.

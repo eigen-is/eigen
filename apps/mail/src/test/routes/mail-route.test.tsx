@@ -1037,6 +1037,12 @@ test('Delete takes the message the back button opened, not the one selected befo
     expect(movedIds).toEqual([['x1']]);
 });
 
+// The URL as a new draft's first auto-save leaves it.
+const saveNewDraft = (page: Awaited<ReturnType<typeof open>>) =>
+    settle(() =>
+        page.router.navigate({ to: '.', search: { mailId: 'd1', mode: 'compose' }, state: true, replace: true }),
+    );
+
 // The folder's list as a refetch or the next page brings it.
 const listFull = (emails: Email[]) => {
     LISTS.full = emails;
@@ -1078,12 +1084,30 @@ test('Delete takes a message a link opened that the list lacks, not the one sele
     expect(selectedSubjects()).toEqual([]);
     await press('Delete', false, messageList());
     expect(movedIds).toEqual([['a1']]);
+    // It closed, and the row selected before it was let go, so only a new selection gives the key a row.
+    await press('Delete', false, messageList());
+    await metaClickRow(0);
+    await press('Delete', false, messageList());
+    expect(movedIds).toEqual([['a1'], ['x1']]);
 });
 
-test('j goes on from a message a link opened before the list loaded, once it closes', async () => {
+test("a new draft's first save keeps the rows selected while composing, and the menu open on them", async () => {
+    const page = await open(`/${ME}/mixed`);
+    await settle(() => button('Compose')?.click());
+    await metaClickRow(0);
+    await metaClickRow(1);
+    expect(await menuItem(1, 'Archive 2 emails')).toBeDefined();
+    await saveNewDraft(page);
+    expect(selectedSubjects()).toEqual(['Read', 'Unread']);
+    expect(offeredItems()).toContain('Archive 2 emails');
+});
+
+test('j goes on from a message a link opened before its folder loaded, not from the folder before it', async () => {
     settings.keyboardShortcuts = true;
     await listFull([]);
-    const page = await open(`/${ME}/full?mailId=x2`);
+    const page = await open(`/${ME}/inbox`);
+    await press('j');
+    await settle(() => page.router.navigate({ to: `/${ME}/full`, search: { mailId: 'x2' } }));
     await listFull(MIXED);
     await settle(() => page.router.navigate({ to: '.', search: {} }));
     await press('j');
@@ -1154,12 +1178,12 @@ test('once the right-clicked message is archived, j goes on from the open one', 
     expect(cursorSubject()).toBe('Starred');
 });
 
-test('a draft that opens from elsewhere leaves the cursor, so j goes on once it closes', async () => {
+test("a new draft's first save leaves the cursor, so j goes on once it closes", async () => {
     settings.keyboardShortcuts = true;
     const page = await open(`/${ME}/mixed`);
     await press('j');
     await press('j');
-    await settle(() => page.router.navigate({ to: '.', search: { mailId: 'd1' } }));
+    await saveNewDraft(page);
     await settle(() => page.router.navigate({ to: '.', search: {} }));
     await press('j');
     expect(cursorSubject()).toBe('Starred');
