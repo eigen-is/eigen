@@ -1,5 +1,5 @@
 // The Custom currencies dialog keeps the dialog contract. It builds a currency format from a symbol and a layout, and
-// Apply sets it on the selection and closes. Typing in the symbol field filters the list by name, and picking a
+// Apply sets it on the selection and closes. Typing in the symbol field filters the list by name or code, and picking a
 // currency from the list takes its symbol and its side of the number. With no symbol, Apply says so under the field.
 
 import { expect, test } from 'bun:test';
@@ -65,7 +65,7 @@ test('Apply sets the currency format of the typed symbol and closes', async () =
     expect(dialog.field(SYMBOL).value).toBe('€');
     await dialog.type(SYMBOL, 'kr');
     await dialog.click('Apply');
-    expect(written(dialog.applied())).toBe('"kr"#,##0.00');
+    expect(written(dialog.applied())).toBe('[$kr]#,##0.00');
     expect(dialog.dialogs()).toHaveLength(0);
 });
 
@@ -86,7 +86,31 @@ test('typing filters the list, and a currency picked by mouse or keyboard takes 
     await act(async () => row?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(dialog.field(SYMBOL).value).toBe('kr');
     await dialog.click('Apply');
-    expect(written(dialog.applied())).toBe('#,##0.00"kr"');
+    expect(written(dialog.applied())).toBe('#,##0.00 [$kr]');
+});
+
+test.each([
+    ['EUR', 'Euro'],
+    ['gbp', 'British Pound'],
+    ['JPY', 'Japanese Yen'],
+    ['ngultrum', 'Bhutanese Ngultrum'],
+    ['trinidad and', 'Trinidad and Tobago Dollar'],
+    ['saint', 'Saint Helena Pound'],
+    ['tome and', 'Sao Tome and Principe Dobra'],
+])('typing %s finds %s, by its code or its name', async (typed, name) => {
+    const dialog = await openCurrencies();
+    await dialog.type(SYMBOL, typed);
+    expect(rowNames()).toEqual([name]);
+});
+
+test('the euro is the first in the list, and the rest follow by name', async () => {
+    await openCurrencies();
+    expect(rowNames().slice(0, 3)).toEqual(['Euro', 'Afghan Afghani', 'Albanian Lek']);
+});
+
+test('every currency has a code and a name of its own', () => {
+    expect(new Set(CURRENCIES.map((currency) => currency.code)).size).toBe(CURRENCIES.length);
+    expect(new Set(CURRENCIES.map((currency) => currency.name)).size).toBe(CURRENCIES.length);
 });
 
 // A question mark in a symbol is what a lost character leaves behind, and the cell would show it as typed.
@@ -97,14 +121,23 @@ test('no currency in the list has a question mark in its symbol', () => {
 test('the list shows a currency with its own symbol, before or after the number', async () => {
     await openCurrencies();
     expect(rowSample('Thai Baht')).toBe('฿1,000.12');
-    expect(rowSample('Polish Zloty')).toBe('1,000.12zł');
+    expect(rowSample('Polish Zloty')).toBe('1,000.12 zł');
+    expect(rowSample('Panamanian Balboa')).toBe('B/.1,000.12');
     // The mark in soʻm is the letter U+02BB, not a quote character.
-    expect(rowSample('Uzbekistan som')).toBe('so\u02BBm1,000.12');
+    expect(rowSample('Uzbekistani Som')).toBe('so\u02BBm1,000.12');
 });
 
-test('with no symbol, Enter says so under the field and keeps the dialog open', async () => {
+test('spaces around the symbol are left out', async () => {
     const dialog = await openCurrencies();
-    await dialog.type(SYMBOL, '');
+    await dialog.type(SYMBOL, ' kr ');
+    await dialog.click('Apply');
+    expect(written(dialog.applied())).toBe('[$kr]#,##0.00');
+});
+
+// A format can't hold a hyphen or a ] in a symbol, so one of only those is none.
+test.each(['', ' ', '-]'])('with %p as the symbol, Enter says so under the field and stays open', async (typed) => {
+    const dialog = await openCurrencies();
+    await dialog.type(SYMBOL, typed);
     expect(document.querySelector('[data-slot="field-error"]')).toBeNull();
     await act(async () => pressEnter(dialog.field(SYMBOL)));
     expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe('Add a currency symbol');

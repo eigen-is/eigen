@@ -630,7 +630,6 @@
     "packages/lib/src/test/sheets/ops-validate.test.ts": 4,
     "packages/lib/src/test/vector/read-vector.test.ts": 4,
     "packages/math/src/test/tree.test.ts": 2,
-    "packages/ui/src/test/components/charts/chart-data-grid.test.ts": 2,
     "packages/ui/src/test/hooks/use-keyboard-list-navigation.test.ts": 1
   },
   "test-wait": {

@@ -2,13 +2,14 @@
 // decoration, color, size and font. While the cell is open, the in-cell editor shows the same runs as spans. This
 // module reads the editor's DOM back into runs, applies a format to the selected characters or the text typed at the
 // caret, takes over the text typed in the formula bar, writes the runs back as spans and puts the selection back, so a
-// commit reads what the editor shows.
+// commit reads what the editor shows. Find and replace rewrites a closed cell's runs here too.
 
 import { isHexColor } from '@workspace/lib/constants/colors';
 import { getFontFamily, readCssFontSize } from '@workspace/lib/constants/fonts';
 import { escapeHtml } from '@workspace/lib/html';
 import { cellFontName, cellFontSize, SHEET_DEFAULT_FONT } from '@workspace/lib/sheets';
 import type { Run } from '@workspace/lib/sheets/ops';
+import { textOf } from '../../engine/book/extras';
 import type { CellStyle, InlineStringSegment } from '../../engine/types';
 import { rgbToHex } from '../utils';
 
@@ -210,6 +211,32 @@ export function replaceEditorText(input: HTMLElement, look: CellStyle | null | u
     const style = (from < to ? runs[from] : (runs[from - 1] ?? runs[from])) ?? base;
     runs.splice(from, to - from, { ...style, v: text.slice(start, text.length - tail) });
     input.innerHTML = runsHtml(mergeRuns(runs), base);
+}
+
+// Rewrites each match of a global `regex` in the runs' whole text. A new text takes the style of the first character it
+// replaces, the rest keeps its own, and a run left without text goes.
+export function replaceInRuns(runs: readonly Run[], regex: RegExp, rewrite: (match: string) => string): Run[] {
+    const text = textOf(runs);
+    const matches = [...text.matchAll(regex)];
+    const replaced: Run[] = [];
+    let next = 0;
+    let taken = 0;
+    let end = 0;
+    for (const run of runs) {
+        end += run.v.length;
+        let v = '';
+        // A match of nothing after the last character belongs to the last run.
+        while (next < matches.length && (matches[next].index < end || end === text.length)) {
+            const { 0: match, index } = matches[next];
+            v += text.slice(taken, index) + rewrite(match);
+            taken = index + match.length;
+            next += 1;
+        }
+        v += text.slice(taken, end);
+        taken = Math.max(taken, end);
+        if (v !== '') replaced.push({ ...run, v });
+    }
+    return replaced;
 }
 
 function readRuns(root: Node, base: RunStyle): TextRun[] {

@@ -58,6 +58,8 @@ Ranked by what a user notices, from a study of how ECharts, Chart.js, Plotly, Ve
 
 - **Office charts: Edit Data** ([CHARTS.md](CHARTS.md#a-docx-or-pptx-chart-carries-its-numbers-in-a-workbook-of-its-own)) (S–M): Edit Data on a docx or pptx chart is unverified in desktop Word, PowerPoint and Office for the web. Open an exported doc and deck with every chart kind, a combo on two value axes among them, in desktop Office: each draws, and Edit Data opens and redraws. Hatch, gradient and dash are row 9 of [Drawing as Office and Google do](#drawing-as-office-and-google-do).
 
+- **Edit data refuses a negative in brackets** (S): Sheets' Accounting and Financial formats show one as `€(1,234.50)` or `(1,234.50)`, and a cell pasted from them is flagged in Edit data. `NUMBER_TEXT` (`packages/ui/src/components/charts/chart-data-grid.ts`) knows no brackets.
+
 - **Skip hidden rows and columns (Excel/Google default)** (S–M): `resolveRangeChartData` (`packages/sheet/src/engine/chart-data.ts`) plots hidden rows and columns, so a chart over a filtered table shows the filtered-out rows. Skip the lines that are `hidden` or `filtered` (`Sheet.row` in `packages/sheet/src/engine/book/handle.ts`), with a spec field (Excel's `c:plotVisOnly`) carried by the chart panel's Setup and the xlsx writer.
 
 ## Linking and annotating

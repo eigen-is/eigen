@@ -1,25 +1,27 @@
 // The writers of what cells hold, each one batch: Delete and Clear, a tick box's toggle, a block moved by a drag or a
 // cut, Autosum, Split text and Replace. A text they write is read as typed, a formula included. Over a range they
-// skip the rows the filter leaves out and write the rows hidden by hand, and a block that would pass the grid's end
-// or cut a merge in two is refused before it is written.
+// skip the rows the filter leaves out and write the rows hidden by hand. A block that would pass the grid's end is
+// refused before it is written, and so is a clear or a move that would cut a merge in two.
 
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
 import { escapeHtml } from '@workspace/lib/html';
-import type { Op, Placed, Rect } from '@workspace/lib/sheets/ops';
-import { sameRect } from '@workspace/lib/sheets/rect';
+import type { Op, Placed, Rect, Run } from '@workspace/lib/sheets/ops';
+import { intersect, sameRect } from '@workspace/lib/sheets/rect';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import { cutsMerge, filteredRows, runsOutside } from '../../engine/book/block-ops';
 import type { Sheet } from '../../engine/book/handle';
+import { parseCellInput } from '../../engine/format';
 import type { Context } from '../context';
 import { isCovered, mergeOrCell, rangeLabel, rectOf } from '../modules/cell';
-import { openCellEditor } from '../modules/cell-editor';
+import { openCellEditor, quotedText } from '../modules/cell-editor';
 import { rangeColor } from '../modules/color';
 import { getCellDataValidation, holdsTickBox, isCheckboxChecked } from '../modules/data-validation';
 import { functionCallHtml, plainHtml } from '../modules/formula-editor';
 import { createRangeHighlight } from '../modules/formula-range';
-import { matchText } from '../modules/search-replace';
-import { cellSplitter } from '../modules/split-column';
+import { replaceInRuns } from '../modules/inline-string';
+import { matchText, rewritable } from '../modules/search-replace';
+import { cellSplitter, splitRows } from '../modules/split-column';
 import { REFUSED } from '../notices';
 import type { Apply } from '../session';
 import type { SearchHighlight } from '../types';
@@ -27,6 +29,8 @@ import { deleteFloatingObject } from './objects';
 import { typeCell, typedCells } from './typing';
 
 const FILTERED_MOVE = 'Cells in rows a filter hides cannot be moved. Clear the filter first.';
+const CHANGED_SPLIT = 'These cells changed, so nothing was split. Try again.';
+const NOT_REPLACED = "Some dates and numbers can't be replaced. Edit them in the cell.";
 
 // The walk back over blanks for numbers to sum gives up past this many blank cells.
 const MOST_BLANKS = 40;
@@ -99,31 +103,44 @@ export function moveCells(ctx: Context, apply: Apply, id: string, from: Rect, to
     return apply([{ kind: 'move', sheet: id, from, toSheet: landing.id, toRow, toColumn }]);
 }
 
-// Split text: each text of the first selected column cut at the pattern, its pieces written across `width` columns, a
-// short row's rest emptied. A cell of one piece is not written: it can show a rounded number or a formula's result.
+// Cuts each text of the first selected column at the pattern and writes its pieces across `width` columns. A cell of one
+// piece is not written, as it can show a rounded number or a formula's result.
 export function splitText(ctx: Context, apply: Apply, pattern: string, width: number): void {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
     const selection = ctx.selections?.[0];
     if (!sheet || !selection || !ctx.allowEdit) return;
     const [top, bottom] = selection.row;
     const column = selection.column[0];
-    if (refused(ctx, sheet, [top, column, bottom, column + width - 1])) return;
+    const target: Rect = [top, column, bottom, column + width - 1];
+    if (target[3] >= GRID_COLUMNS) {
+        ctx.warning = REFUSED['grid-end'];
+        return;
+    }
+    const unmerged: Op[] = [];
+    for (const [id, { rect }] of sheet.records('merge')) {
+        const inside = intersect(rect, target);
+        if (!inside || splitRows(sheet, column, inside[0], inside[2]).next().done) continue;
+        unmerged.push({ kind: 'record', sheet: sheet.id, type: 'merge', id });
+    }
     const split = cellSplitter(pattern, sheet, column);
     const typed: Placed<string>[] = [];
-    for (const [first, last] of runsOutside(top, bottom, filteredRows(sheet))) {
-        for (const { r } of sheet.values([first, column, last, column])) {
-            const pieces = split(r);
-            if (pieces.length > 1) typed.push([r, column, pieces[0]]);
-            for (let at = 1; at < width; at += 1) typed.push([r, column + at, pieces[at] ?? '']);
+    for (const row of splitRows(sheet, column, top, bottom)) {
+        const pieces = split(row);
+        if (pieces.length > width) {
+            ctx.warning = CHANGED_SPLIT;
+            return;
+        }
+        for (let at = pieces.length > 1 ? 0 : 1; at < width; at += 1) {
+            typed.push([row, column + at, quotedText(sheet, row, column + at, pieces[at] ?? '')]);
         }
     }
     const ops = typedCells(ctx.book, sheet, typed);
     if (typeof ops === 'string') ctx.warning = ops;
-    else apply(ops);
+    else apply([...unmerged, ...ops]);
 }
 
-// Replace rewrites every occurrence of the query in each of `cells` that still matches it, on any sheet, as one batch,
-// and answers how many cells it rewrote. A formula is left alone, as in Excel and Google Sheets.
+// Replaces the query in each of `cells` that still holds it, on any sheet, and answers how many cells it rewrote. It
+// leaves a formula alone, and also a number its text would not give back.
 export function replaceCells(
     ctx: Context,
     apply: Apply,
@@ -135,19 +152,30 @@ export function replaceCells(
 ): number {
     const regex = buildSearchRegex(query, opts);
     if (regex == null || !ctx.allowEdit) return 0;
-    const bySheet = new Map<string, Placed<string>[]>();
+    // A function replacement takes the text as it is, so a $1 stays a $1.
+    const rewrite = (match: string) => (preserveCase ? applyPreserveCase(match, replacement) : replacement);
+    const bySheet = new Map<string, Placed<string | Run[]>[]>();
     for (const { sheetId, r, c } of cells) {
         const sheet = ctx.book.sheet(sheetId);
         if (!sheet || sheet.hasFormula(r, c)) continue;
         const text = matchText(sheet, r, c);
-        // A function replacement takes the text as it is, so a $1 stays a $1.
-        const replaced = text.replace(regex, (match) =>
-            preserveCase ? applyPreserveCase(match, replacement) : replacement,
-        );
+        const replaced = text.replace(regex, rewrite);
         if (replaced === text) continue;
+        if (!rewritable(sheet, r, c)) {
+            ctx.warning = NOT_REPLACED;
+            continue;
+        }
+        const held = sheet.content(r, c);
+        // A text that would read as something else, such as 007 from a file, stays a text.
+        const quoted =
+            typeof held?.v === 'string' &&
+            (held.qp === 1 || text.startsWith('=') || parseCellInput(text, new Date().getFullYear()).value !== text);
+        const rewritten = held?.s
+            ? replaceInRuns(held.s, regex, rewrite)
+            : quotedText(sheet, r, c, replaced, quoted && replaced !== '');
         const typed = bySheet.get(sheetId) ?? [];
         bySheet.set(sheetId, typed);
-        typed.push([r, c, replaced]);
+        typed.push([r, c, rewritten]);
     }
     const ops: Op[] = [];
     for (const [id, typed] of bySheet) {

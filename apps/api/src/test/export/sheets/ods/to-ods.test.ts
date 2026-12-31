@@ -47,6 +47,7 @@ describe('an ods export read back by the import', () => {
         [-0.25, '[h]:mm'],
         [0.256, '0.0%'],
         [1234.5, '#,##0.00 €'],
+        [1234.5, '#,##0.00 [$zł]'],
         [-5, '_(* #,##0_);_(* (#,##0);_(* -??_);_(@_)'],
     ])('%d shown as %s keeps its number and its format', (value, fa) => {
         const [sheet] = roundTrip({ cells: { A1: value }, looks: [['A1', { fa }]] });

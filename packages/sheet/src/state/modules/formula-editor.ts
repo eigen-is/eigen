@@ -10,7 +10,6 @@ import { editedCellLook } from './cell';
 import { rangeColor } from './color';
 import { selectionTextOffsets, selectTextOffsets } from './cursor';
 import { createRangeHighlight } from './formula-range';
-import type { FormulaFunctionEntry } from './function-list';
 import { FUNCTION_LIST, FUNCTIONS_BY_NAME } from './function-list';
 import { replaceEditorText } from './inline-string';
 import {
@@ -20,6 +19,8 @@ import {
     setFunctionHTMLIndex,
     setRangeIndexes,
 } from './range-picker';
+
+const MOST_SUGGESTIONS = 10;
 
 // Text that is no formula is escaped too: the bar shows a stored formula that never parsed without its =.
 export function functionHTMLGenerate(text: string) {
@@ -131,18 +132,12 @@ function getRangeIndexes(editor: HTMLDivElement) {
     return indexes;
 }
 
+// The function of that name first, then those that start with it, then those that hold it, each in the list's own order.
 function searchFunction(ctx: Context, searched: string) {
-    const exact: FormulaFunctionEntry[] = [];
-    const starting: FormulaFunctionEntry[] = [];
-    const holding: FormulaFunctionEntry[] = [];
-    for (const entry of FUNCTION_LIST) {
-        if (entry.n === searched) exact.unshift(entry);
-        else if (entry.n.startsWith(searched)) starting.unshift(entry);
-        else if (entry.n.includes(searched)) holding.unshift(entry);
-        if (exact.length + starting.length + holding.length >= 10) break;
-    }
-    const found = [...exact, ...starting, ...holding];
-    if (found.length > 0) ctx.functionCandidates = found;
+    const rank = (name: string) => (name === searched ? 0 : name.startsWith(searched) ? 1 : 2);
+    ctx.functionCandidates = FUNCTION_LIST.filter(({ n }) => n.includes(searched))
+        .sort((a, b) => rank(a.n) - rank(b.n))
+        .slice(0, MOST_SUGGESTIONS);
 }
 
 export function insertFormulaFunctionDom(target: HTMLElement, formulaName: string): boolean {

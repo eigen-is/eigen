@@ -18,6 +18,7 @@ const { SLOW_RULE_FILTER } = await import('../../../state/modules/filter-menu');
 const { answeredLater } = await import('../../state/factories/book-context');
 const { workbookOf } = await import('../../book');
 const { bookParams } = await import('./book-params');
+type InputOp = import('@workspace/lib/sheets/ops').InputOp;
 type SheetSpec = import('../../book').SheetSpec;
 type Context = import('../../../state').Context;
 type ReactNode = import('react').ReactNode;
@@ -74,22 +75,48 @@ test("the link dialog lists the book's sheets in tab order", async () => {
     expect(options().filter((value) => value === 'First' || value === 'Second')).toEqual(['First', 'Second']);
 });
 
-// The preview still reads the old cell, so only the book holds the value the pieces would overwrite.
-test('Split text asks before its pieces overwrite a value right of the column', async () => {
-    const { book } = bookParams(workbookOf({ cells: { A1: 'a,b', B1: 'kept' } }));
-    const dialog = await renderSheetDialog((d) => d.showDialog(createElement(SplitColumn)), {
-        sheets: [{ id: 's1', name: 'Sheet1', order: 0, config: {}, data: [[{ v: 'a,b', m: 'a,b' }, null]] }],
-        book,
-        currentSheetId: 's1',
-        selections: [{ row: [0, 0], column: [0, 0], row_focus: 0, column_focus: 0 }],
-    });
-    await act(async () => {
+const tickComma = () =>
+    act(async () => {
         const comma = [...document.querySelectorAll('[role="dialog"] label')].find((l) => l.textContent === 'Comma');
         document.getElementById(comma?.getAttribute('for') ?? '')?.click();
     });
+
+test.each([
+    ['B1', []],
+    ['B2', []],
+    ['B1', ['B1:C1']],
+])('Split text asks before it overwrites a value right of the column, in %s, merges %p', async (at, merges) => {
+    const dialog = await open(
+        createElement(SplitColumn),
+        { cells: { A1: 'a,b', A2: 'c,d', [at]: 'kept' }, merges },
+        { selections: [{ row: [0, 1], column: [0, 0], row_focus: 0, column_focus: 0 }] },
+    );
+    await tickComma();
     await dialog.click('Apply');
     expect(dialog.title()).toBe('Replace data?');
-    expect(document.body.textContent).toContain("There's already data in B1. Do you want to replace it?");
+    expect(document.body.textContent).toContain("There's already data in B1:B2. Do you want to replace it?");
+});
+
+test('Split text does not ask about a value beside a row it leaves as it is', async () => {
+    const dialog = await open(
+        createElement(SplitColumn),
+        {
+            cells: { A1: 'a,b', B2: 'beside a blank', A3: 'x,y', B3: 'beside a filtered row' },
+            records: {
+                filter: { f: { rect: [0, 0, 2, 0] } },
+                filterColumn: { c: { filter: 'f', column: 0, rows: [[2, 2]] } },
+            },
+        },
+        { selections: [{ row: [0, 2], column: [0, 0], row_focus: 0, column_focus: 0 }] },
+    );
+    await tickComma();
+    await dialog.click('Apply');
+    expect(dialog.dialogs()).toHaveLength(0);
+    const cells: InputOp['cells'] = [
+        [0, 0, { v: 'a' }],
+        [0, 1, { v: 'b' }],
+    ];
+    expect(dialog.applied()).toEqual([[{ kind: 'input', sheet: 's1', cells }]]);
 });
 
 test("Custom number formats open on the anchor cell's format and preview its value", async () => {

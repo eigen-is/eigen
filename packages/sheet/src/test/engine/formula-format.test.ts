@@ -50,6 +50,14 @@ function formatOf(typed: string, ...specs: SheetSpec[]): string {
 }
 
 describe('formulaFormat', () => {
+    test.each(['#,##0.00 [$zł]', '#,##0.00 [$kr]', '#,##0.00 [$CHF]', '#,##0.00 ₽'])(
+        'the currency of %s lives through a formula',
+        (fa) => {
+            const amounts: SheetSpec = { looks: [['A1:A2', { fa }]] };
+            expect(['=A1*2', '=A1+1', '=SUM(A1:A2)'].map((typed) => formatOf(typed, amounts))).toEqual([fa, fa, fa]);
+        },
+    );
+
     test.each([
         // A reference, and a range by its first cell with a format.
         ['=A1', DAY],

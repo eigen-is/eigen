@@ -5,7 +5,7 @@ type: how-to
 tags: [sheets, spreadsheet, create, edit, cells, data]
 related: [sheets/get-started, sheets/enter-and-edit-data]
 order: 20
-updated: 2026-12-24
+updated: 2026-12-31
 ---
 
 Create a spreadsheet in Drive or in Sheets, then select, copy, and paste cells, undo a change, and find what you need. Sheets saves your changes automatically, so there is no **Save** button.
@@ -43,6 +43,8 @@ Press **Ctrl+Z** (Mac: **⌘Z**) to undo your last change, and **Ctrl+Shift+Z** 
 ## Find and replace
 
 Press **Ctrl+F** (Mac: **⌘F**), or choose **Edit → Find and replace**, and type what you're looking for. Sheets searches across all cells. Click **Show replace** to replace what it finds.
+
+A date in the **Date** format, such as 15/06/2024, and a date or percentage that shows less than the cell holds, such as 12.345% shown as 12%, are found but not changed. A notice then tells you to edit them in the cell.
 
 ## More you can do
 
