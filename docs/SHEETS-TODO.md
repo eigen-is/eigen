@@ -57,6 +57,8 @@ Verified, user-visible, bounded.
 
 - [ ] **A rich text drops an apostrophe at its start when its last styled word is deleted**: the editor opens a rich text without a quote, and once no styled run is left `commitEdit` (`state/writers/typing.ts`) types the text as plain, which reads the first apostrophe as the mark of a quoted text. So `'s Hertog` with a bold Hertog deleted becomes `s`. **S**
 
+- [ ] **A plain-text paste drops an apostrophe at its start**: `pasteText` (`state/writers/paste/paste.ts`) reads each cell as typed, so a pasted `'s-Hertogenbosch` becomes `s-Hertogenbosch`, where Replace, Split text and a pasted table keep it. Check first what Google Sheets and Excel do with one. **S**
+
 - [ ] **A merge throws filled cells away without asking**: a merge keeps the block's first value and drops the rest (`mergeCells` in `state/writers/looks.ts`). Google Sheets asks first. Ask only when more than one cell is filled. **S**
 
 - [ ] **By-values checkboxes do nothing while a condition is set**: the filter menu (`FilterMenu` in `components/ContextMenu/FilterMenu.tsx`) shows the value list under a condition, but Apply (`applyFilter`) uses the condition alone. A user unticks values, picks a condition and applies, and the ticks do nothing. Disable or collapse the list while a condition is set. **S**
@@ -81,6 +83,8 @@ Verified, user-visible, bounded.
 
 - [ ] **A formula typed under a stop rule is not checked**: under **Reject the input**, the typing writer (`typeCell` in `state/writers/typing.ts`) checks a typed value but lets a formula in, since its value is known only once it computes. Check whether Excel refuses a formula whose result breaks the rule, and follow it. **S**
 
+- [ ] **Only typing asks a stop rule**: under **Reject the input**, Replace, Split text and a paste of text or of a table write a value the rule refuses, without a word. `typeCell` (`state/writers/typing.ts`) checks the rule, but `typedCells`, which Replace, Split text and `pasteText` use, and `pasteTable` (`state/writers/paste/paste.ts`) don't. Check what Excel and Google Sheets do for each, and follow them. **S–M**
+
 - [ ] **A rich cell exports flat to HTML, PDF and the preview**: the cell loop in `apps/api/src/lib/export/sheets/render.ts` writes `sheet.text(r, c)`, the runs' joined text, in the cell's own style, so a bold word in a sentence prints plain. The xlsx export keeps the runs. Fix: a styled span per run, its styles through the export's style registry as the cells' are. **M**
 
 - [ ] **A filter menu can't be opened from the keyboard**: the header's button is painted on the canvas, and only a press on it opens the menu (`handleCellAreaMouseDown` in `state/events/mouse-cell.ts`). Alt+Down opens a cell's drop-down list (`openFocusedDropdown` in `state/events/keyboard.ts`) and could open the filter on a header cell. In the menu, **Filter by color** and **Filter by condition** also don't tell a screen reader that they are open. **S**
@@ -103,6 +107,7 @@ Verified, user-visible, bounded.
 - [ ] **⌘V of a copy of several ranges can land old values**: such a copy lands the values of its formulas, and `pasteCopy` (`state/writers/paste/paste.ts`) reads them on the painting thread, so while the sheet still computes it lands what the grid showed before, for good. The values intent (`engine/book/derive.ts`) is the way out: the worker reads the values it computed. **M**
 - [ ] **⌘ or Shift with a click can act on another cell than the one clicked**: a ⌘-click on the list arrow of the last of two ranges takes that range away, so the menu there shows the options of the cell that is now active, if it has a list, and writes the pick in it (`handleCellAreaMouseDown` in `state/events/mouse-cell.ts`, `listAt` in `components/DataValidation/DropdownList.tsx`). A Shift-click on an arrow does the same, and a ⌘-double-click opens the editor on the range that is left. Let a press with either key open no list and no editor. **S**
 - [ ] **Split text and your cursor for others read the first of several ranges**: `splitText` (`state/writers/cells.ts`) and `afterSelectionChange` (`components/Workbook/host-reports.tsx`) take `selections[0]`, while the active cell is in the last range, so Split text splits column A when A1 and then D5 is selected. **S**
+- [ ] **Split text at a space makes an empty column at a line break in styled text**: rich text stores a line break as `\r\n`, and the space pattern of `getRegStr` (`state/modules/split-column.ts`) cuts at each of the two characters, where the `\n` of a plain text is one cut. **S**
 - [ ] **A header ⌘-clicked twice counts twice in the sum**: the line is held twice (`handleHeaderMouseDown` in `state/events/mouse-header.ts`), so the status bar doubles its sum and count (`calcSelectionInfo` in `state/modules/selection.ts`). Google Sheets keeps the line selected after the second click. **S**
 - [ ] **A refused fill still grows the selection**: a drag of the fill handle that would cut a merge writes nothing, but `onFillEnd` (`state/modules/fill-handle.ts`) selects the range all the same, half of the merge included. **S**
 
