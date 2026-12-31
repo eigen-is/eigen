@@ -106,7 +106,6 @@ function FolderPage() {
     );
 
     const { onRowSelect, onRowActivate, onQuickLook, onClose, onAfterAction } = useDriveListRoute({
-        items: folderContents,
         capabilities,
         onOpenFolder: (path) =>
             navigate({

@@ -9,7 +9,7 @@ import { usePreview } from '../preview-provider';
 
 // Space is the menu's Quick preview row, so it previews only what that row offers: never a folder.
 // `canWrite` is the view's, since the preview's convert rows need somewhere to write.
-export function useDriveQuickLook(canWrite: boolean): (path: DrivePath, sortedSiblings: DrivePath[]) => void {
+export function useDriveQuickLook(canWrite: boolean): (path: DrivePath, sortedSiblings: readonly DrivePath[]) => void {
     const { openPreview } = usePreview();
     const subjectOf = (path: DrivePath) => subjectFromPath(path, canWrite);
     return (path, sortedSiblings) => {

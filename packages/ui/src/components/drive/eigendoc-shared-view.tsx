@@ -36,7 +36,6 @@ export function EigenDocSharedView({ config, route }: EigenDocSharedViewProps) {
     const folderContents = shared.filter((path) => path.type === config.type);
 
     const { onRowSelect, onRowActivate, onQuickLook, onClose, onAfterAction } = useDriveListRoute({
-        items: folderContents,
         capabilities,
         onOpenFolder: openDocument,
         pid,
