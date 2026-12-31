@@ -30,6 +30,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Keys in lists** — Enter and the arrow keys act on the row you right-clicked in Drive, Mail, Contacts and Admin, and Delete does in Drive and Contacts. In Drive, the arrow keys go on from a file whose details you close
 - **Next and previous in Drive's preview** — a file you open from the list is followed by the next one in that list, however you sorted it
 - **Storage bar** — Drive, Space and the document apps show how full your Drive is. Chat warns when it is nearly full, and Mail, Calendar and Contacts when the storage they share is. Before, the bar added the two limits up, so a full one could go unnoticed
+- **Storage figures** — after **Delete history…** the storage bar shows the space you got back, and a user's details in Admin show the new limits after you change a quota
 - **Progress bars** — a screen reader says what a bar measures and how full it is, such as an upload in Drive. Thanks to [Shreyansh Verma](https://github.com/shreyanshverma7)
 - **Sidebar on a tablet** — a screen reader reads the name of each icon in the sidebar, such as **Recent files** in Drive, and how much storage you use
 
