@@ -1,6 +1,7 @@
-// The popover a filtered column's header button opens: sort the filter's rows ascending or descending, and filter the
-// column by color, by a condition or by its values, with a tree of dates for a date column. Apply hides the rows the
-// choice leaves out, read from what the grid shows at Apply, and Clear filter takes the filter away.
+// The popover a filtered column's header button opens: it sorts the rows the filter shows, and filters the column by
+// color, by a condition or by its values, with a tree of dates. Apply reads the column again: a condition works out
+// all its rows anew, while values and colors take only the ticks the user changed, so the rest stays as it is. Under a
+// search, a tick, Check all, Clear and Inverse change only what it found, and Apply still takes every change.
 
 import { useDebouncedValue } from '@workspace/lib/use-debounced-value';
 import { Button } from '@workspace/ui/components/button';
@@ -9,19 +10,22 @@ import { Input } from '@workspace/ui/components/input';
 import { OptionSelect } from '@workspace/ui/components/option-select';
 import { Popover, PopoverAnchor, PopoverContent } from '@workspace/ui/components/popover';
 import { cn } from '@workspace/ui/lib/utils';
-import { difference, union, xor } from 'es-toolkit';
+import { partition, sumBy } from 'es-toolkit';
 import { ChevronDown, ChevronRight, Filter as FilterIcon } from 'lucide-react';
 import type React from 'react';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useWorkbook, WorkbookContext } from '../../context';
 import { useCellEditorRefocus } from '../../hooks/useCellEditorRefocus';
-import type { Context, FilterColor, FilterConditionName, FilterDate, FilterValue } from '../../state';
+import type { Context, FilterConditionName, FilterDateNode, FilterEntry, FilterValue } from '../../state';
 import {
     conditionHiddenRows,
+    dateTree,
     FILTER_CONDITION_ITEMS,
     filterConditionArity,
+    foundEntries,
     getFilterColumnColors,
     getFilterColumnValues,
+    rowsToHide,
     SLOW_RULE_FILTER,
     shownFilterRect,
 } from '../../state';
@@ -29,60 +33,49 @@ import { clearFilter, filterColumn, sortRange } from '../../state/writers/data';
 
 const SEARCH_DELAY_MS = 300;
 
-type ColorKind = 'bgColors' | 'fcColors';
+type Tick = FilterEntry['tick'];
 
 const menuItemClass =
     'relative flex cursor-default items-center rounded-sm px-2 py-1.5 text-sm outline-hidden select-none hover:bg-accent hover:text-accent-foreground';
 
 const FilterValueItem: React.FC<{
     item: FilterValue;
-    isChecked: (key: string) => boolean;
-    onChange: (item: FilterValue, checked: boolean) => void;
-    isItemVisible: (item: FilterValue) => boolean;
-}> = ({ item, isChecked, onChange, isItemVisible }) => {
-    const checked = isChecked(item.key);
-    if (!isItemVisible(item)) return null;
-    return (
-        <label className="flex items-center gap-2 px-2 py-1 cursor-pointer hover:bg-accent rounded-sm text-sm">
-            <Checkbox checked={checked} onCheckedChange={(v) => onChange(item, !!v)} />
-            <span className="truncate">{item.text}</span>
-            <span className="ml-auto text-xs text-muted-foreground">{`(${item.rows.length})`}</span>
-        </label>
-    );
-};
+    tick: Tick;
+    onChange: (checked: boolean) => void;
+}> = ({ item, tick, onChange }) => (
+    <label className="flex items-center gap-2 px-2 py-1 cursor-pointer hover:bg-accent rounded-sm text-sm">
+        <Checkbox checked={tick} onCheckedChange={(v) => onChange(!!v)} />
+        <span className="truncate">{item.text}</span>
+        <span className="ml-auto text-xs text-muted-foreground">{`(${item.rows.length})`}</span>
+    </label>
+);
 
 const DateSelectTreeItem: React.FC<{
-    item: FilterDate;
+    item: FilterDateNode;
     depth?: number;
-    initialExpand: (key: string) => boolean;
-    onExpand: (key: string, expand: boolean) => void;
-    isChecked: (key: string) => boolean;
-    onChange: (data: FilterDate, checked: boolean) => void;
-    isItemVisible: (item: FilterDate) => boolean;
-}> = ({ item, depth = 0, initialExpand, onExpand, isChecked, onChange, isItemVisible }) => {
-    const [expand, setExpand] = useState(initialExpand(item.key));
-    const checked = isChecked(item.key);
-    if (!isItemVisible(item)) return null;
-    const hasChildren = item.children.length > 0;
+    folded: ReadonlySet<string>;
+    onToggle: (key: string) => void;
+    tickOf: (day: FilterEntry) => Tick;
+    onChange: (days: readonly FilterEntry[], checked: boolean) => void;
+}> = ({ item, depth = 0, folded, onToggle, tickOf, onChange }) => {
+    const open = !folded.has(item.key);
+    const [tick, ...others] = new Set(item.days.map(tickOf));
     return (
         <div>
             <div
                 className="flex items-center gap-2 px-2 py-1 cursor-pointer hover:bg-accent rounded-sm text-sm"
                 style={{ paddingLeft: 8 + depth * 16 }}
-                onClick={() => {
-                    onExpand(item.key, !expand);
-                    setExpand(!expand);
-                }}
+                onClick={() => onToggle(item.key)}
             >
                 {/* The arrow is the keyboard stop that folds the row: its click bubbles up to the row's onClick. */}
-                {hasChildren ? (
+                {item.children.length > 0 ? (
                     <button
                         type="button"
                         aria-label={`Toggle ${item.text}`}
-                        aria-expanded={expand}
+                        aria-expanded={open}
                         className="flex shrink-0 rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                     >
-                        {expand ? (
+                        {open ? (
                             <ChevronDown className="size-3.5" aria-hidden="true" />
                         ) : (
                             <ChevronRight className="size-3.5" aria-hidden="true" />
@@ -93,52 +86,30 @@ const DateSelectTreeItem: React.FC<{
                 )}
                 <Checkbox
                     aria-label={item.text}
-                    checked={checked}
-                    onCheckedChange={(v) => onChange(item, !!v)}
+                    checked={others.length > 0 ? 'indeterminate' : tick}
+                    onCheckedChange={(v) => onChange(item.days, !!v)}
                     onClick={(e) => e.stopPropagation()}
                 />
                 <span className="truncate">{item.text}</span>
-                <span className="ml-auto text-xs text-muted-foreground">{`(${item.rows.length})`}</span>
+                <span className="ml-auto text-xs text-muted-foreground">
+                    {`(${sumBy(item.days, ({ rows }) => rows.length)})`}
+                </span>
             </div>
-            {expand &&
-                item.children.map((v) => (
+            {open &&
+                item.children.map((child) => (
                     <DateSelectTreeItem
-                        key={v.key}
-                        item={v}
+                        key={child.key}
+                        item={child}
                         depth={depth + 1}
-                        initialExpand={initialExpand}
-                        onExpand={onExpand}
-                        isChecked={isChecked}
+                        folded={folded}
+                        onToggle={onToggle}
+                        tickOf={tickOf}
                         onChange={onChange}
-                        isItemVisible={isItemVisible}
                     />
                 ))}
         </div>
     );
 };
-
-const DateSelectTree: React.FC<{
-    dates: FilterDate[];
-    initialExpand: (key: string) => boolean;
-    onExpand: (key: string, expand: boolean) => void;
-    isChecked: (key: string) => boolean;
-    onChange: (item: FilterDate, checked: boolean) => void;
-    isItemVisible: (item: FilterDate) => boolean;
-}> = ({ dates, initialExpand, onExpand, isChecked, onChange, isItemVisible }) => (
-    <>
-        {dates.map((v) => (
-            <DateSelectTreeItem
-                key={v.key}
-                item={v}
-                initialExpand={initialExpand}
-                onExpand={onExpand}
-                isChecked={isChecked}
-                onChange={onChange}
-                isItemVisible={isItemVisible}
-            />
-        ))}
-    </>
-);
 
 const CONDITION_OPTIONS: { value: FilterConditionName | 'none'; label: string }[] = [
     { value: 'none', label: 'None' },
@@ -164,27 +135,18 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
     const visibledatarow = useWorkbook((c) => c.visibledatarow);
     const visibledatacolumn = useWorkbook((c) => c.visibledatacolumn);
     const rules = useWorkbook((c) => c.rules);
-    const [data, setData] = useState<{
-        dates: FilterDate[];
-        dateRowMap: Record<string, number[]>;
-        values: FilterValue[];
-        valueRowMap: Record<string, number[]>;
-    }>({
-        dates: [],
-        dateRowMap: {},
-        values: [],
-        valueRowMap: {},
-    });
-    const [datesUncheck, setDatesUncheck] = useState<string[]>([]);
-    const [valuesUncheck, setValuesUncheck] = useState<string[]>([]);
-    const dateTreeExpandState = useRef<Record<string, boolean>>({});
+    const [data, setData] = useState<ReturnType<typeof getFilterColumnValues>>({ values: [], days: [], hidden: [] });
+    // Only what the user ticked or unticked, by the entry's key; any other entry shows its tick as read.
+    const [changed, setChanged] = useState<ReadonlyMap<string, boolean>>(new Map());
+    const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
     const [searchText, setSearchText] = useState('');
-    const query = useDebouncedValue(searchText, SEARCH_DELAY_MS).toLowerCase();
-    const [filterColors, setFilterColors] = useState<{
-        bgColors: FilterColor[];
-        fcColors: FilterColor[];
-        late: boolean;
-    }>({ bgColors: [], fcColors: [], late: false });
+    const query = useDebouncedValue(searchText, SEARCH_DELAY_MS);
+    const [filterColors, setFilterColors] = useState<ReturnType<typeof getFilterColumnColors>>({
+        bgColors: [],
+        fcColors: [],
+        hidden: [],
+        late: false,
+    });
     const [conditionExpanded, setConditionExpanded] = useState(false);
     const [conditionName, setConditionName] = useState<FilterConditionName | 'none'>('none');
     const [conditionValues, setConditionValues] = useState(['', '']);
@@ -209,44 +171,30 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
         });
     }, [setContext]);
 
-    const initialExpand = useCallback((key: string) => {
-        const expand = dateTreeExpandState.current[key];
-        if (expand == null) {
-            dateTreeExpandState.current[key] = true;
-            return true;
-        }
-        return expand;
-    }, []);
+    const found = useMemo(() => foundEntries(data, query), [data, query]);
+    const tree = useMemo(() => dateTree(found.days), [found]);
+    const colorLists = [
+        { title: 'Filter by cell color', colors: filterColors.bgColors },
+        { title: 'Filter by font color', colors: filterColors.fcColors },
+    ].filter(({ colors }) => colors.length > 0);
+    const tickOf = ({ key, tick }: FilterEntry): Tick => changed.get(key) ?? tick;
 
-    const onExpand = useCallback((key: string, expand: boolean) => {
-        dateTreeExpandState.current[key] = expand;
-    }, []);
+    const change = (entries: readonly FilterEntry[], checked: boolean) =>
+        setChanged((prev) => new Map([...prev, ...entries.map(({ key }): [string, boolean] => [key, checked])]));
 
-    // Set-based membership: includes() per rendered value item turns large
-    // distinct-value columns quadratic on every toggle or search keystroke.
-    const valuesUncheckSet = useMemo(() => new Set(valuesUncheck), [valuesUncheck]);
+    const toggleFold = (key: string) => setFolded((prev) => prev.symmetricDifference(new Set([key])));
 
-    const selectAll = useCallback(() => {
-        setDatesUncheck([]);
-        setValuesUncheck([]);
-    }, []);
+    // What is typed now, which the list shows only after the delay.
+    const foundNow = () => {
+        const { values, days } = foundEntries(data, searchText);
+        return [...values, ...days];
+    };
 
-    const clearAll = useCallback(() => {
-        setDatesUncheck(Object.keys(data.dateRowMap));
-        setValuesUncheck(Object.keys(data.valueRowMap));
-    }, [data.dateRowMap, data.valueRowMap]);
-
-    const inverseSelect = useCallback(() => {
-        setDatesUncheck((prev) => xor(prev, Object.keys(data.dateRowMap)));
-        setValuesUncheck((prev) => xor(prev, Object.keys(data.valueRowMap)));
-    }, [data.dateRowMap, data.valueRowMap]);
-
-    const onColorSelectChange = useCallback((key: ColorKind, color: string, checked: boolean) => {
-        setFilterColors((prev) => ({
-            ...prev,
-            [key]: prev[key].map((v) => (v.color === color ? { ...v, checked } : v)),
-        }));
-    }, []);
+    const inverse = () => {
+        const [ticked, others] = partition(foundNow(), (entry) => tickOf(entry) === true);
+        change(ticked, false);
+        change(others, true);
+    };
 
     // The rows below the header sort, by this column.
     const sortData = (ascending: boolean) => {
@@ -268,12 +216,8 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
             if (!menu || !sheet || !rect) return;
             const [top, , bottom] = rect;
             if (conditionName === 'none') {
-                const { valueRowMap, dateRowMap } = getFilterColumnValues(ctx, menu.col, top, bottom);
-                const hidden = [
-                    ...valuesUncheck.flatMap((key) => valueRowMap[key] ?? []),
-                    ...datesUncheck.flatMap((day) => dateRowMap[day] ?? []),
-                ];
-                filterColumn(ctx, apply, menu.col, hidden);
+                const { values, days, hidden } = getFilterColumnValues(ctx, menu.col, top, bottom);
+                filterColumn(ctx, apply, menu.col, rowsToHide([...values, ...days], hidden, changed));
             } else {
                 const values = conditionValues.slice(0, filterConditionArity(conditionName));
                 const condition = { name: conditionName, values };
@@ -295,11 +239,11 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
             const rect = shownFilterRect(ctx);
             if (!menu || !rect) return;
             const now = getFilterColumnColors(ctx, menu.col, rect[0], rect[2]);
-            const hidden = (['bgColors', 'fcColors'] as const).flatMap((kind) => {
-                const unticked = new Set(filterColors[kind].flatMap(({ checked, color }) => (checked ? [] : [color])));
-                return now[kind].flatMap(({ color, rows }) => (unticked.has(color) ? rows : []));
-            });
-            filterColumn(ctx, apply, menu.col, hidden);
+            if (now.late) {
+                ctx.warning = SLOW_RULE_FILTER;
+                return;
+            }
+            filterColumn(ctx, apply, menu.col, rowsToHide([...now.bgColors, ...now.fcColors], now.hidden, changed));
         });
         close();
     };
@@ -307,19 +251,16 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
     useEffect(() => {
         setSearchText('');
         setShowSubMenu(false);
-        dateTreeExpandState.current = {};
-        const menu = filterContextMenu;
+        setChanged(new Map());
+        setFolded(new Set());
         // The menu reads the workbook as it opens, not at each version.
         const opened = getContext();
         const sheet = opened.book.sheet(opened.currentSheetId);
         const rect = shownFilterRect(opened);
         if (!rect) return;
-        const saved = [...(sheet?.records('filterColumn').values() ?? [])].find(({ column }) => column === menu.col);
-        const listed = getFilterColumnValues(opened, menu.col, rect[0], rect[2]);
-        setData(listed);
-        setDatesUncheck(listed.datesUncheck);
-        setValuesUncheck(listed.valuesUncheck);
-        const savedCondition = saved?.condition;
+        const columns = [...(sheet?.records('filterColumn').values() ?? [])];
+        const savedCondition = columns.find(({ column }) => column === filterContextMenu.col)?.condition;
+        setData(getFilterColumnValues(opened, filterContextMenu.col, rect[0], rect[2]));
         setConditionName(conditionNamed(savedCondition?.name));
         setConditionValues([savedCondition?.values[0] ?? '', savedCondition?.values[1] ?? '']);
         setConditionExpanded(savedCondition != null);
@@ -387,49 +328,32 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
                     >
                         {filterColors.late ? (
                             <div className="max-w-64 px-2 py-1 text-muted-foreground">{SLOW_RULE_FILTER}</div>
-                        ) : filterColors.bgColors.length < 2 && filterColors.fcColors.length < 2 ? (
+                        ) : colorLists.length === 0 ? (
                             <div className="px-2 py-1 text-muted-foreground">This column contains only one color</div>
                         ) : (
                             <div className="space-y-2">
-                                {(
-                                    [
-                                        {
-                                            key: 'bgColors',
-                                            title: 'Filter by cell color',
-                                            colors: filterColors.bgColors,
-                                        },
-                                        {
-                                            key: 'fcColors',
-                                            title: 'Filter by font color',
-                                            colors: filterColors.fcColors,
-                                        },
-                                    ] as const
-                                ).map(({ key, title, colors }) =>
-                                    colors.length > 1 ? (
-                                        <div key={key}>
-                                            <div className="px-1 py-1 text-xs text-muted-foreground">{title}</div>
-                                            <div className="flex flex-col gap-1">
-                                                {colors.map((v) => (
-                                                    <label
-                                                        key={v.color}
-                                                        className="flex items-center gap-2 px-2 py-1 cursor-pointer hover:bg-accent rounded-sm"
-                                                    >
-                                                        <span
-                                                            className="size-4 rounded border"
-                                                            style={{ backgroundColor: v.color }}
-                                                        />
-                                                        <Checkbox
-                                                            checked={v.checked}
-                                                            onCheckedChange={(c) =>
-                                                                onColorSelectChange(key, v.color, !!c)
-                                                            }
-                                                        />
-                                                    </label>
-                                                ))}
-                                            </div>
+                                {colorLists.map(({ title, colors }) => (
+                                    <div key={title}>
+                                        <div className="px-1 py-1 text-xs text-muted-foreground">{title}</div>
+                                        <div className="flex flex-col gap-1">
+                                            {colors.map((v) => (
+                                                <label
+                                                    key={v.key}
+                                                    className="flex items-center gap-2 px-2 py-1 cursor-pointer hover:bg-accent rounded-sm"
+                                                >
+                                                    <span
+                                                        className="size-4 rounded border"
+                                                        style={{ backgroundColor: v.color }}
+                                                    />
+                                                    <Checkbox
+                                                        checked={tickOf(v)}
+                                                        onCheckedChange={(c) => change([v], !!c)}
+                                                    />
+                                                </label>
+                                            ))}
                                         </div>
-                                    ) : null,
-                                )}
+                                    </div>
+                                ))}
                                 <Button size="sm" onClick={applyColors}>
                                     Apply
                                 </Button>
@@ -480,19 +404,23 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
                 <div className="mt-1 flex min-h-0 flex-col px-1">
                     <div className="flex items-center justify-between mb-1.5">
                         <div className="text-xs">
-                            <button type="button" className="underline-offset-2 hover:underline" onClick={selectAll}>
+                            <button
+                                type="button"
+                                className="underline-offset-2 hover:underline"
+                                onClick={() => change(foundNow(), true)}
+                            >
                                 Check all
-                            </button>
-                            {' - '}
-                            <button type="button" className="underline-offset-2 hover:underline" onClick={clearAll}>
-                                Clear
                             </button>
                             {' - '}
                             <button
                                 type="button"
                                 className="underline-offset-2 hover:underline"
-                                onClick={inverseSelect}
+                                onClick={() => change(foundNow(), false)}
                             >
+                                Clear
+                            </button>
+                            {' - '}
+                            <button type="button" className="underline-offset-2 hover:underline" onClick={inverse}>
                                 Inverse
                             </button>
                         </div>
@@ -507,29 +435,22 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
                         onChange={(e) => setSearchText(e.target.value)}
                     />
                     <div className="min-h-0 overflow-y-auto">
-                        <DateSelectTree
-                            dates={data.dates}
-                            onExpand={onExpand}
-                            initialExpand={initialExpand}
-                            isChecked={(key) => !datesUncheck.some((day) => day.startsWith(key))}
-                            onChange={(item, checked) =>
-                                setDatesUncheck((prev) =>
-                                    checked ? difference(prev, item.dateValues) : union(prev, item.dateValues),
-                                )
-                            }
-                            isItemVisible={(item) => item.dateValues.some((day) => day.includes(query))}
-                        />
-                        {data.values.map((v) => (
+                        {tree.map((year) => (
+                            <DateSelectTreeItem
+                                key={year.key}
+                                item={year}
+                                folded={folded}
+                                onToggle={toggleFold}
+                                tickOf={tickOf}
+                                onChange={change}
+                            />
+                        ))}
+                        {found.values.map((v) => (
                             <FilterValueItem
                                 key={v.key}
                                 item={v}
-                                isChecked={(key) => !valuesUncheckSet.has(key)}
-                                onChange={(item, checked) =>
-                                    setValuesUncheck((prev) =>
-                                        checked ? prev.filter((v) => v !== item.key) : [...prev, item.key],
-                                    )
-                                }
-                                isItemVisible={(item) => item.text.toLowerCase().includes(query)}
+                                tick={tickOf(v)}
+                                onChange={(checked) => change([v], checked)}
                             />
                         ))}
                     </div>

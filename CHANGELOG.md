@@ -20,7 +20,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Custom repeats in Calendar** — an event from another app keeps its days when you change how often it repeats or when it ends
 - **Names with accents** — in address fields, chat mentions, comments and Admin, typing zoe also finds Zoë
 - **Restoring an account from a backup** — a deleted member who is restored can't sign in until an admin clicks **Reactivate**, and **Shared with me** in Drive also lists what your teams were given since the backup. Thanks to [Tobias Sattler](https://github.com/seitsu)
-- **Dates in a Sheets filter** — type `2023-04` or `2023-03-16` in the **Filter by values** box, and every matching day shows. Before, only the first date of each year did. Thanks to [Jay](https://github.com/jay23606)
+- **Search in a Sheets filter** — type `april`, `24/04` or `2023-04` under **Filter by values** to find every matching day. Ticks, **Check all**, **Clear** and **Inverse** then change only what it found. Thanks to [Jay](https://github.com/jay23606)
+- **Conditions, times and colors in a Sheets filter** — **Greater than** 10 no longer shows text such as N/A. A column of times lists times such as 09:30. After a filter by color, **Apply** on the values hides nothing more
 - **Split text in Sheets** — a cell without the separator stays as it is, so a long number keeps all its digits and a formula stays a formula. Thanks to [Jeba Kishore J](https://github.com/jebakishore509-sys)
 - **Storage bar** — Drive, Space and the document apps show how full your Drive is. Chat warns when it is nearly full, and Mail, Calendar and Contacts when the storage they share is. Before, the bar added the two limits up, so a full one could go unnoticed
 - **Progress bars** — a screen reader says what a bar measures and how full it is, such as an upload in Drive. Thanks to [Shreyansh Verma](https://github.com/shreyanshverma7)
