@@ -124,7 +124,7 @@ async function open(url: string) {
     const history = createMemoryHistory({ initialEntries: [url] });
     const router = createRouter({ routeTree, history });
     await router.load();
-    const preview = { openPreview: () => {}, updatePreview: () => {}, closePreview: () => {}, isPreviewOpen: false };
+    const preview = { openPreview: () => {} };
     ({ unmount } = await renderInDocument(
         createElement(PreviewContext.Provider, { value: preview }, createElement(RouterProvider, { router })),
     ));

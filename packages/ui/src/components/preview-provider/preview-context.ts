@@ -1,15 +1,13 @@
-// The quick-look context: open, page and close the file preview, and say whether one is open. It lives apart from
+// The quick-look context, through which any surface, such as a file list or an attachment chip, opens a file's preview.
+// The preview covers the page while it is open, so it pages and closes itself. The context lives apart from
 // PreviewProvider, which renders the preview and so pulls in the whole Drive tree. Code inside that tree, such as the
-// file action runner, reads the context from here without an import cycle, so this file imports nothing from it.
+// file action runner, reads it from here without an import cycle, so this file imports nothing from that tree.
 
 import type { FileSubject } from '@workspace/lib/types/file-subject';
 import { createContext, useContext } from 'react';
 
 export type PreviewContextValue = {
     openPreview: (subject: FileSubject, siblings?: FileSubject[]) => void;
-    updatePreview: (subject: FileSubject) => void;
-    closePreview: () => void;
-    isPreviewOpen: boolean;
 };
 
 export const PreviewContext = createContext<PreviewContextValue | undefined>(undefined);

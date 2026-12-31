@@ -46,7 +46,7 @@ const next = subjectFromMailAttachment('owner-1', 'message-1', 1, {
     size: 2048,
 });
 
-const preview = { openPreview: () => {}, updatePreview: () => {}, closePreview: () => {}, isPreviewOpen: true };
+const preview = { openPreview: () => {} };
 
 async function mount(popoverOpen: boolean) {
     const closed = { count: 0 };

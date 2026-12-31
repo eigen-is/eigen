@@ -26,7 +26,7 @@ const { FilePreview } = await import('../../../components/drive/file-preview');
 const { DrivePreview } = await import('../../../components/drive/drive-preview');
 
 const path = drivePath({ name: 'Plan.eigenstickies', type: DRIVE_TYPE_STICKIES, mimeType: DRIVE_MIME_STICKIES });
-const preview = { openPreview: () => {}, updatePreview: () => {}, closePreview: () => {}, isPreviewOpen: true };
+const preview = { openPreview: () => {} };
 
 const boardTexts = () => [...document.querySelectorAll('.bg-muted > p')].map((el) => el.textContent);
 

@@ -53,7 +53,7 @@ const mailPhoto = (index: number) =>
         size: 4_000_000,
     });
 
-const context = { openPreview: () => {}, updatePreview: () => {}, closePreview: () => {}, isPreviewOpen: true };
+const context = { openPreview: () => {} };
 
 async function open(subject: FileSubject, siblings: FileSubject[]) {
     const noop = () => {};

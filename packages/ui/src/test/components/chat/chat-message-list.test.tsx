@@ -82,7 +82,7 @@ const { ChatMessageList } = await import('../../../components/chat/chat-message-
 const { PreviewContext } = await import('../../../components/preview-provider/preview-context');
 
 // The list's file actions read the quick-look context; nothing here opens a preview.
-const NO_PREVIEW = { openPreview: () => {}, updatePreview: () => {}, closePreview: () => {}, isPreviewOpen: false };
+const NO_PREVIEW = { openPreview: () => {} };
 
 const MINE: ChatMessage = {
     id: 'm1',

@@ -20,18 +20,7 @@ export function PreviewProvider({ children }: { children: React.ReactNode }) {
         setPreview({ subject, siblings: siblings ?? [] });
     }, []);
 
-    const updatePreview = useCallback((subject: FileSubject) => {
-        setPreview((prev) => {
-            if (!prev) return prev;
-            return { ...prev, subject };
-        });
-    }, []);
-
-    const closePreview = useCallback(() => {
-        setPreview(null);
-    }, []);
-
-    const navigatePreview = useCallback((direction: -1 | 1) => {
+    const navigatePreview = (direction: -1 | 1) => {
         setPreview((prev) => {
             if (!prev || prev.siblings.length === 0) return prev;
             const key = subjectInfo(prev.subject).key;
@@ -41,15 +30,15 @@ export function PreviewProvider({ children }: { children: React.ReactNode }) {
             if (nextIdx < 0 || nextIdx >= prev.siblings.length) return prev;
             return { ...prev, subject: prev.siblings[nextIdx] };
         });
-    }, []);
+    };
 
     return (
-        <PreviewContext.Provider value={{ openPreview, updatePreview, closePreview, isPreviewOpen: preview !== null }}>
+        <PreviewContext.Provider value={{ openPreview }}>
             {children}
             {preview && (
                 <FilePreview
                     {...preview}
-                    onClose={closePreview}
+                    onClose={() => setPreview(null)}
                     onPrev={() => navigatePreview(-1)}
                     onNext={() => navigatePreview(1)}
                 />

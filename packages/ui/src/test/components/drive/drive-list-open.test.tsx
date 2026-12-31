@@ -66,7 +66,7 @@ const LIST_ORDER = ['Plans', 'a.zip', 'b.zip', 'c.zip', 'note.txt', 'Report'];
 
 const openPreview = mock((_subject: FileSubject, _siblings?: FileSubject[]) => {});
 const onOpenFolder = mock((_path: DrivePath) => {});
-const preview = { openPreview, updatePreview: () => {}, closePreview: () => {}, isPreviewOpen: false };
+const preview = { openPreview };
 beforeEach(() => {
     openPreview.mockClear();
     onOpenFolder.mockClear();
