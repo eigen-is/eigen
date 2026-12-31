@@ -98,7 +98,7 @@ Accepted: what counts is written twice for a drive and for a mailbox, in the liv
 
 ## Over quota keeps the data and refuses growth
 
-When the owner lowers a server quota or an admin a team override below what a user has, or the user leaves the team that raised it, nothing is deleted. New writes answer 507 until the user deletes enough.
+When the owner lowers the server's home-data quota or an admin a team override below what a user has, or the user leaves the team that raised it, nothing is deleted. New writes answer 507 until the user deletes enough. A lowered Drive default is no such case: a user's mount never drops below the cap it was stamped with ([§ A mount keeps what it was stamped with](#a-mount-keeps-what-it-was-stamped-with)).
 
 The limits are soft. Every check reads usage and writes after, with no reservation, so concurrent uploads and several files in one request can each pass and together overshoot. That is by design: the overage is small, and the next write sees it.
 

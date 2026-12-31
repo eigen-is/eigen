@@ -13,7 +13,7 @@ import { cutsMerge, filteredRows, runsOutside } from '../../engine/book/block-op
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { isCovered, mergeOrCell, rangeLabel, rectOf } from '../modules/cell';
-import { openCellEditor, quotedText, readsAsOther } from '../modules/cell-editor';
+import { openCellEditor, quotedText } from '../modules/cell-editor';
 import { rangeColor } from '../modules/color';
 import { getCellDataValidation, holdsTickBox, isCheckboxChecked } from '../modules/data-validation';
 import { functionCallHtml, plainHtml } from '../modules/formula-editor';
@@ -25,7 +25,7 @@ import { REFUSED } from '../notices';
 import type { Apply } from '../session';
 import type { SearchHighlight } from '../types';
 import { deleteFloatingObject } from './objects';
-import { typeCell, typedCells } from './typing';
+import { readsAsOther, typeCell, typedCells } from './typing';
 
 const FILTERED_MOVE = 'Cells in rows a filter hides cannot be moved. Clear the filter first.';
 const CHANGED_SPLIT = 'These cells changed, so nothing was split. Try again.';
@@ -166,7 +166,7 @@ export function replaceCells(
         }
         const held = sheet.content(r, c);
         // A text that would read as something else, such as 007 from a file, stays a text.
-        const quoted = typeof held?.v === 'string' && (held.qp === 1 || readsAsOther(text));
+        const quoted = typeof held?.v === 'string' && !held.e && (held.qp === 1 || readsAsOther(text));
         const rewritten = held?.s
             ? replaceInRuns(held.s, regex, rewrite)
             : quotedText(sheet, r, c, replaced, quoted && replaced !== '');

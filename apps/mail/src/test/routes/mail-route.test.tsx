@@ -1189,6 +1189,74 @@ test("a new draft's first save leaves the cursor, so j goes on once it closes", 
     expect(cursorSubject()).toBe('Starred');
 });
 
+test.each([
+    ['j and Delete take the next one', ['j', 'Delete'], 'x3'],
+    ['j and # take the next one', ['j', '#'], 'x3'],
+    ['j and e take the next one', ['j', 'e'], 'x3'],
+    ['j and ! take the next one', ['j', '!'], 'x3'],
+    ['Delete takes that message', ['Delete'], 'x2'],
+    ['# takes that message', ['#'], 'x2'],
+])('once a message closes, %s', async (_, keys, id) => {
+    settings.keyboardShortcuts = true;
+    movedIds.length = 0;
+    const page = await open(`/${ME}/mixed`);
+    await clickRow(1);
+    await press('u');
+    expect(page.search()).toEqual({});
+    expect(selectedSubjects()).toEqual([]);
+    expect(cursorSubject()).toBe('Unread');
+    for (const key of keys) await press(key, key === '#' || key === '!', messageList());
+    expect(movedIds).toEqual([[id]]);
+});
+
+test('j pressed while a message is open keeps its place once that message closes', async () => {
+    settings.keyboardShortcuts = true;
+    await open(`/${ME}/mixed`);
+    await clickRow(0);
+    await press('j');
+    await settle(() => closeButton()?.click());
+    expect(selectedSubjects()).toEqual([]);
+    expect(cursorSubject()).toBe('Unread');
+});
+
+test('a selection made around the open message stays once it closes, and Delete takes it', async () => {
+    movedIds.length = 0;
+    const page = await open(`/${ME}/mixed`);
+    await clickRow(0);
+    await metaClickRow(2);
+    await settle(() => closeButton()?.click());
+    expect(page.search()).toEqual({});
+    expect(selectedSubjects()).toEqual(['Read', 'Starred']);
+    await press('Delete', false, messageList());
+    expect(movedIds).toEqual([['x1', 'x3']]);
+});
+
+test('deleting the open message opens the next one, selected, so a second Delete takes that', async () => {
+    movedIds.length = 0;
+    const page = await open(`/${ME}/mixed`);
+    await clickRow(0);
+    await press('Delete', false, messageList());
+    expect(page.search()).toEqual({ mailId: 'x2' });
+    expect(selectedSubjects()).toEqual(['Unread']);
+    await press('Delete', false, messageList());
+    expect(movedIds).toEqual([['x1'], ['x2']]);
+});
+
+test.each([
+    ['its own row, which stays', ['j', 'x', 'j', 'j'], 'Starred'],
+    ['the next row, when its own goes', ['j', 'j', 'x'], 'Starred'],
+    ['the row before, when its own goes and was the last', ['j', 'j', 'j', 'x'], 'Unread'],
+])('after e on a selection the cursor is on %s', async (_, keys, subject) => {
+    settings.keyboardShortcuts = true;
+    moves.length = 0;
+    await open(`/${ME}/mixed`);
+    for (const key of keys) await press(key);
+    await press('e');
+    expect(moves).toEqual(['Archive']);
+    expect(selectedSubjects()).toEqual([]);
+    expect(cursorSubject()).toBe(subject);
+});
+
 test('? opens the list of shortcuts, and a second ? closes it', async () => {
     settings.keyboardShortcuts = true;
     await open(`/${ME}/inbox`);

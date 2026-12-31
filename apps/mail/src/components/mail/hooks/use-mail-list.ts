@@ -32,8 +32,15 @@ export function useMailList({ emails, activeId }: UseMailListOptions): UseMailLi
         if (!selection.isSelected(id)) selection.clearSelection();
         selection.setCursor(id);
     });
+    // Opening a row selected it, and a selection wins over the cursor, so the keys would act on the closed message
+    // wherever j went. The cursor stays, and so does a selection the user built.
+    const onClose = useEffectEvent((id: string) => {
+        if (selection.selectedIds.size === 1 && selection.isSelected(id)) selection.setSelection([]);
+    });
     useEffect(() => {
-        if (activeId) onOpen(activeId);
+        if (!activeId) return;
+        onOpen(activeId);
+        return () => onClose(activeId);
     }, [activeId]);
 
     return { orderedEmails, selection };

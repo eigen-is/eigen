@@ -71,9 +71,11 @@ function loadCellHtml(ctx: Context, r: number, c: number): string {
     if (!sheet) return '';
     const runs = sheet.content(r, c)?.s;
     if (runs) {
+        const text = textOf(runs);
+        const quote = quotedText(sheet, r, c, text) === text ? [] : [{ ...runs[0], v: "'" }];
         // The last line's break is in the last run, so what is typed there takes its look.
-        const spans = runsHtml(runs, runStyleOf(sheet.look(r, c)));
-        return spans.replace(/<\/span>$/, `${lastLineHtml(textOf(runs))}</span>`);
+        const spans = runsHtml([...quote, ...runs], runStyleOf(sheet.look(r, c)));
+        return spans.replace(/<\/span>$/, `${lastLineHtml(text)}</span>`);
     }
     const html = cellTextHtml(sheet, r, c);
     if (sheet.hasFormula(r, c)) createRangeHighlight(ctx, html);
@@ -96,13 +98,10 @@ function lastLineHtml(text: string): string {
 }
 
 // The text a value is edited as. A date or a time is in full where the grid shows less, and a text typed behind a quote
-// or starting with an apostrophe gets the quote. A rich text reads none.
+// or starting with an apostrophe gets the quote.
 function cellEditText(sheet: Sheet, r: number, c: number): string {
     const value = sheet.value(r, c);
-    if (typeof value === 'string') {
-        const content = sheet.content(r, c);
-        return content?.s ? value : quotedText(sheet, r, c, value, content?.qp === 1);
-    }
+    if (typeof value === 'string') return quotedText(sheet, r, c, value, sheet.content(r, c)?.qp === 1);
     if (value === null) return '';
     const shown = sheet.display(r, c);
     if (typeof value !== 'number' || shown.includes('%')) return shown;
@@ -115,12 +114,7 @@ function cellEditText(sheet: Sheet, r: number, c: number): string {
 }
 
 // A text as it is typed for the cell to hold it: behind a quote when it is `quoted` or starts with an apostrophe, which
-// typing would take for one. The text format reads no quote.
+// an editor takes for one, in rich text too. The text format reads no quote.
 export function quotedText(sheet: Sheet, r: number, c: number, text: string, quoted = false): string {
     return sheet.look(r, c).fa !== '@' && (quoted || text.startsWith("'")) ? `'${text}` : text;
-}
-
-// Whether a text typed as it is would be read as something else than itself, such as 007, a date or a formula.
-export function readsAsOther(text: string): boolean {
-    return text.startsWith('=') || parseCellInput(text, new Date().getFullYear()).value !== text;
 }
