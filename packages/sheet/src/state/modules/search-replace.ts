@@ -6,7 +6,7 @@ import { buildSearchRegex } from '@workspace/lib/doc-search';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import type { Sheet } from '../../engine/book/handle';
-import { numberText, parseCellInput } from '../../engine/format';
+import { numberText, parseCellInput, plainNumberText } from '../../engine/format';
 import type { Context } from '../context';
 import type { Apply } from '../session';
 import type { SearchHighlight, SearchResult } from '../types';
@@ -48,22 +48,25 @@ export function collectMatches(ctx: Context, query: string, opts: DocSearchOptio
     return out;
 }
 
-// The text a cell matches by and a replace rewrites: a date, a boolean and a percent as it shows, any other value as
-// it is.
+// The text a cell matches by and a replace rewrites: a date, a boolean and a percent as it shows, any other number
+// without its format and a text as it is.
 export function matchText(sheet: Sheet, r: number, c: number): string {
     const value = sheet.value(r, c);
     const display = sheet.display(r, c);
-    const typed =
-        typeof value === 'boolean' ||
-        (typeof value === 'number' && (sheet.date(r, c) !== null || display.includes('%')));
-    return typed ? display : scalarText(sheet, r, c);
+    if (typeof value === 'boolean') return display;
+    if (typeof value !== 'number') return scalarText(sheet, r, c);
+    return sheet.date(r, c) !== null || display.includes('%') ? display : plainNumberText(value);
 }
+
+// From here on a number has more than the 15 digits it is sure to keep.
+const LONG_NUMBER = 1e15;
 
 // Whether a replace may rewrite the text a cell matches by. A number's must read back as that number, or the replace
 // would lose what the cell holds. A date or time may be half a second off, as a fill leaves float noise in it.
 export function rewritable(sheet: Sheet, r: number, c: number): boolean {
     const value = sheet.value(r, c);
     if (typeof value !== 'number') return true;
+    if (Math.abs(value) >= LONG_NUMBER) return false;
     const { value: read } = parseCellInput(matchText(sheet, r, c), new Date().getFullYear());
     if (typeof read !== 'number') return false;
     return sheet.date(r, c) === null ? numberText(read) === numberText(value) : Math.abs(read - value) < SECOND / 2;
