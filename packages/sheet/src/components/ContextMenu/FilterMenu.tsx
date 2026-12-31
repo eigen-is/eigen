@@ -55,31 +55,29 @@ const FilterValueItem: React.FC<{
 const DateSelectTreeItem: React.FC<{
     item: FilterDateNode;
     depth?: number;
-    expandState: React.RefObject<Record<string, boolean>>;
+    folded: ReadonlySet<string>;
+    onToggle: (key: string) => void;
     tickOf: (day: FilterEntry) => Tick;
     onChange: (days: FilterEntry[], checked: boolean) => void;
-}> = ({ item, depth = 0, expandState, tickOf, onChange }) => {
-    const [expand, setExpand] = useState(() => expandState.current[item.key] ?? true);
+}> = ({ item, depth = 0, folded, onToggle, tickOf, onChange }) => {
+    const open = !folded.has(item.key);
     const [tick, ...others] = new Set(item.days.map(tickOf));
     return (
         <div>
             <div
                 className="flex items-center gap-2 px-2 py-1 cursor-pointer hover:bg-accent rounded-sm text-sm"
                 style={{ paddingLeft: 8 + depth * 16 }}
-                onClick={() => {
-                    expandState.current[item.key] = !expand;
-                    setExpand(!expand);
-                }}
+                onClick={() => onToggle(item.key)}
             >
                 {/* The arrow is the keyboard stop that folds the row: its click bubbles up to the row's onClick. */}
                 {item.children.length > 0 ? (
                     <button
                         type="button"
                         aria-label={`Toggle ${item.text}`}
-                        aria-expanded={expand}
+                        aria-expanded={open}
                         className="flex shrink-0 rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
                     >
-                        {expand ? (
+                        {open ? (
                             <ChevronDown className="size-3.5" aria-hidden="true" />
                         ) : (
                             <ChevronRight className="size-3.5" aria-hidden="true" />
@@ -99,13 +97,14 @@ const DateSelectTreeItem: React.FC<{
                     {`(${sumBy(item.days, ({ rows }) => rows.length)})`}
                 </span>
             </div>
-            {expand &&
+            {open &&
                 item.children.map((child) => (
                     <DateSelectTreeItem
                         key={child.key}
                         item={child}
                         depth={depth + 1}
-                        expandState={expandState}
+                        folded={folded}
+                        onToggle={onToggle}
                         tickOf={tickOf}
                         onChange={onChange}
                     />
@@ -141,7 +140,7 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
     const [data, setData] = useState<ReturnType<typeof getFilterColumnValues>>({ values: [], days: [], hidden: [] });
     // Only what the user ticked or unticked, by the entry's key; any other entry shows its tick as read.
     const [changed, setChanged] = useState<ReadonlyMap<string, boolean>>(new Map());
-    const dateTreeExpandState = useRef<Record<string, boolean>>({});
+    const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
     const [searchText, setSearchText] = useState('');
     const query = useDebouncedValue(searchText, SEARCH_DELAY_MS);
     const [filterColors, setFilterColors] = useState<ReturnType<typeof getFilterColumnColors>>({
@@ -185,6 +184,8 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
 
     const change = (entries: FilterEntry[], checked: boolean) =>
         setChanged((prev) => new Map([...prev, ...entries.map(({ key }): [string, boolean] => [key, checked])]));
+
+    const toggleFold = (key: string) => setFolded((prev) => prev.symmetricDifference(new Set([key])));
 
     const inverse = () => {
         const [ticked, others] = partition(foundList, (entry) => tickOf(entry) === true);
@@ -248,7 +249,7 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
         setSearchText('');
         setShowSubMenu(false);
         setChanged(new Map());
-        dateTreeExpandState.current = {};
+        setFolded(new Set());
         // The menu reads the workbook as it opens, not at each version.
         const opened = getContext();
         const sheet = opened.book.sheet(opened.currentSheetId);
@@ -435,7 +436,8 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
                             <DateSelectTreeItem
                                 key={year.key}
                                 item={year}
-                                expandState={dateTreeExpandState}
+                                folded={folded}
+                                onToggle={toggleFold}
                                 tickOf={tickOf}
                                 onChange={change}
                             />

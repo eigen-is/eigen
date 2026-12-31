@@ -432,6 +432,13 @@ test('a folded year stays folded after a search that left it out', async () => {
     expect(listed()).toEqual(['2023', '2024', 'July', '27', 'Plan 2023-04', '16']);
 });
 
+test('a folded year is open again when the menu opens on a column', async () => {
+    const menu = await openFilterMenu(SEARCHED);
+    await click(field('Toggle 2023'));
+    await menu.openOn(0);
+    expect(field('Toggle 2023').getAttribute('aria-expanded')).toBe('true');
+});
+
 test('a year folds from its row and from its toggle button, which says whether it is open', async () => {
     await openFilterMenu(DAYS);
     const toggle = () => field('Toggle 2023');
