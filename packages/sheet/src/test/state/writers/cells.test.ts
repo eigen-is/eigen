@@ -2,7 +2,7 @@
 // text and Replace. Each batch is read as the wire reads it and landed on the workbook the context reads.
 
 import { describe, expect, test } from 'bun:test';
-import { GRID_ROWS, parseA1Range } from '@workspace/formula/text';
+import { dateSerial, GRID_ROWS, parseA1Range } from '@workspace/formula/text';
 import { SHEET_COLUMN_HEADER_HEIGHT, SHEET_ROW_HEADER_WIDTH } from '@workspace/lib/sheets';
 import { WHOLE_GRID } from '@workspace/lib/sheets/rect';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
@@ -487,5 +487,68 @@ describe('replaceCells', () => {
         const cells = [0, 1, 2].map((r) => ({ sheetId: 's1', r, c: 0 }));
         expect(replaceCells(ctx, apply, cells, 'x', '', opts, false)).toBe(1);
         expect([sheet().value(0, 0), sheet().formula(1, 0), sheet().value(2, 0)]).toEqual([12, '="x"&1', 'y']);
+    });
+
+    // The one cell of a grid that shows `value` in `fa`, with every `query` in it replaced.
+    const replaceIn = (value: string | number | boolean, fa: string, query: string, replacement: string) => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: value }, looks: [['A1', { fa }]] });
+        const count = replaceCells(ctx, apply, [{ sheetId: 's1', r: 0, c: 0 }], query, replacement, opts, false);
+        return [count, sheet().value(0, 0), sheet().display(0, 0)];
+    };
+    const thisYear = new Date().getFullYear();
+    const juneFifteenth = (year: number) => dateSerial(year, 6, 15);
+
+    test.each([
+        ['a day before its month', juneFifteenth(2024), 'dd/MM/yyyy', '2024', '15/06/2024'],
+        ['a date of another year, without it', juneFifteenth(thisYear - 1), 'd MMM', '15', '15 Jun'],
+        ['a date without its time', juneFifteenth(2024) + 0.5, 'yyyy-MM-dd', '2024', '2024-06-15'],
+        ['a time without its seconds', 9.5 / 24 + 20 / 86_400, 'HH:mm', '30', '09:30'],
+        ['a percent without its decimals', 0.12345, '0%', '2', '12%'],
+        ['more digits than a number is read with', 1234567890123456, '0', '9', '1234567890123460'],
+    ])('a number whose text shows less than it holds is left alone: %s', (_, value, fa, query, shown) => {
+        expect(replaceIn(value, fa, query, '7')).toEqual([0, value, shown]);
+    });
+
+    test.each([
+        ['yyyy-MM-dd', juneFifteenth(2024), '2024', '2025', juneFifteenth(2025), '2025-06-15'],
+        ['d MMM yyyy', juneFifteenth(2024), '15', '16', juneFifteenth(2024) + 1, '16 Jun 2024'],
+        ['d MMM', juneFifteenth(thisYear), '15', '16', juneFifteenth(thisYear) + 1, '16 Jun'],
+        ['HH:mm', 9.5 / 24, '30', '45', 9.75 / 24, '09:45'],
+        ['0%', 0.12, '2', '3', 0.13, '13%'],
+        ['£#,##0.00', 1234.5678, '4', '9', 1239.5678, '£1,239.57'],
+        ['General', 0.1 + 0.2, '3', '4', 0.4, '0.4'],
+        ['@', '2024', '4', '5', '2025', '2025'],
+        ['General', true, 'TRUE', 'FALSE', false, 'FALSE'],
+    ])('a value whose text is all of it stays its kind: %p, %p', (fa, value, query, replacement, held, shown) => {
+        const [count, now, display] = replaceIn(value, fa, query, replacement);
+        expect([count, display]).toEqual([1, shown]);
+        if (typeof held === 'number') expect(now).toBeCloseTo(held, 9);
+        else expect(now).toBe(held);
+    });
+
+    const red = { bl: 1, fc: '#ff0000' } as const;
+    const pie = [{ v: 'red ' }, { v: 'apple', ...red }, { v: ' pie' }];
+    test.each([
+        ['a styled word', pie, 'apple', 'pear', [{ v: 'red ' }, { v: 'pear', ...red }, { v: ' pie' }]],
+        ['a plain word', pie, 'pie', 'tart', [{ v: 'red ' }, { v: 'apple', ...red }, { v: ' tart' }]],
+        ['several matches', pie, 'p', 'bb', [{ v: 'red ' }, { v: 'abbbble', ...red }, { v: ' bbie' }]],
+        ['a match across runs', pie, 'd app', 'X', [{ v: 'reX' }, { v: 'le', ...red }, { v: ' pie' }]],
+        ['a run emptied', pie, 'apple', '', [{ v: 'red ' }, { v: ' pie' }]],
+        ['a match of nothing', [{ v: 'ax', ...red }, { v: 'b' }], 'x*', '-', [{ v: '-a-', ...red }, { v: '-b-' }]],
+        ['a number', [{ v: 'abc', ...red }], 'abc', '5', [{ v: '5', ...red }]],
+    ])('a styled text keeps its styles: %s', (_, runs, query, replacement, left) => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: { s: runs, link } } });
+        const cells = [{ sheetId: 's1', r: 0, c: 0 }];
+        expect(replaceCells(ctx, apply, cells, query, replacement, { ...opts, regex: true }, false)).toBe(1);
+        expect([sheet().content(0, 0)?.s, sheet().content(0, 0)?.link]).toEqual([left, link]);
+    });
+
+    test('a styled text keeps the case of each match where asked, and is empty once all of it is replaced', () => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: { s: [{ v: 'Cat ' }, { v: 'cat', ...red }] } } });
+        const cells = [{ sheetId: 's1', r: 0, c: 0 }];
+        replaceCells(ctx, apply, cells, 'cat', 'dog', opts, true);
+        expect(sheet().content(0, 0)?.s).toEqual([{ v: 'Dog ' }, { v: 'dog', ...red }]);
+        replaceCells(ctx, apply, cells, '.*', '', { ...opts, regex: true }, false);
+        expect(sheet().content(0, 0)).toBeNull();
     });
 });

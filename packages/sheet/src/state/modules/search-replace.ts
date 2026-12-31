@@ -6,6 +6,7 @@ import { buildSearchRegex } from '@workspace/lib/doc-search';
 import { columnIndexToLabel } from '@workspace/lib/sheets';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import type { Sheet } from '../../engine/book/handle';
+import { numberText, parseCellInput } from '../../engine/format';
 import type { Context } from '../context';
 import type { Apply } from '../session';
 import type { SearchHighlight, SearchResult } from '../types';
@@ -55,6 +56,15 @@ export function matchText(sheet: Sheet, r: number, c: number): string {
         typeof value === 'boolean' ||
         (typeof value === 'number' && (sheet.date(r, c) !== null || display.includes('%')));
     return typed ? display : scalarText(sheet, r, c);
+}
+
+// Whether a replace may rewrite the text a cell matches by. A number's must read back as that number to its 15 digits, or
+// the replace would lose what the cell holds and does not show.
+export function rewritable(sheet: Sheet, r: number, c: number): boolean {
+    const value = sheet.value(r, c);
+    if (typeof value !== 'number') return true;
+    const { value: read } = parseCellInput(matchText(sheet, r, c), new Date().getFullYear());
+    return typeof read === 'number' && numberText(read) === numberText(value);
 }
 
 export function setSearchHighlights(ctx: Context, cells: SearchHighlight[]) {

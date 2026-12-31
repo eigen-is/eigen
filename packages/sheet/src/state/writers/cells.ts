@@ -6,7 +6,7 @@
 import { GRID_COLUMNS, GRID_ROWS } from '@workspace/formula/text';
 import { applyPreserveCase, buildSearchRegex } from '@workspace/lib/doc-search';
 import { escapeHtml } from '@workspace/lib/html';
-import type { Op, Placed, Rect } from '@workspace/lib/sheets/ops';
+import type { Op, Placed, Rect, Run } from '@workspace/lib/sheets/ops';
 import { intersect, sameRect, within } from '@workspace/lib/sheets/rect';
 import type { DocSearchOptions } from '@workspace/lib/types/doc-search';
 import { cutsMerge, filteredRows, runsOutside } from '../../engine/book/block-ops';
@@ -18,7 +18,8 @@ import { rangeColor } from '../modules/color';
 import { getCellDataValidation, holdsTickBox, isCheckboxChecked } from '../modules/data-validation';
 import { functionCallHtml, plainHtml } from '../modules/formula-editor';
 import { createRangeHighlight } from '../modules/formula-range';
-import { matchText } from '../modules/search-replace';
+import { replaceInRuns } from '../modules/inline-string';
+import { matchText, rewritable } from '../modules/search-replace';
 import { cellSplitter, splitRows } from '../modules/split-column';
 import { REFUSED } from '../notices';
 import type { Apply } from '../session';
@@ -136,7 +137,8 @@ export function splitText(ctx: Context, apply: Apply, pattern: string, width: nu
 }
 
 // Replace rewrites every occurrence of the query in each of `cells` that still matches it, on any sheet, as one batch,
-// and answers how many cells it rewrote. A formula is left alone, as in Excel and Google Sheets.
+// and answers how many cells it rewrote. A formula is left alone, as in Excel and Google Sheets, and so is a number whose
+// text shows less than it holds. A styled text keeps its styles.
 export function replaceCells(
     ctx: Context,
     apply: Apply,
@@ -148,19 +150,19 @@ export function replaceCells(
 ): number {
     const regex = buildSearchRegex(query, opts);
     if (regex == null || !ctx.allowEdit) return 0;
-    const bySheet = new Map<string, Placed<string>[]>();
+    // A function replacement takes the text as it is, so a $1 stays a $1.
+    const rewrite = (match: string) => (preserveCase ? applyPreserveCase(match, replacement) : replacement);
+    const bySheet = new Map<string, Placed<string | Run[]>[]>();
     for (const { sheetId, r, c } of cells) {
         const sheet = ctx.book.sheet(sheetId);
         if (!sheet || sheet.hasFormula(r, c)) continue;
         const text = matchText(sheet, r, c);
-        // A function replacement takes the text as it is, so a $1 stays a $1.
-        const replaced = text.replace(regex, (match) =>
-            preserveCase ? applyPreserveCase(match, replacement) : replacement,
-        );
-        if (replaced === text) continue;
+        const replaced = text.replace(regex, rewrite);
+        if (replaced === text || !rewritable(sheet, r, c)) continue;
+        const runs = sheet.content(r, c)?.s;
         const typed = bySheet.get(sheetId) ?? [];
         bySheet.set(sheetId, typed);
-        typed.push([r, c, replaced]);
+        typed.push([r, c, runs ? replaceInRuns(runs, regex, rewrite) : replaced]);
     }
     const ops: Op[] = [];
     for (const [id, typed] of bySheet) {

@@ -208,9 +208,9 @@ function formatOp(sheet: Sheet, ranges: Rect[], fa: string): FormatOp {
     return fa === 'General' ? { ...op, clear: ['fa'] } : { ...op, set: { fa } };
 }
 
-// The cells a writer types, each text read as typed into its cell: one input, and an op for each number format it gives.
-// A text past its bound refuses them all, with the reason.
-export function typedCells(book: Book, sheet: Sheet, typed: readonly Placed<string>[]): Op[] | string {
+// The cells a writer types, each text read as typed into its cell and runs stored as they are: one input, and an op for
+// each number format it gives. A text past its bound refuses them all, with the reason.
+export function typedCells(book: Book, sheet: Sheet, typed: readonly Placed<string | Run[]>[]): Op[] | string {
     const find = sheetFinder(sheetNames(book));
     const texts = new Map<string, number>();
     const cells: Placed<InputContent | null>[] = [];
