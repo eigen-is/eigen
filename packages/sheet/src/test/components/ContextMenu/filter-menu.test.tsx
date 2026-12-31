@@ -1,10 +1,6 @@
-// The filter menu a filtered column's header button opens: its footer says Apply, which hides the rows whose values or
-// colors were unticked, where they stand at Apply, and closes the menu, and Cancel closes it with the filter as it was.
-// A tick nobody changed keeps its rows as they are, and a box whose rows are partly hidden says so. An Apply that finds
-// a rule's colors late says so and filters nothing.
-// Its sort rows sort the rows under the header by the column, and Clear filter takes the filter away and closes it.
-// Its search box narrows the values and the tree of dates, and a tick, Check all, Clear and Inverse then change only
-// what it found. As the menu closes the grid takes the keys again, unless something else took the focus.
+// The filter menu a filtered column's header button opens: what Apply hides after ticks on values, dates and colors, also
+// when a peer moved the rows meanwhile, what its search, links, sorts and Clear filter do, and where the focus goes as
+// it closes.
 
 import { expect, jest, test } from 'bun:test';
 import { field, type } from '@workspace/ui/test/form-contract';
@@ -39,9 +35,9 @@ const DAYS: SheetSpec = {
     records: { filter: { f: { rect: [0, 0, 2, 0] } } },
 };
 
-// 15 March (twice), 16 March and 24 April 2023 and 27 July 2024 beside a text and a number, under a filter on A1:A8.
+// 15 March, 16 March and 24 April (twice) 2023 and 27 July 2024 beside a text and a number, under a filter on A1:A8.
 const SEARCHED: SheetSpec = {
-    cells: { A1: 'Day', A2: 45_000, A3: 45_001, A4: 45_040, A5: 45_000, A6: 45_500, A7: 'Plan 2023-04', A8: 16 },
+    cells: { A1: 'Day', A2: 45_000, A3: 45_001, A4: 45_040, A5: 45_040, A6: 45_500, A7: 'Plan 2023-04', A8: 16 },
     looks: [['A2:A6', { fa: 'yyyy-mm-dd' }]],
     records: { filter: { f: { rect: [0, 0, 7, 0] } } },
 };
@@ -139,7 +135,7 @@ const filtered = (rows: Span[], column = 0): Op[][] => [
 
 test('Cancel closes the menu and filters nothing', async () => {
     const menu = await openFilterMenu();
-    await act(async () => button('Cancel')?.click());
+    await click(button('Cancel'));
     expect(menu.applied()).toEqual([]);
     expect(menu.context().filterContextMenu).toBeUndefined();
 });
@@ -147,7 +143,7 @@ test('Cancel closes the menu and filters nothing', async () => {
 test('Apply hides the rows of the unticked values on its column and closes the menu', async () => {
     const menu = await openFilterMenu();
     await click(valueBox('pear'));
-    await act(async () => button('Apply')?.click());
+    await click(button('Apply'));
     expect(menu.applied()).toEqual(filtered([[2, 2]]));
     expect(menu.context().filterContextMenu).toBeUndefined();
 });
@@ -156,7 +152,7 @@ test('Apply hides an unticked value where it stands then, after a peer inserts a
     const menu = await openFilterMenu();
     await click(valueBox('pear'));
     menu.peerInsertsRow(1);
-    await act(async () => button('Apply')?.click());
+    await click(button('Apply'));
     expect(menu.applied()).toEqual(filtered([[3, 3]]));
 });
 
@@ -229,6 +225,19 @@ test("a color hides none of the rows another column hides, so that column's unch
     await menu.openOn(0);
     await click(button('Apply'));
     expect(menu.applied()).toEqual([...filtered([[2, 2]], 1), ...filtered([[1, 1]])]);
+});
+
+test('a tick made on one column does not reach the next one the menu opens on', async () => {
+    const menu = await openFilterMenu({
+        cells: { A1: 'Fruit', A2: 'pear', A3: 'fig', B1: 'Other', B2: 'fig', B3: 'pear' },
+        records: { filter: { f: { rect: [0, 0, 2, 1] } } },
+    });
+    await click(valueBox('pear'));
+    await menu.openOn(1);
+    expect(ticked(valueBox('pear'))).toBe('true');
+    await click(valueBox('fig'));
+    await click(button('Apply'));
+    expect(menu.applied()).toEqual(filtered([[1, 1]], 1));
 });
 
 test('ticking the fill of a hidden cell shows it, though its text color stays unticked', async () => {
@@ -308,9 +317,9 @@ test('Apply while a rule still works out the colors leaves the filter as it is a
 
 test('Apply of an unticked date hides its row where it stands then, after a peer inserts a row above it', async () => {
     const menu = await openFilterMenu(DAYS);
-    await act(async () => field('2023').click());
+    await click(field('2023'));
     menu.peerInsertsRow(1);
-    await act(async () => button('Apply')?.click());
+    await click(button('Apply'));
     expect(menu.applied()).toEqual(filtered([[3, 3]]));
 });
 
@@ -320,7 +329,7 @@ test("Apply of a saved condition hides the rows under the header that fail it, n
         ...FRUIT,
         records: { ...FRUIT.records, filterColumn: { k: { filter: 'f', column: 0, rows: [[3, 3]], condition } } },
     });
-    await act(async () => button('Apply')?.click());
+    await click(button('Apply'));
     expect(menu.applied()).toEqual([
         [
             {
@@ -337,7 +346,7 @@ test("Apply of a saved condition hides the rows under the header that fail it, n
 
 test('a sort sorts the rows below the header by its column', async () => {
     const menu = await openFilterMenu();
-    await act(async () => button('Descending sort')?.click());
+    await click(button('Descending sort'));
     expect(menu.derived()).toEqual([
         { kind: 'sort', sheet: 's1', rect: [1, 0, 3, 0], keys: [{ column: 0, ascending: false }] },
     ]);
@@ -345,7 +354,7 @@ test('a sort sorts the rows below the header by its column', async () => {
 
 test('Clear filter takes the filter away and closes the menu', async () => {
     const menu = await openFilterMenu();
-    await act(async () => button('Clear filter')?.click());
+    await click(button('Clear filter'));
     expect(menu.applied()).toEqual([[{ kind: 'record', sheet: 's1', type: 'filter', id: 'f' }]]);
     expect(menu.context().filterContextMenu).toBeUndefined();
 });
@@ -393,7 +402,7 @@ test('a tick on a year under a search takes only the days found, and Apply the d
     await click(field('27'));
     await search('2023-04');
     expect(listed()).toEqual(['2023', 'April', '24', 'Plan 2023-04']);
-    expect(field('2023').parentElement?.textContent).toBe('2023(1)');
+    expect(field('2023').parentElement?.textContent).toBe('2023(2)');
     await click(field('2023'));
     expect(listed('false')).toEqual(['2023', 'April', '24']);
     await search('');
@@ -402,12 +411,7 @@ test('a tick on a year under a search takes only the days found, and Apply the d
     expect(listed('false')).toEqual(['April', '24', '2024', 'July', '27']);
     await search('2023-04');
     await click(button('Apply'));
-    expect(menu.applied()).toEqual(
-        filtered([
-            [3, 3],
-            [5, 5],
-        ]),
-    );
+    expect(menu.applied()).toEqual(filtered([[3, 5]]));
 });
 
 test.each([
@@ -462,9 +466,9 @@ test('a year folds from its row and from its toggle button, which says whether i
         march: document.querySelectorAll('[aria-label="March"]').length,
     });
     expect(shown()).toEqual({ open: 'true', march: 1 });
-    await act(async () => toggle().parentElement?.click());
+    await click(toggle().parentElement);
     expect(shown()).toEqual({ open: 'false', march: 0 });
-    await act(async () => toggle().click());
+    await click(toggle());
     expect(shown()).toEqual({ open: 'true', march: 1 });
 });
 
@@ -481,18 +485,19 @@ test('Tab stops at the arrow and the tick box of a year and a month, and only at
 });
 
 test.each([
-    ['Apply', () => button('Apply')?.click()],
-    ['Cancel', () => button('Cancel')?.click()],
-    ['Clear filter', () => button('Clear filter')?.click()],
+    ['Apply', () => click(button('Apply'))],
+    ['Cancel', () => click(button('Cancel'))],
+    ['Clear filter', () => click(button('Clear filter'))],
     [
         'Escape',
-        () => {
-            document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        },
+        () =>
+            act(async () => {
+                document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+            }),
     ],
 ])('%s hands the focus to the grid', async (_, close) => {
     const menu = await openFilterMenu();
-    await act(async () => close());
+    await close();
     await nextTask();
     expect(menu.context().filterContextMenu).toBeUndefined();
     expect(document.activeElement?.id).toBe('sheet-rich-text-editor');
@@ -500,10 +505,10 @@ test.each([
 
 test('what takes the focus as the menu closes keeps it', async () => {
     const menu = await openFilterMenu();
-    const search = document.body.appendChild(document.createElement('input'));
-    await act(async () => search.focus());
+    const other = document.body.appendChild(document.createElement('input'));
+    await act(async () => other.focus());
     await nextTask();
     expect(menu.context().filterContextMenu).toBeUndefined();
-    expect(document.activeElement === search).toBe(true);
-    search.remove();
+    expect(document.activeElement === other).toBe(true);
+    other.remove();
 });

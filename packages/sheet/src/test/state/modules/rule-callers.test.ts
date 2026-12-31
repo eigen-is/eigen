@@ -5,6 +5,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import type { ConditionalFormatRecord, Rect } from '@workspace/lib/sheets/ops';
+import { present } from '@workspace/lib/test/present';
 import type { RuleAsk } from '../../../engine/book/book-worker';
 import type { Workbook } from '../../../engine/book/workbook';
 import { handleCopy } from '../../../state/events/copy';
@@ -64,8 +65,7 @@ describe('a copy while a rule still answers', () => {
         const { asks, rules } = unanswered();
         const ctx = bookContext(grid(), { rules, selections: [selection([0, 0, ROWS - 1, COLUMNS - 1])] });
         handleCopy(ctx);
-        const copy = consumePendingCopy();
-        if (!copy) throw new Error('nothing copied');
+        const copy = present(consumePendingCopy(), 'a copy');
         const fills = copiedFills(copy.html);
         expect(fills.size).toBe(ROWS * COLUMNS);
         expect([...fills.values()].some(Boolean)).toBe(false);
@@ -90,8 +90,7 @@ describe('a copy while a rule still answers', () => {
         }
         rules.land(asks[0].id, bytes);
         handleCopy(ctx);
-        const copy = consumePendingCopy();
-        if (!copy) throw new Error('nothing copied');
+        const copy = present(consumePendingCopy(), 'a copy');
         for (const [key, filled] of copiedFills(copy.html)) {
             const [r, c] = key.split('_').map(Number);
             expect(filled).toBe(r < 64 && alternate(r, c) > 5);
@@ -129,8 +128,7 @@ describe('a copy as the worker answers', () => {
         await later();
         const again = { ...ctx, warning: undefined };
         handleCopy(again);
-        const copy = consumePendingCopy();
-        if (!copy) throw new Error('nothing copied');
+        const copy = present(consumePendingCopy(), 'a copy');
         for (const [key, filled] of copiedFills(copy.html)) {
             const [r, c] = key.split('_').map(Number);
             expect(filled).toBe(alternate(r, c) > 5);
@@ -143,8 +141,7 @@ describe('a copy once the rule has answered', () => {
     test('carries every color and says nothing', () => {
         const ctx = bookContext(grid(), { selections: [selection([0, 0, ROWS - 1, COLUMNS - 1])] });
         handleCopy(ctx);
-        const copy = consumePendingCopy();
-        if (!copy) throw new Error('nothing copied');
+        const copy = present(consumePendingCopy(), 'a copy');
         for (const [key, filled] of copiedFills(copy.html)) {
             const [r, c] = key.split('_').map(Number);
             expect(filled).toBe(alternate(r, c) > 5);
@@ -197,7 +194,7 @@ describe("a copy and a filter by color while a scale's limits are asked", () => 
 });
 
 describe('a filter by color', () => {
-    test('while a rule still answers offers no colors, so it hides nothing, and says why', () => {
+    test('while a rule still answers offers no colors, so it hides nothing', () => {
         const { rules } = unanswered();
         const colors = getFilterColumnColors(bookContext(grid(), { rules }), 0, 0, ROWS - 1);
         expect(colors).toEqual({ bgColors: [], fcColors: [], hidden: [], late: true });

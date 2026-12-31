@@ -68,14 +68,13 @@ export function conditionHiddenRows(
     return [...rowsInView(sheet, col, startRow, endRow)].filter((r) => !matches(sheet, r, col));
 }
 
-// Tells of a cell whether it passes the condition, by Google Sheets' rules. A condition with an operand missing or a
-// date that does not read, and a name this build does not know, hide nothing.
+// Tells of a cell whether it passes the condition, by Google Sheets' rules, except that Is not empty and the Text
+// conditions read an error as its text. An empty operand, an unread date and an unknown name hide nothing.
 function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['condition']>) {
     const known = FILTER_CONDITION_ITEMS.find((item) => item.name === name);
     if (!known) return () => true;
-    const typed = values.slice(0, known.arity);
-    if (typed.length < known.arity || typed.some(isRealNull)) return () => true;
-    const inputs = typed.map((text) => parseCellInput(text, new Date().getFullYear()));
+    if (values.some(isRealNull)) return () => true;
+    const inputs = values.map((text) => parseCellInput(text, new Date().getFullYear()));
 
     if (name === 'dateEqual' || name === 'dateBefore' || name === 'dateAfter') {
         const [{ value: date, fa = 'General' }] = inputs;
@@ -91,7 +90,7 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
         };
     }
 
-    const texts = typed.map((text) => text.toLowerCase());
+    const texts = values.map((text) => text.toLowerCase());
     const numbers = inputs.map(({ value }) => value).filter((value) => typeof value === 'number');
     // One text among the operands makes the whole condition compare as text.
     const [first, second] = numbers.length === inputs.length ? numbers : texts;
@@ -107,15 +106,15 @@ function conditionMatcher({ name, values }: NonNullable<FilterColumnRecord['cond
             case 'isNotEmpty':
                 return !blank;
             case 'textContains':
-                return !blank && display.includes(text);
+                return display.includes(text);
             case 'textNotContains':
-                return blank || !display.includes(text);
+                return !display.includes(text);
             case 'textStartsWith':
-                return !blank && display.startsWith(text);
+                return display.startsWith(text);
             case 'textEndsWith':
-                return !blank && display.endsWith(text);
+                return display.endsWith(text);
             case 'textEquals':
-                return !blank && display === text;
+                return display === text;
         }
         if (blank) return name === 'notEqual';
         if (isError(value)) return false;
@@ -221,7 +220,7 @@ function addRow(entry: FilterEntry, row: number, hidden: boolean) {
 }
 
 // The values and days a typed text finds, by what the user sees of them or a day's ISO date.
-export function foundEntries(listed: { values: FilterValue[]; days: FilterDay[] }, typed: string) {
+export function foundEntries(listed: { values: readonly FilterValue[]; days: readonly FilterDay[] }, typed: string) {
     if (typed === '') return listed;
     const query = typed.toLowerCase();
     const finds = (text: string) => text.toLowerCase().includes(query);
@@ -233,15 +232,15 @@ export function foundEntries(listed: { values: FilterValue[]; days: FilterDay[] 
 
 // The days as Excel's tree reads them: 2024 > August > 5.
 export function dateTree(days: readonly FilterDay[]): FilterDateNode[] {
-    return [...Map.groupBy(days, ({ key }) => key.slice(0, -6))].map(([year, days]) => ({
+    return [...Map.groupBy(days, ({ key }) => key.slice(0, -6))].map(([year, inYear]) => ({
         key: year,
         text: year,
-        days,
-        children: [...Map.groupBy(days, ({ key }) => key.slice(0, -3))].map(([month, days]) => ({
+        days: inYear,
+        children: [...Map.groupBy(inYear, ({ key }) => key.slice(0, -3))].map(([month, inMonth]) => ({
             key: month,
-            text: days[0].month,
-            days,
-            children: days.map((day) => ({
+            text: inMonth[0].month,
+            days: inMonth,
+            children: inMonth.map((day) => ({
                 key: day.key,
                 text: String(Number(day.key.slice(-2))),
                 days: [day],
@@ -276,7 +275,7 @@ function ownFilterHides(sheet: Sheet, col: number): (row: number) => boolean {
 
 export type FilterColor = FilterEntry & { color: string };
 
-export const SLOW_RULE_FILTER = 'The colors of this column are still being worked out.';
+export const SLOW_RULE_FILTER = 'The colors of this column are still being worked out. Try again in a moment.';
 
 // The cell and text colors a column's rows show, those of conditional formats and number formats included. A formula rule
 // still waiting for answers makes the column `late`: a row with no answer would filter wrongly. `hidden` is as for values.

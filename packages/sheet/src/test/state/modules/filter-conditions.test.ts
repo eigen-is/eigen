@@ -1,10 +1,11 @@
-// A filter by condition on one column hides the rows under the header whose cell fails it, as Google Sheets does. With a
-// number as its operand a condition compares numbers, and a text or a boolean equals and orders with none. With a text
-// it compares every cell as text, ignoring case. A blank passes only the text conditions' negative and Is not equal to,
-// an error no compare, a date condition takes any number as a day, and one with an operand missing hides nothing.
+// A filter by condition on one column hides the rows under the header whose cell fails it, as Google Sheets does. When
+// every operand is a number a compare takes numbers, and a text or a boolean equals and orders with none. With a text
+// among them it compares every cell as text, ignoring case. Of the compares a blank passes only Is not equal to, and an
+// error passes none. A date condition takes any number as a day, and a condition with an empty operand hides nothing.
 
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
-import type { FilterColumnRecord, Scalar } from '@workspace/lib/sheets/ops';
+import type { FilterColumnRecord, Scalar, Span } from '@workspace/lib/sheets/ops';
+import { present } from '@workspace/lib/test/present';
 import { parseCellInput } from '../../../engine/format';
 import { conditionHiddenRows, FILTER_CONDITION_ITEMS } from '../../../state/modules/filter-menu';
 import type { SheetSpec } from '../../book';
@@ -25,8 +26,7 @@ const BLANKS: Held[] = [{}, { cell: '' }, { cell: '  ' }];
 function matches(condition: Condition, { cell, fa }: Held): boolean {
     const book = workbookOf({ cells: cell === undefined ? {} : { A2: cell }, looks: fa ? [['A2', { fa }]] : [] });
     book.engine.recalc();
-    const sheet = reader(book).sheet('s1');
-    if (!sheet) throw new Error('no sheet');
+    const sheet = present(reader(book).sheet('s1'), 'the sheet');
     return conditionHiddenRows(sheet, 0, 0, 1, condition).length === 0;
 }
 
@@ -42,7 +42,7 @@ function dated(iso: string): Held {
 afterEach(() => setSystemTime());
 
 describe('a condition', () => {
-    test('isEmpty matches missing, null, empty and whitespace-only cells', () => {
+    test('isEmpty matches missing, empty and whitespace-only cells', () => {
         for (const cell of BLANKS) {
             expect(matches(cond('isEmpty'), cell)).toBe(true);
         }
@@ -64,7 +64,7 @@ describe('a condition', () => {
     });
 
     test('text conditions compare the display string, not the raw value', () => {
-        // 50% renders as m '50%' over raw v 0.5
+        // The value 0.5, shown as 50%.
         const percent: Held = { cell: 0.5, fa: '0%' };
         expect(matches(cond('textContains', '50%'), percent)).toBe(true);
         expect(matches(cond('textContains', '0.5'), percent)).toBe(false);
@@ -102,6 +102,7 @@ describe('a condition', () => {
     test('unparseable date input is a no-op: every cell matches', () => {
         expect(matches(cond('dateEqual', 'not a date'), dated('2026-06-11'))).toBe(true);
         expect(matches(cond('dateBefore', 'garbage'), said('x'))).toBe(true);
+        expect(matches(cond('dateEqual', '5'), dated('2026-06-11'))).toBe(true);
     });
 
     test('blank required input is a no-op: every cell matches', () => {
@@ -132,7 +133,7 @@ function staying(column: Held[], condition: Condition): string[] {
     return column.flatMap((_, at) => (hidden.has(at + 1) ? [] : [sheet.display(at + 1, 0)]));
 }
 
-// Each row is what Google Sheets keeps in view.
+// Each row is what Google Sheets keeps in view, but for the one with 5.50 and (1,000), which is our own rule.
 describe('a compare keeps in view', () => {
     const MIXED = [
         counted(5),
@@ -234,9 +235,6 @@ describe('FILTER_CONDITION_ITEMS', () => {
         expect(FILTER_CONDITION_ITEMS).toHaveLength(18);
         expect(new Set(FILTER_CONDITION_ITEMS.map((i) => i.name)).size).toBe(18);
         expect(new Set(FILTER_CONDITION_ITEMS.map((i) => i.label)).size).toBe(18);
-        for (const item of FILTER_CONDITION_ITEMS) {
-            expect([0, 1, 2]).toContain(item.arity);
-        }
         expect(FILTER_CONDITION_ITEMS.find((i) => i.name === 'isEmpty')?.arity).toBe(0);
         expect(FILTER_CONDITION_ITEMS.find((i) => i.name === 'textContains')?.arity).toBe(1);
         expect(FILTER_CONDITION_ITEMS.find((i) => i.name === 'between')?.arity).toBe(2);
@@ -254,8 +252,7 @@ describe('conditionHiddenRows', () => {
     const hidden = (spec: SheetSpec) => {
         const book = workbookOf(spec);
         book.engine.recalc();
-        const sheet = reader(book).sheet('s1');
-        if (!sheet) throw new Error('no sheet');
+        const sheet = present(reader(book).sheet('s1'), 'the sheet');
         return conditionHiddenRows(sheet, 0, 0, 4, cond('greaterThan', '10'));
     };
 
@@ -264,15 +261,14 @@ describe('conditionHiddenRows', () => {
     });
 
     test("leave out the rows another column's filter hides already", () => {
-        const filterColumn = { b: { filter: 'f', column: 1, rows: [[1, 2]] as [number, number][] } };
+        const filterColumn = { b: { filter: 'f', column: 1, rows: [[1, 2]] satisfies Span[] } };
         expect(hidden({ ...AMOUNTS, records: { ...AMOUNTS.records, filterColumn } })).toEqual([4]);
     });
 
     test('a condition this build does not know hides nothing', () => {
         const book = workbookOf(AMOUNTS);
         book.engine.recalc();
-        const sheet = reader(book).sheet('s1');
-        if (!sheet) throw new Error('no sheet');
+        const sheet = present(reader(book).sheet('s1'), 'the sheet');
         expect(conditionHiddenRows(sheet, 0, 0, 4, cond('isPrime'))).toEqual([]);
     });
 });

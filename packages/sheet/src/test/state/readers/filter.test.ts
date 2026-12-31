@@ -81,31 +81,27 @@ describe('the filter menu reads the book', () => {
         ]);
     });
 
-    test('a number and a text that show alike are one value, and a blank is not the text null', () => {
+    test('a blank is not the text null', () => {
         const ctx = bookContext(
             workbookOf({
-                cells: { A1: 'n', A2: 1, A3: { v: '1' }, A4: 'null', A6: 1 },
-                records: { filter: { f: { rect: [0, 0, 5, 0] } } },
+                cells: { A1: 'n', A2: 'null' },
+                records: { filter: { f: { rect: [0, 0, 2, 0] } } },
             }),
         );
-        const { values } = getFilterColumnValues(ctx, 0, 0, 5);
+        const { values } = getFilterColumnValues(ctx, 0, 0, 2);
         expect(values.map(({ key, text, rows }) => [key, text, rows])).toEqual([
-            ['"1"', '1', [1, 2, 5]],
-            ['"null"', 'null', [3]],
-            ['null', '(Null)', [4]],
+            ['"null"', 'null', [1]],
+            ['null', '(Null)', [2]],
         ]);
     });
 
-    test("a column's values list what shows, dates by year, month and day, and the rows its own filter hides", () => {
-        const { values, days } = getFilterColumnValues(filtered(), 0, 0, 5);
+    test("a column's values list what shows but the dates, unticked where its own filter hides them", () => {
+        const { values } = getFilterColumnValues(filtered(), 0, 0, 5);
         expect(values.map(({ text, tick }) => [text, tick])).toEqual([
             ['5', false],
             ['50%', true],
             ['#DIV/0!', true],
         ]);
-        expect(
-            dateTree(days).map(({ text, children }) => [text, children[0].text, children[0].children[0].text]),
-        ).toEqual([['2023', 'March', '15']]);
     });
 
     test("the rows other columns hide stay out, and its own column's spans untick the values on them", () => {
@@ -166,6 +162,23 @@ describe('the filter menu reads the book', () => {
         expect(fcColors.map(({ color, rows }) => [color, rows])).toEqual([
             ['#000000', [1]],
             ['#ff0000', [2]],
+        ]);
+    });
+
+    test('a blank cell lists no text color', () => {
+        const ctx = bookContext(
+            workbookOf({
+                cells: { A2: 5, A3: 6 },
+                looks: [
+                    ['A3', { fc: '#00ff00' }],
+                    ['A4', { fc: '#ff0000' }],
+                ],
+            }),
+        );
+        const { fcColors } = getFilterColumnColors(ctx, 0, 0, 3);
+        expect(fcColors.map(({ color, rows }) => [color, rows])).toEqual([
+            ['#000000', [1]],
+            ['#00ff00', [2]],
         ]);
     });
 

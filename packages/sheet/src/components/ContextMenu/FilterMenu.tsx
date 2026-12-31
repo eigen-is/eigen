@@ -1,9 +1,7 @@
-// The popover a filtered column's header button opens: sort the filter's rows ascending or descending, and filter the
-// column by color, by a condition or by its values, with a tree of dates for a date column. Apply hides the rows the
-// choice leaves out, read from what the grid shows at Apply, and Clear filter takes the filter away. A box with a minus
-// has rows of both kinds, shown and hidden. Apply takes only the ticks the user changed, so what they left alone stays
-// as it is. While a search is typed, a tick, Check all, Clear and Inverse change only what it found, and Apply still
-// takes every change.
+// The popover a filtered column's header button opens: it sorts the rows the filter shows, and filters the column by
+// color, by a condition or by its values, with a tree of dates. Apply reads the column again: a condition works out
+// all its rows anew, while values and colors take only the ticks the user changed, so the rest stays as it is. Under a
+// search, a tick, Check all, Clear and Inverse change only what it found, and Apply still takes every change.
 
 import { useDebouncedValue } from '@workspace/lib/use-debounced-value';
 import { Button } from '@workspace/ui/components/button';
@@ -58,7 +56,7 @@ const DateSelectTreeItem: React.FC<{
     folded: ReadonlySet<string>;
     onToggle: (key: string) => void;
     tickOf: (day: FilterEntry) => Tick;
-    onChange: (days: FilterEntry[], checked: boolean) => void;
+    onChange: (days: readonly FilterEntry[], checked: boolean) => void;
 }> = ({ item, depth = 0, folded, onToggle, tickOf, onChange }) => {
     const open = !folded.has(item.key);
     const [tick, ...others] = new Set(item.days.map(tickOf));
@@ -181,7 +179,7 @@ function OpenFilterMenu({ filterContextMenu }: { filterContextMenu: NonNullable<
     ].filter(({ colors }) => colors.length > 0);
     const tickOf = ({ key, tick }: FilterEntry): Tick => changed.get(key) ?? tick;
 
-    const change = (entries: FilterEntry[], checked: boolean) =>
+    const change = (entries: readonly FilterEntry[], checked: boolean) =>
         setChanged((prev) => new Map([...prev, ...entries.map(({ key }): [string, boolean] => [key, checked])]));
 
     const toggleFold = (key: string) => setFolded((prev) => prev.symmetricDifference(new Set([key])));

@@ -10,8 +10,7 @@ import { dateTree, getFilterColumnValues } from '../../../state/modules/filter-m
 import type { Cell } from '../../../state/types';
 import { workbookOf } from '../../book';
 import { bookContext } from '../factories/book-context';
-import type { SheetsContext } from '../factories/context';
-import { contextFactory } from '../factories/context';
+import { workbookContextFactory } from '../factories/context';
 
 function date(iso: string): Cell {
     const { value: v, fa } = parseCellInput(iso);
@@ -25,7 +24,7 @@ function text(v: string): Cell {
 
 // Header on row 0, four dated rows below it in one column.
 function dateContext(): Context {
-    return contextFactory({
+    return workbookContextFactory({
         sheets: [
             {
                 name: 'sheet',
@@ -42,7 +41,7 @@ function dateContext(): Context {
                 column: 1,
             },
         ],
-    }) as SheetsContext;
+    });
 }
 
 type LabelTree = { text: string; children: LabelTree[] };
