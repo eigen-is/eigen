@@ -360,6 +360,16 @@ describe('splitText', () => {
         expect(batches).toHaveLength(1);
     });
 
+    test('a piece that starts with an apostrophe keeps it, also in a cell in the text format', () => {
+        const { ctx, apply, sheet } = writerGrid({
+            cells: { A1: "'t Hart,'s-Hertogenbosch,'t Gooi" },
+            looks: [['C1', { fa: '@' }]],
+        });
+        select(ctx, 'A1');
+        splitText(ctx, apply, ',', 3);
+        expect([0, 1, 2].map((column) => sheet().value(0, column))).toEqual(["'t Hart", "'s-Hertogenbosch", "'t Gooi"]);
+    });
+
     test('a row whose cell is empty, or that the filter leaves out, is left as it is', () => {
         const { ctx, apply, sheet } = writerGrid({
             cells: { A1: 'a b', B2: 'keep', A3: 'c d' },
@@ -524,6 +534,26 @@ describe('replaceCells', () => {
         expect([count, display]).toEqual([1, shown]);
         if (typeof held === 'number') expect(now).toBeCloseTo(held, 9);
         else expect(now).toBe(held);
+    });
+
+    test.each([
+        [
+            'an apostrophe of its own',
+            { v: "'s-Hertogenbosch Noord" },
+            'General',
+            'Noord',
+            'Zuid',
+            "'s-Hertogenbosch Zuid",
+        ],
+        ['a text typed behind a quote', { v: '007', qp: 1 }, 'General', '7', '8', '008'],
+        ['the text format', { v: "'t Hart" }, '@', 'Hart', 'Gooi', "'t Gooi"],
+        ['a plain text that becomes a number', { v: 'abc' }, 'General', 'abc', '5', 5],
+        ['a plain text that becomes a formula', { v: 'abc' }, 'General', 'abc', '=1+1', 2],
+        ['a quoted text replaced by nothing', { v: '007', qp: 1 }, 'General', '007', '', null],
+    ] as const)('the apostrophe a text starts with stays: %s', (_, cell, fa, query, replacement, held) => {
+        const { ctx, apply, sheet } = writerGrid({ cells: { A1: cell }, looks: [['A1', { fa }]] });
+        replaceCells(ctx, apply, [{ sheetId: 's1', r: 0, c: 0 }], query, replacement, opts, false);
+        expect(sheet().value(0, 0)).toBe(held);
     });
 
     const red = { bl: 1, fc: '#ff0000' } as const;

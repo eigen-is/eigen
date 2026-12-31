@@ -13,7 +13,7 @@ import { cutsMerge, filteredRows, runsOutside } from '../../engine/book/block-op
 import type { Sheet } from '../../engine/book/handle';
 import type { Context } from '../context';
 import { isCovered, mergeOrCell, rangeLabel, rectOf } from '../modules/cell';
-import { openCellEditor } from '../modules/cell-editor';
+import { openCellEditor, quotedText } from '../modules/cell-editor';
 import { rangeColor } from '../modules/color';
 import { getCellDataValidation, holdsTickBox, isCheckboxChecked } from '../modules/data-validation';
 import { functionCallHtml, plainHtml } from '../modules/formula-editor';
@@ -128,8 +128,9 @@ export function splitText(ctx: Context, apply: Apply, pattern: string, width: nu
     const typed: Placed<string>[] = [];
     for (const row of splitRows(sheet, column, top, bottom)) {
         const pieces = split(row);
-        if (pieces.length > 1) typed.push([row, column, pieces[0]]);
-        for (let at = 1; at < width; at += 1) typed.push([row, column + at, pieces[at] ?? '']);
+        for (let at = pieces.length > 1 ? 0 : 1; at < width; at += 1) {
+            typed.push([row, column + at, quotedText(sheet, row, column + at, pieces[at] ?? '')]);
+        }
     }
     const ops = typedCells(ctx.book, sheet, typed);
     if (typeof ops === 'string') ctx.warning = ops;
@@ -159,10 +160,13 @@ export function replaceCells(
         const text = matchText(sheet, r, c);
         const replaced = text.replace(regex, rewrite);
         if (replaced === text || !rewritable(sheet, r, c)) continue;
-        const runs = sheet.content(r, c)?.s;
+        const held = sheet.content(r, c);
+        const rewritten = held?.s
+            ? replaceInRuns(held.s, regex, rewrite)
+            : quotedText(sheet, r, c, replaced, held?.qp === 1 && replaced !== '');
         const typed = bySheet.get(sheetId) ?? [];
         bySheet.set(sheetId, typed);
-        typed.push([r, c, runs ? replaceInRuns(runs, regex, rewrite) : replaced]);
+        typed.push([r, c, rewritten]);
     }
     const ops: Op[] = [];
     for (const [id, typed] of bySheet) {

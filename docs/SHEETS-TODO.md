@@ -55,7 +55,7 @@ Verified, user-visible, bounded.
 
 - [ ] **A list rule compares texts, so a right number can fail it**: `cellPassesRule` (`state/modules/data-validation.ts`) looks for the text a cell shows among the options, so a 7 shown as 7.00 is marked invalid, and `7.50` picked from a price list is held as text, which a sum skips. An option that starts with an apostrophe loses it when picked. Read each option as a typed value and compare values, as the pills and the drop-down then can too. **M**
 
-- [ ] **Replace and Split text drop an apostrophe at the start of a text**: both type their result (`typedCells` in `state/writers/typing.ts`), which reads a first apostrophe as the mark of a quoted text, so replacing Noord with Zuid in `'s-Hertogenbosch Noord` gives `s-Hertogenbosch Zuid`, and `'007` with 7 replaced by 8 becomes the number 8. A rich text loses one too when its last styled word is deleted. **S**
+- [ ] **A rich text drops an apostrophe at its start when its last styled word is deleted**: the editor opens a rich text without a quote, and once no styled run is left `commitEdit` (`state/writers/typing.ts`) types the text as plain, which reads the first apostrophe as the mark of a quoted text. So `'s Hertog` with a bold Hertog deleted becomes `s`. **S**
 
 - [ ] **A merge throws filled cells away without asking**: a merge keeps the block's first value and drops the rest (`mergeCells` in `state/writers/looks.ts`). Google Sheets asks first. Ask only when more than one cell is filled. **S**
 
