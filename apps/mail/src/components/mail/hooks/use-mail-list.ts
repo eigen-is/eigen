@@ -4,7 +4,7 @@
 import type { EmailSummary } from '@workspace/lib/types/mail';
 import type { UseListSelectionReturn } from '@workspace/ui/hooks/use-list-selection';
 import { useListSelection } from '@workspace/ui/hooks/use-list-selection';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useEffectEvent, useMemo } from 'react';
 
 type UseMailListOptions = {
     emails: readonly EmailSummary[];
@@ -27,13 +27,16 @@ export function useMailList({ emails, activeId }: UseMailListOptions): UseMailLi
 
     const selection = useListSelection({ items: orderedEmails, getId: (e) => e.id });
 
-    // Only a row that newly opens moves the cursor, so j and k move freely while one stays open. A message the list
-    // doesn't have, such as a new draft, leaves it alone.
-    const { setCursor } = selection;
+    // Only a row that newly opens takes the cursor, so j and k move freely while one stays open. A message the list
+    // doesn't have, such as a new draft, leaves the cursor and the selection alone.
     const openRowId = orderedEmails.find((e) => e.id === activeId)?.id;
+    const onOpen = useEffectEvent((id: string) => {
+        if (!selection.isSelected(id)) selection.clearSelection();
+        selection.setCursor(id);
+    });
     useEffect(() => {
-        if (openRowId) setCursor(openRowId);
-    }, [openRowId, setCursor]);
+        if (openRowId) onOpen(openRowId);
+    }, [openRowId]);
 
     return { orderedEmails, selection };
 }

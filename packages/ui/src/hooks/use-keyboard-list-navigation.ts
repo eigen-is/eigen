@@ -23,7 +23,7 @@ type UseKeyboardListNavigationOptions<T> = {
     onSelect: (id: string) => void;
     onQuickLook?: (id: string) => void;
     containerRef: RefObject<HTMLElement | null>;
-    // Gets the selected rows, else the open one, and never a row that only has the cursor.
+    // Gets the selected rows, else the open one.
     onDelete?: (items: T[]) => void;
     // Shift+F10 and the ContextMenu key call this for the row Enter would open, so the list opens that row's menu at
     // anchor, as its ⋮ button would. The anchor is the row, a grid's tile, or the list when neither is drawn.
@@ -250,10 +250,9 @@ export function useKeyboardListNavigation<T>({
             case 'Delete':
             case 'Backspace': {
                 e.preventDefault();
-                const rows = selection?.hasSelection
-                    ? selection.selectedItems
-                    : items.filter((item) => getId(item) === activeId);
-                if (rows.length > 0) onDelete?.(rows);
+                if (selectedIndex >= 0) {
+                    onDelete?.(selection?.hasSelection ? selection.selectedItems : [items[selectedIndex]]);
+                }
                 break;
             }
 

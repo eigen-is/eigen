@@ -997,6 +997,46 @@ test.each([
     expect(movedIds).toEqual([['x1', 'x3']]);
 });
 
+const messageList = () => present(document.querySelector('[tabindex="0"]'), 'the list');
+const metaClickRow = (index: number) =>
+    settle(() => row(index)?.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })));
+
+test.each([
+    ['Cmd-clicked on and off', () => metaClickRow(1)],
+    [
+        'selected with another and cleared with Esc',
+        async () => {
+            await metaClickRow(2);
+            await press('Escape', false, messageList());
+        },
+    ],
+])('Delete leaves a message %s alone', async (_, letGo) => {
+    movedIds.length = 0;
+    await open(`/${ME}/mixed`);
+    await metaClickRow(1);
+    expect(selectedSubjects()).toEqual(['Unread']);
+    await letGo();
+    expect(selectedSubjects()).toEqual([]);
+    await press('Delete', false, messageList());
+    expect(movedIds).toEqual([]);
+    // The key works once a message is selected again.
+    await metaClickRow(0);
+    await press('Delete', false, messageList());
+    expect(movedIds).toEqual([['x1']]);
+});
+
+test('Delete takes the message the back button opened, not the one selected before it', async () => {
+    movedIds.length = 0;
+    const page = await open(`/${ME}/mixed?mailId=x1`, `/${ME}/mixed`);
+    await clickRow(1);
+    await page.back();
+    await page.back();
+    expect(page.search()).toEqual({ mailId: 'x1' });
+    expect(selectedSubjects()).toEqual([]);
+    await press('Delete', false, messageList());
+    expect(movedIds).toEqual([['x1']]);
+});
+
 const cursorSubject = () => MIXED.find(({ subject }) => cursorRow()?.textContent?.includes(subject))?.subject;
 // Esc closes the menu the right-click opened, and the row stays selected.
 const rightClickRow = async (index: number) => {
@@ -1043,6 +1083,8 @@ test('x twice selects the message under the cursor and lets it go again', async 
     await press('x');
     expect(selectedSubjects()).toEqual([]);
     expect(cursorSubject()).toBe('Unread');
+    await press('j');
+    expect(cursorSubject()).toBe('Starred');
 });
 
 test('once the right-clicked message is archived, j goes on from the open one', async () => {

@@ -205,12 +205,32 @@ test('once the right-clicked file is in the Trash, the keys go on from the open 
     expect(listing.calls).toEqual(['open:d', 'open:e']);
 });
 
-test('a file Cmd-clicked off keeps the stripe for Enter, and Delete leaves it alone', async () => {
+test('a file Cmd-clicked off is no longer the one the keys act on, and they go on from the one still selected', async () => {
     const listing = await renderListing();
     await listing.click('c', { metaKey: true });
     await listing.click('c', { metaKey: true });
     await listing.press('Delete');
-    expect(listing.calls).toEqual([]);
     await listing.press('Enter');
-    expect(listing.calls).toEqual(['open:c']);
+    expect(listing.calls).toEqual([]);
+    await listing.click('b', { metaKey: true });
+    await listing.click('d', { metaKey: true });
+    await listing.click('d', { metaKey: true });
+    await listing.press('Enter');
+    await listing.press('Delete');
+    expect(listing.calls).toEqual(['open:b', 'trash:b']);
+});
+
+test('after Esc clears a range, Delete, Enter and Down all go on from the open file', async () => {
+    const listing = await renderListing();
+    await listing.click('a');
+    await listing.press('ArrowDown', { shiftKey: true });
+    await listing.press('ArrowDown', { shiftKey: true });
+    expect(listing.selected()).toBe('abc');
+    await listing.press('Escape');
+    expect(rowStates().map((states) => states.join())).toEqual(['active', '', '', '', '']);
+    listing.calls.length = 0;
+    await listing.press('Delete');
+    await listing.press('Enter');
+    await listing.press('ArrowDown');
+    expect(listing.calls).toEqual(['trash:a', 'open:a', 'open:b']);
 });

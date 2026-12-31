@@ -22,7 +22,7 @@ afterAll(() => {
     mock.module('@workspace/lib/admin', () => realAdmin);
 });
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
 const { AuthProvider } = await import('@workspace/lib/auth');
 const { AdminUsersTable, AdminUsersToolbar } = await import('../../../components/admin/users-table');
 
@@ -186,6 +186,50 @@ test('a click on an account outside the organization moves the cursor there', as
     await act(async () => table.querySelectorAll<HTMLElement>('button.eigen-list-item')[2].click());
     await pressListKey(table, 'ArrowUp');
     expect(opened).toEqual([U1, U3, U2]);
+});
+
+test('a Cmd-click on an account outside the organization opens nothing and leaves the cursor', async () => {
+    const opened: string[] = [];
+    const table = await renderTable({ onRowClick: (id) => opened.push(id) });
+    const rows = table.querySelectorAll('button.eigen-list-item');
+    for (const row of [rows[0], rows[2]]) {
+        await act(async () => row.dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })));
+    }
+    await pressListKey(table, 'Enter');
+    expect(opened).toEqual([U1]);
+});
+
+test('an account a link opens takes the cursor from the members selected before it', async () => {
+    const opened: string[] = [];
+    let openAccount = (_id: string) => {};
+    function Page() {
+        const [activeUserId, setActiveUserId] = useState<string>();
+        openAccount = setActiveUserId;
+        return createElement(AdminUsersTable, {
+            users: [ada, grace, linus],
+            usage,
+            searchQuery: '',
+            activeUserId,
+            onRowClick: (id) => opened.push(id),
+        });
+    }
+    const rendered = await renderInDocument(createElement(AuthProvider, null, createElement(Page)));
+    unmount = rendered.unmount;
+    const table = rendered.container;
+    await act(async () =>
+        table
+            .querySelectorAll('button.eigen-list-item')[0]
+            .dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })),
+    );
+    for (const [id, selected] of [
+        [U2, ['Grace Hopper']],
+        [U3, []],
+    ] as const) {
+        await act(async () => openAccount(id));
+        expect(selectedNames(table)).toEqual([...selected]);
+        await pressListKey(table, 'Enter');
+        expect(opened.at(-1)).toBe(id);
+    }
 });
 
 test('the menu key opens the menu of a member, and none for an account outside the organization', async () => {

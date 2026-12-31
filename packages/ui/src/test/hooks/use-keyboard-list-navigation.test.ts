@@ -149,11 +149,6 @@ describe('useKeyboardListNavigation delete keys', () => {
         expect(await press('Delete', -1, selectionOf(['a', 'b', 'c']))).toEqual(['delete:a,b,c']);
         expect(await press('Backspace', 0, selectionOf(['b', 'c'], 'c'))).toEqual(['delete:b,c']);
     });
-
-    test('a row with the cursor alone stays, and the open one goes', async () => {
-        expect(await press('Delete', -1, selectionOf([], 'c'))).toEqual([]);
-        expect(await press('Delete', 0, selectionOf([], 'c'))).toEqual(['delete:a']);
-    });
 });
 
 describe('useKeyboardListNavigation Space and Enter', () => {

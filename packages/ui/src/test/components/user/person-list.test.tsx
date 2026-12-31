@@ -155,7 +155,8 @@ async function renderBook() {
     const { container } = await renderInDocument(createElement(Book));
     const send = (target: Element | null | undefined, event: Event) =>
         act(async () => void target?.dispatchEvent(event));
-    const keydown = (key: string) => new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    const keydown = (key: string, init: KeyboardEventInit = {}) =>
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
     const row = (name: string) =>
         [...container.querySelectorAll('.eigen-list-item')].find((r) => r.textContent === name);
     return {
@@ -166,7 +167,8 @@ async function renderBook() {
             await send(row(name), contextMenuEvent('right-click'));
             await send(document.querySelector('[role="menu"]'), keydown('Escape'));
         },
-        press: (key: string) => send(container.querySelector('[tabindex="0"]'), keydown(key)),
+        press: (key: string, init?: KeyboardEventInit) =>
+            send(container.querySelector('[tabindex="0"]'), keydown(key, init)),
         change: (next: { people?: Person[]; query?: string; activeId?: string }) => act(async () => change(next)),
     };
 }
@@ -178,6 +180,17 @@ test('after a right-click, Delete and Enter act on that person and not on the op
     await book.press('Delete');
     await book.press('Enter');
     expect(book.calls).toEqual(['open:Ada', 'delete:Carl', 'open:Carl']);
+});
+
+test('after Esc clears a range, Delete and Enter act on the open person', async () => {
+    const book = await renderBook();
+    await book.click('Ada');
+    await book.press('ArrowDown', { shiftKey: true });
+    await book.press('ArrowDown', { shiftKey: true });
+    await book.press('Escape');
+    await book.press('Delete');
+    await book.press('Enter');
+    expect(book.calls).toEqual(['open:Ada', 'delete:Ada', 'open:Ada']);
 });
 
 test('Delete does nothing while a search hides the open person', async () => {

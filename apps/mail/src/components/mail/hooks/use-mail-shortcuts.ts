@@ -115,7 +115,10 @@ export function useMailShortcuts({
     useHotkey(
         'X',
         () => {
-            if (cursorId) selection.toggle(cursorId);
+            if (!cursorId) return;
+            selection.toggle(cursorId);
+            // j goes on from this row, also when x let it go.
+            selection.setCursor(cursorId);
         },
         { enabled },
     );

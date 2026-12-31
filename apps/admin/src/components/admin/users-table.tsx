@@ -229,13 +229,9 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                         cursor={selectedIndex === index}
                         onClick={(e) => {
                             // A Shift- or Cmd-click builds the selection; a plain click opens the detail too.
-                            if (selectable) {
-                                selection.handleItemClick(u.id, e);
-                                if (e.shiftKey || e.metaKey || e.ctrlKey) return;
-                            } else {
-                                selection.setCursor(u.id);
-                            }
-                            onRowClick(u.id);
+                            const builds = e.shiftKey || e.metaKey || e.ctrlKey;
+                            if (selectable || !builds) selection.handleItemClick(u.id, e);
+                            if (!builds) onRowClick(u.id);
                         }}
                         onContextMenu={selectable ? (e) => handleContextMenu(e, u) : undefined}
                         {...(selectable ? longPress.bind(u) : undefined)}

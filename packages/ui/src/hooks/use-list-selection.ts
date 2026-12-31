@@ -1,16 +1,15 @@
 // The selection of a list of rows, such as files, emails or people: a click selects one row, a
 // Shift-click a range from the anchor and a Cmd- or Ctrl-click toggles one. It also holds the cursor,
-// the row touched last, where the keys start. The list draws the selected rows and its context menu,
-// drag and keyboard act on them.
+// the row touched last, where the keys start, and a row that leaves the selection takes it along. The
+// list draws the selected rows and its context menu, drag and keyboard act on them.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 
 type UseListSelectionOptions<T> = {
     items: readonly T[];
     getId: (item: T) => string;
-    // The row whose detail the page has open, for a list where a click opens a row. The click also
-    // selected that row. So when the detail closes and that row is the whole selection, the selection
-    // is dropped, and the closed row no longer looks selected. A cursor on that row goes too.
+    // The row whose detail the page has open, for a list where the closed row should not look selected.
+    // A row that opens becomes the selection, also when a link or the back button opens it.
     openId?: string;
 };
 
@@ -38,33 +37,23 @@ export function useListSelection<T>({ items, getId, openId }: UseListSelectionOp
     // The row a Shift-click range starts from. Only selectRange reads it and no render shows it, so a ref.
     const anchorRef = useRef<string | null>(null);
 
-    // A selection the user built with Shift or Cmd stays when the detail closes.
-    const lastOpenId = useRef(openId);
-    useEffect(() => {
-        const closedId = lastOpenId.current;
-        lastOpenId.current = openId;
-        if (openId) setCursor(openId);
-        if (!closedId || openId) return;
-        setCursor((prev) => (prev === closedId ? null : prev));
-        setSelectedIds((prev) => (prev.size === 1 && prev.has(closedId) ? new Set() : prev));
-    }, [openId]);
-
     const select = useCallback((id: string) => {
         setSelectedIds(new Set([id]));
         setCursor(id);
         anchorRef.current = id;
     }, []);
 
-    const toggle = useCallback((id: string) => {
-        setSelectedIds((prev) => {
-            const next = new Set(prev);
-            if (next.has(id)) next.delete(id);
-            else next.add(id);
-            return next;
-        });
-        setCursor(id);
-        anchorRef.current = id;
-    }, []);
+    const toggle = useCallback(
+        (id: string) => {
+            const next = new Set(selectedIds);
+            const removed = next.delete(id);
+            if (!removed) next.add(id);
+            setSelectedIds(next);
+            setCursor(removed ? null : id);
+            anchorRef.current = id;
+        },
+        [selectedIds],
+    );
 
     const selectRange = useCallback(
         (toId: string) => {
@@ -100,8 +89,19 @@ export function useListSelection<T>({ items, getId, openId }: UseListSelectionOp
 
     const clearSelection = useCallback(() => {
         setSelectedIds(new Set());
+        setCursor(null);
         anchorRef.current = null;
     }, []);
+
+    // A selection the user built with Shift or Cmd stays when the detail closes.
+    const onClose = useEffectEvent((id: string) => {
+        if (selectedIds.size === 1 && selectedIds.has(id)) clearSelection();
+    });
+    useEffect(() => {
+        if (!openId) return;
+        select(openId);
+        return () => onClose(openId);
+    }, [openId, select]);
 
     const handleItemClick = useCallback(
         (id: string, e: React.MouseEvent) => {
