@@ -78,7 +78,7 @@ Press **\***, then the second key. Each pair replaces the current selection with
 | **[** | Archive & older |
 | **z** | Undo last action |
 
-Archive, delete, report spam, star, and the two mark keys work on the messages you've selected. With nothing selected, they work on the message you have open, or else on the one **j** or **k** moved to.
+Archive, delete, report spam, star, and the two mark keys work on the messages you've selected. With nothing selected, they work on the message you have open, or else on the one you just closed or moved to with **j** or **k**.
 
 **Delete** or **Backspace** sends a message to the Trash, and **Ctrl+Z** (**⌘Z** on a Mac) undoes the last action, with the shortcuts on or off.
 

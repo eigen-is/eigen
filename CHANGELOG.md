@@ -29,6 +29,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Function names in Sheets** — typing `=N`, `=T` or `=OR` offers that function first, and the list closes when no function matches
 - **Edit data in charts** — a number can have any currency sign, before or after it, such as `₹5` or `5 €`
 - **Keys in lists** — in Drive, Mail, Contacts and Admin, Enter and the arrow keys act on the row you right-clicked, and in Drive and Contacts so does Delete. In Drive, the arrow keys go on from a file you close
+- **Shortcuts in Mail** — after you close a message and press **j**, the keys that archive, delete or report spam act on the message **j** moved to, not on the one you closed
 - **Next and previous in Drive's preview** — they follow the list as you sorted it, and the arrow keys keep working after you click to the first or last file
 - **Storage bar** — Drive, Space and the document apps show how full your Drive is. Chat warns when it is nearly full, and Mail, Calendar and Contacts when the storage they share is. Before, the bar added the two limits up, so a full one could go unnoticed
 - **Storage figures** — after **Delete history…** the storage bar shows the space you got back, and a user's details in Admin show the new limits after you change a quota

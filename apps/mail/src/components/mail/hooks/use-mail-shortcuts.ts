@@ -139,10 +139,15 @@ export function useMailShortcuts({
         }
         if (selectedRows.length > 0) {
             const ids = selectedRows.map((e) => e.id);
+            // The cursor's own row when it stays, else the nearest one after it, else before it.
+            const stays = (e: EmailSummary) => !selection.isSelected(e.id);
+            const next =
+                orderedEmails.slice(cursorIndex).find(stays) ?? orderedEmails.slice(0, cursorIndex).findLast(stays);
             if (action === 'archive') archiveEmailsByIds(ids);
             else if (action === 'spam') reportSpamByIds(ids);
             else deleteEmailsByIds(ids);
             selection.clearSelection();
+            selection.setCursor(next?.id ?? null);
             return;
         }
         if (cursorId) {
