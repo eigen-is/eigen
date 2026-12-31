@@ -142,6 +142,8 @@ There is no locale. A point is the decimal sign, a comma groups thousands and mo
 
 **A currency always brings two decimals.** Google and Excel bring none for a typed €5. Then 7.50 typed over it shows €8, and a sum of €5 and €7.50 shows €13. The signs are the engine's: `$`, `£`, `¥`, `฿`, `৳` and Unicode's currency block, `€` and `₹` among them. A currency by its letters, such as `5 EUR`, is text.
 
+**A format names its currency by a sign or in brackets.** `currencyOf` (`engine/format.ts`) reads the `€` of `€0.00` and the `zł` of `[$zł]`, Excel's own form, which both exports keep. The Custom currencies dialog writes a symbol that has letters that way (`buildCurrencyPattern` in `components/FormatDialogs/format-pattern.ts`), so a formula over the cell shows the currency, and `€7` typed over it brings euros, as over a cell in `£`. Letters in quotes, as in `#,##0.00"zł"`, are only text beside a number. A cell with such a format, from a file or an older workbook, shows the same amount, but `=A1*2` over it is a plain number and `€7` typed there stays in `zł`, until the currency is picked again.
+
 These stay text, as a wrong guess changes what the person typed:
 
 - A month right before a number of one or two digits, or with only a hyphen or a slash between them: `MAR1`, `SEP-12`, `Jun-24`. They are codes, or June 2024, where Google and Excel make each a day of this year. `Jun-2024` is a date.

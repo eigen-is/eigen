@@ -9,7 +9,7 @@ import { useId, useState } from 'react';
 import { CURRENCIES, MENU_CURRENCY } from '../../state';
 import { FormatDialog, PresetList, PresetRow } from './format-dialog';
 import type { CurrencyVariantId } from './format-pattern';
-import { buildCurrencyPattern, CURRENCY_VARIANT_IDS } from './format-pattern';
+import { buildCurrencyPattern, CURRENCY_VARIANT_IDS, currencySymbol } from './format-pattern';
 
 type Currency = (typeof CURRENCIES)[number];
 
@@ -29,7 +29,8 @@ const LISTED_CURRENCIES = [...CURRENCIES]
     }));
 
 export function CustomCurrencies() {
-    const [symbol, setSymbol] = useState<string>(MENU_CURRENCY);
+    const [typedSymbol, setTypedSymbol] = useState<string>(MENU_CURRENCY);
+    const symbol = currencySymbol(typedSymbol);
     const [variantId, setVariantId] = useState<CurrencyVariantId>('symbolFirst');
     const [selectedName, setSelectedName] = useState<string | null>(
         () => CURRENCIES.find((c) => c.value === MENU_CURRENCY)?.name ?? null,
@@ -48,7 +49,7 @@ export function CustomCurrencies() {
     const selectCurrency = (currency: Currency) => {
         const rounded = variantId === 'symbolFirstRounded' || variantId === 'symbolLastRounded';
         const after = currency.pos === 'after';
-        setSymbol(currency.value);
+        setTypedSymbol(currency.value);
         setQuery('');
         setSelectedName(currency.name);
         setVariantId(
@@ -60,7 +61,7 @@ export function CustomCurrencies() {
         <FormatDialog
             title="Custom currencies"
             pattern={buildCurrencyPattern(symbol, variantId)}
-            changed={symbol !== MENU_CURRENCY || variantId !== 'symbolFirst'}
+            changed={typedSymbol !== MENU_CURRENCY || variantId !== 'symbolFirst'}
             missing={symbol ? undefined : 'Add a currency symbol'}
         >
             {(problem) => (
@@ -72,9 +73,9 @@ export function CustomCurrencies() {
                                 aria-label="Currency symbol"
                                 aria-invalid={problem !== undefined}
                                 aria-describedby={problem && problemId}
-                                value={symbol}
+                                value={typedSymbol}
                                 onChange={(e) => {
-                                    setSymbol(e.target.value);
+                                    setTypedSymbol(e.target.value);
                                     setQuery(e.target.value);
                                     setSelectedName(null);
                                 }}

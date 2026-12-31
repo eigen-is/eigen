@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { FUNCTION_ARITY } from '@workspace/formula/names';
 import { sheetFinder, storedText } from '@workspace/formula/text';
+import { buildCurrencyPattern } from '../../components/FormatDialogs/format-pattern';
 import { sheetNames } from '../../engine/book/handle';
 import { formulaFormat } from '../../engine/formula-format';
 import type { SheetSpec } from '../book';
@@ -50,6 +51,15 @@ function formatOf(typed: string, ...specs: SheetSpec[]): string {
 }
 
 describe('formulaFormat', () => {
+    test.each(['zł', 'kr', 'CHF', '₽'])(
+        'a currency in %s from the Custom currencies dialog lives through a formula',
+        (symbol) => {
+            const fa = buildCurrencyPattern(symbol, 'symbolLast');
+            const amounts: SheetSpec = { looks: [['A1:A2', { fa }]] };
+            expect(['=A1*2', '=A1+1', '=SUM(A1:A2)'].map((typed) => formatOf(typed, amounts))).toEqual([fa, fa, fa]);
+        },
+    );
+
     test.each([
         // A reference, and a range by its first cell with a format.
         ['=A1', DAY],

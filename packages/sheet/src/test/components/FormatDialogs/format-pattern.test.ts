@@ -10,6 +10,7 @@ import type { DateTokenId, FormatSegment } from '../../../components/FormatDialo
 import {
     buildCurrencyPattern,
     CURRENCY_VARIANT_IDS,
+    currencySymbol,
     DATE_TOKEN_IDS,
     DATE_TOKENS,
     DATETIME_SAMPLE_SERIAL,
@@ -18,6 +19,7 @@ import {
     serializeSegments,
     tokenizePattern,
 } from '../../../components/FormatDialogs/format-pattern';
+import { currencyOf } from '../../../engine/format';
 import { DATE_FORMAT_PRESETS } from '../../../state/modules/format-presets';
 
 function token(tokenId: DateTokenId, pattern: string): FormatSegment {
@@ -178,11 +180,11 @@ describe('buildCurrencyPattern', () => {
         expect(buildCurrencyPattern('€', 'symbolLastRounded')).toBe('#,##0€');
     });
 
-    test('text symbols are quoted so numfmt treats them as literals', () => {
-        expect(buildCurrencyPattern('kr', 'symbolFirst')).toBe('"kr"#,##0.00');
-        expect(buildCurrencyPattern('kr', 'symbolFirstRounded')).toBe('"kr"#,##0');
-        expect(buildCurrencyPattern('kr', 'symbolLast')).toBe('#,##0.00"kr"');
-        expect(buildCurrencyPattern('kr', 'symbolLastRounded')).toBe('#,##0"kr"');
+    test('a symbol with letters goes in the brackets a format has for a currency', () => {
+        expect(buildCurrencyPattern('kr', 'symbolFirst')).toBe('[$kr]#,##0.00');
+        expect(buildCurrencyPattern('kr', 'symbolFirstRounded')).toBe('[$kr]#,##0');
+        expect(buildCurrencyPattern('kr', 'symbolLast')).toBe('#,##0.00[$kr]');
+        expect(buildCurrencyPattern('kr', 'symbolLastRounded')).toBe('#,##0[$kr]');
     });
 
     test('all four variants render correctly for glyph and text symbols', () => {
@@ -200,8 +202,23 @@ describe('buildCurrencyPattern', () => {
         expect(CURRENCY_VARIANT_IDS).toEqual(['symbolFirst', 'symbolFirstRounded', 'symbolLast', 'symbolLastRounded']);
     });
 
-    test('double quotes cannot be represented and are stripped', () => {
-        expect(buildCurrencyPattern('a"b', 'symbolFirst')).toBe('"ab"#,##0.00');
+    test.each(['zł', 'R$', 'B/.', 'a"b', 'a;b', 'a\\b', '@'])('%s shows as it is and is read back', (symbol) => {
+        const pattern = buildCurrencyPattern(symbol, 'symbolFirst');
+        expect(numberDisplay(1000.12, pattern)).toBe(`${symbol}1,000.12`);
+        expect(currencyOf(pattern)).toBe(symbol);
+    });
+});
+
+describe('currencySymbol', () => {
+    test.each([
+        ['zł', 'zł'],
+        [' kr ', 'kr'],
+        ['a b', 'a b'],
+        // These two end the symbol inside the brackets.
+        ['- k]r-', 'kr'],
+        [' -]', ''],
+    ])('%p is %p', (typed, symbol) => {
+        expect(currencySymbol(typed)).toBe(symbol);
     });
 });
 

@@ -65,7 +65,7 @@ test('Apply sets the currency format of the typed symbol and closes', async () =
     expect(dialog.field(SYMBOL).value).toBe('€');
     await dialog.type(SYMBOL, 'kr');
     await dialog.click('Apply');
-    expect(written(dialog.applied())).toBe('"kr"#,##0.00');
+    expect(written(dialog.applied())).toBe('[$kr]#,##0.00');
     expect(dialog.dialogs()).toHaveLength(0);
 });
 
@@ -86,7 +86,7 @@ test('typing filters the list, and a currency picked by mouse or keyboard takes 
     await act(async () => row?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(dialog.field(SYMBOL).value).toBe('kr');
     await dialog.click('Apply');
-    expect(written(dialog.applied())).toBe('#,##0.00"kr"');
+    expect(written(dialog.applied())).toBe('#,##0.00[$kr]');
 });
 
 // A question mark in a symbol is what a lost character leaves behind, and the cell would show it as typed.
@@ -102,9 +102,17 @@ test('the list shows a currency with its own symbol, before or after the number'
     expect(rowSample('Uzbekistan som')).toBe('so\u02BBm1,000.12');
 });
 
-test('with no symbol, Enter says so under the field and keeps the dialog open', async () => {
+test('spaces around the symbol are left out', async () => {
     const dialog = await openCurrencies();
-    await dialog.type(SYMBOL, '');
+    await dialog.type(SYMBOL, ' kr ');
+    await dialog.click('Apply');
+    expect(written(dialog.applied())).toBe('[$kr]#,##0.00');
+});
+
+// A format can't hold a hyphen or a ] in a symbol, so one of only those is none.
+test.each(['', ' ', '-]'])('with %p as the symbol, Enter says so under the field and stays open', async (typed) => {
+    const dialog = await openCurrencies();
+    await dialog.type(SYMBOL, typed);
     expect(document.querySelector('[data-slot="field-error"]')).toBeNull();
     await act(async () => pressEnter(dialog.field(SYMBOL)));
     expect(document.querySelector('[data-slot="field-error"]')?.textContent).toBe('Add a currency symbol');
