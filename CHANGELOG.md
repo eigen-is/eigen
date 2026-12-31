@@ -27,7 +27,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Codes from a file in Sheets** — a text such as `007`, `2024-06-15` or `=1+1` stays as it is when you open its cell and press Enter without a change. Before, it became a number, a date or a formula
 - **Function names in Sheets** — typing `=N`, `=T` or `=OR` offers that function first, and the list closes when no function matches
 - **Edit data in charts** — a number can have any currency sign, before or after it, such as `₹5` or `5 €`
-- **Arrow keys in Drive** — after you close a file's details with Esc, the arrow keys go on from that file instead of jumping to the top of the list
+- **Keys in lists** — Enter and the arrow keys act on the row you right-clicked in Drive, Mail, Contacts and Admin, and Delete does in Drive and Contacts. In Drive, the arrow keys go on from a file whose details you close
 - **Next and previous in Drive's preview** — a file you open from the list is followed by the next one in that list, however you sorted it
 - **Storage bar** — Drive, Space and the document apps show how full your Drive is. Chat warns when it is nearly full, and Mail, Calendar and Contacts when the storage they share is. Before, the bar added the two limits up, so a full one could go unnoticed
 - **Progress bars** — a screen reader says what a bar measures and how full it is, such as an upload in Drive. Thanks to [Shreyansh Verma](https://github.com/shreyanshverma7)

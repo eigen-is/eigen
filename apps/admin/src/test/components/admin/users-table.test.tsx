@@ -3,6 +3,7 @@
 import { afterAll, afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import type { AdminUserRow } from '@workspace/lib/types/admin';
 import type { HomeSizeResponse } from '@workspace/lib/types/settings';
+import { contextMenuEvent } from '@workspace/ui/test/context-menu-event';
 import { installHappyDom } from '@workspace/ui/test/happy-dom';
 import { menuRows } from '@workspace/ui/test/menu-rows';
 import { renderInDocument } from '@workspace/ui/test/render-in-document';
@@ -149,6 +150,42 @@ test('the arrow keys open the rows in the order the list shows them', async () =
     expect(opened).toEqual([U2, U3]);
     const cursor = [...table.querySelectorAll('.eigen-list-item-cursor .truncate.font-medium')];
     expect(cursor.map((cell) => cell.textContent)).toEqual(['Linus']);
+});
+
+const selectedNames = (container: HTMLElement) =>
+    [...container.querySelectorAll('.eigen-list-item-selected .truncate.font-medium')].map((cell) => cell.textContent);
+
+test('after a right-click, the arrows go on from that user', async () => {
+    const opened: string[] = [];
+    const table = await renderTable({
+        users: [ada, grace, { ...linus, role: 'member' }],
+        activeUserId: U1,
+        onRowClick: (id) => opened.push(id),
+    });
+    await act(async () => {
+        table.querySelectorAll('button.eigen-list-item')[1].dispatchEvent(contextMenuEvent('right-click'));
+    });
+    await pressListKey(table, 'ArrowDown');
+    expect(opened).toEqual([U3]);
+});
+
+test('Shift and the arrows select across an account outside the organization, which stays out', async () => {
+    const zed = user({ id: 'u4'.padEnd(32, '0'), name: 'Zed', email: 'zed@test.eigen.is' });
+    const table = await renderTable({ users: [grace, linus, zed] });
+    await pressListKey(table, 'ArrowDown');
+    await pressListKey(table, 'ArrowDown', { shiftKey: true });
+    expect(selectedNames(table)).toEqual(['Grace Hopper']);
+    await pressListKey(table, 'ArrowDown', { shiftKey: true });
+    expect(selectedNames(table)).toEqual(['Grace Hopper', 'Zed']);
+});
+
+test('a click on an account outside the organization moves the cursor there', async () => {
+    const opened: string[] = [];
+    const table = await renderTable({ onRowClick: (id) => opened.push(id) });
+    await pressListKey(table, 'ArrowDown');
+    await act(async () => table.querySelectorAll<HTMLElement>('button.eigen-list-item')[2].click());
+    await pressListKey(table, 'ArrowUp');
+    expect(opened).toEqual([U1, U3, U2]);
 });
 
 test('the menu key opens the menu of a member, and none for an account outside the organization', async () => {

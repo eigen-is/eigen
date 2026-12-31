@@ -168,14 +168,14 @@ function MailRoute() {
     const actions = useMailActions(selectedEmail ? [selectedEmail, ...listEmails] : listEmails);
 
     // The ordered rows, selection and cursor live here, not in EmailList, so the shortcuts act on the list shown.
-    const { orderedEmails, selection, cursorIndex, setCursorIndex, setCursorById } = useMailList({
+    const { orderedEmails, selection } = useMailList({
         emails: listEmails,
         activeId: mailId,
     });
 
     // Opening a row also selects it, so the batch keys act on the message the user is reading.
     const openEmail = (emailId: string) => {
-        selection.setSelection([emailId]);
+        selection.select(emailId);
         actions.handleRowClick(emailId);
     };
 
@@ -222,9 +222,6 @@ function MailRoute() {
 
     useMailShortcuts({
         orderedEmails,
-        cursorIndex,
-        setCursorIndex,
-        setCursorById,
         selection,
         surfaceRef: mailSurfaceRef,
         isComposing,
@@ -392,8 +389,6 @@ function MailRoute() {
                         resetKey={`${mailbox}:${searchQuery.trim()}`}
                         orderedEmails={orderedEmails}
                         selection={selection}
-                        cursorIndex={cursorIndex}
-                        setCursorIndex={setCursorIndex}
                         isLoading={isListLoading}
                         error={isSearching ? searchError : emailsError}
                         // Paging only applies to the live mailbox; search returns a single capped set.

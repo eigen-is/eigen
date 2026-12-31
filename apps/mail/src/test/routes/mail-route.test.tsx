@@ -1,5 +1,6 @@
 import { afterAll, afterEach, expect, mock, test } from 'bun:test';
 import { AppError } from '@workspace/lib/api-error';
+import { present } from '@workspace/lib/test/present';
 import { waitUntil } from '@workspace/lib/test/wait-until';
 import type { Email, MaildirMailbox } from '@workspace/lib/types/mail';
 import type { PublicConfig } from '@workspace/lib/types/public';
@@ -994,6 +995,79 @@ test.each([
     await press(key, shift, row(0));
     expect(moves).toEqual(['Trash']);
     expect(movedIds).toEqual([['x1', 'x3']]);
+});
+
+const cursorSubject = () => MIXED.find(({ subject }) => cursorRow()?.textContent?.includes(subject))?.subject;
+// Esc closes the menu the right-click opened, and the row stays selected.
+const rightClickRow = async (index: number) => {
+    await menuItem(index, 'Archive');
+    await press('Escape', false, present(document.querySelector('[role="menu"]'), 'the row’s menu'));
+};
+
+test('after a right-click, [ archives that message and not the one j went to', async () => {
+    settings.keyboardShortcuts = true;
+    movedIds.length = 0;
+    await open(`/${ME}/mixed`);
+    await press('j');
+    await rightClickRow(2);
+    expect(cursorSubject()).toBe('Starred');
+    await press('[');
+    expect(movedIds).toEqual([['x3']]);
+});
+
+test('after a right-click, Enter opens that message', async () => {
+    const page = await open(`/${ME}/mixed`);
+    await clickRow(0);
+    await rightClickRow(2);
+    await press('Enter', false, present(document.querySelector('[tabindex="0"]'), 'the list'));
+    expect(page.search()).toEqual({ mailId: 'x3' });
+});
+
+test('with every message selected and no cursor, the top one has the stripe and o opens it', async () => {
+    settings.keyboardShortcuts = true;
+    const page = await open(`/${ME}/mixed`);
+    await pressStar();
+    await press('a');
+    expect(cursorSubject()).toBe('Read');
+    await press('o');
+    expect(page.search()).toEqual({ mailId: 'x1' });
+});
+
+test('x twice selects the message under the cursor and lets it go again', async () => {
+    settings.keyboardShortcuts = true;
+    await open(`/${ME}/mixed`);
+    await press('j');
+    await press('j');
+    await press('x');
+    expect(selectedSubjects()).toEqual(['Unread']);
+    await press('x');
+    expect(selectedSubjects()).toEqual([]);
+    expect(cursorSubject()).toBe('Unread');
+});
+
+test('once the right-clicked message is archived, j goes on from the open one', async () => {
+    settings.keyboardShortcuts = true;
+    LISTS.full = MIXED;
+    folderList.current = [...MAILBOXES, mailboxRow('full')];
+    await open(`/${ME}/full`);
+    await clickRow(1);
+    await clickMenuItem(await menuItem(0, 'Archive'));
+    // The page draws anew without the message, as after a refetch.
+    LISTS.full = MIXED.slice(1);
+    await arrive([...folderList.current]);
+    await press('j');
+    expect(cursorSubject()).toBe('Starred');
+});
+
+test('a draft that opens from elsewhere leaves the cursor, so j goes on once it closes', async () => {
+    settings.keyboardShortcuts = true;
+    const page = await open(`/${ME}/mixed`);
+    await press('j');
+    await press('j');
+    await settle(() => page.router.navigate({ to: '.', search: { mailId: 'd1' } }));
+    await settle(() => page.router.navigate({ to: '.', search: {} }));
+    await press('j');
+    expect(cursorSubject()).toBe('Starred');
 });
 
 test('? opens the list of shortcuts, and a second ? closes it', async () => {

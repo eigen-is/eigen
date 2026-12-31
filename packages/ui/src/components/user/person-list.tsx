@@ -103,10 +103,7 @@ export function PersonList<T>({
         containerRef: listRef,
         scrollToIndex: virtualizer.scrollToIndex,
         selection,
-        // With several rows selected, the keys delete them all and not just the cursor's row, as the menu does.
-        onDelete: onDelete
-            ? (item) => onDelete(selection.selectedCount > 1 ? selection.selectedItems : [item])
-            : undefined,
+        onDelete,
         onMenu: renderMenuItems
             ? (item, _index, anchor) => {
                   if (hasMenu(item)) openBelow(anchor, item);

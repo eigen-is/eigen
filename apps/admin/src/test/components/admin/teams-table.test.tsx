@@ -59,3 +59,14 @@ test('the arrow keys open the next team', async () => {
     await pressListKey(table, 'ArrowDown');
     expect(onRowClick.mock.calls).toEqual([[teams[1].id]]);
 });
+
+test('the cursor stays on its team when the list is sorted anew', async () => {
+    const onRowClick = mock((_teamId: string) => {});
+    const table = await renderTable('', onRowClick);
+    await pressListKey(table, 'ArrowDown');
+    await act(async () => {
+        [...table.querySelectorAll('button')].find((button) => button.textContent === 'Created')?.click();
+    });
+    await pressListKey(table, 'ArrowDown');
+    expect(onRowClick.mock.calls).toEqual([[teams[1].id], [teams[0].id]]);
+});

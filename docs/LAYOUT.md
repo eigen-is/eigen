@@ -374,7 +374,9 @@ Each list owns its rendering and composes the hooks in `packages/ui/src/hooks/`:
 
 A long list draws only the rows near the view through `useListVirtualizer`: it holds the scroller's virtualizer, the spacer and each row wrapper's `data-index`, measure ref and offset, and the list passes its `scrollToIndex` to `useKeyboardListNavigation`, which every list must. The list gives each row a height estimate and the key its measured height is kept under: a row whose height depends on its place, such as `PersonList`'s first row of a letter, which carries the letter's header, puts that in its key, so a new sort or search measures it again. The menu key finds its row by that `data-index`, and in a grid the tile by its column. A new `resetKey`, such as another mailbox or search, scrolls the list back to the top once the new rows are drawn. Drive's table, Mail's list and `PersonList` use it; Drive's grid keeps its own virtualizer, since its virtual rows are rows of tiles.
 
-**A list's Esc clears a selection of two or more rows and does nothing else.** With one row selected, which is the open one, `useKeyboardListNavigation` leaves the key alone and calls no `preventDefault`, so the detail column beside the list closes on it. In Drive the open row is the one selected row too, so Esc closes its detail. The arrows, like Enter, start at the cursor, else at the topmost selected row, so in Drive at the closed row while it stays selected. Contacts and Admin's users table drop the selection with the detail (`openId` of `useListSelection`), so there Down starts at the first row.
+**A list's Esc clears a selection of two or more rows and does nothing else.** With one row selected, which is the open one, `useKeyboardListNavigation` leaves the key alone and calls no `preventDefault`, so the detail column beside the list closes on it. In Drive the open row is the one selected row too, so Esc closes its detail. In Drive and Mail the closed row stays selected, so the arrows go on from it. Contacts and Admin's users table drop the selection and the cursor with the detail (`openId` of `useListSelection`), so there Down starts at the first row.
+
+**The keys act on the row with the stripe.** The cursor is the row touched last: a click, a Shift- or Cmd-click, a right-click, ⋮, a drag or a key moves it, and it lives in `useListSelection` beside the selection, so the two can't drift apart. It is an id, so it stays on its row through a refetch or a new sort. `currentRowIndex` picks the one row that gets the stripe and that Enter, Space, the menu key and the arrows start from: the cursor's, else the topmost selected one, such as after ⌘A in a fresh list, else the open one, such as after the right-clicked row went to the Trash. Mail's shortcuts read the same function. Delete acts on the selected rows, else on the open one, and never on a row that has the stripe alone, such as one just Cmd-clicked off. Mail's J and K move the cursor without selecting.
 
 A row's state is a class in `globals.css`, painted in the current app's color:
 
@@ -382,13 +384,13 @@ A row's state is a class in `globals.css`, painted in the current app's color:
 |---|---|---|
 | `eigen-list-item` | every row, at rest and under the pointer | on hover the sidebar's grey (`--muted`), with no stripe and no app color, so it never reads as the open row; no transition, since a fade makes a moving pointer feel slow |
 | `eigen-list-item-active` | the open row | stripe and wash |
-| `eigen-list-item-cursor` | the keyboard cursor on another row | stripe only, so it reads apart from the open row |
+| `eigen-list-item-cursor` | the row the keys act on, when it isn't the open one | stripe, and the wash only when it is selected too |
 | `eigen-list-item-selected` | multi-selected | wash |
 | `eigen-tile-active`, `eigen-tile-selected` | the open or a multi-selected grid tile | a full border, because the wash would cover only a tile's label strip |
 | `eigen-tile` | every grid tile | on hover a fainter app-color border |
-| `eigen-tile-cursor` | the keyboard cursor on a grid tile | the row cursor's stripe on the tile's left edge, drawn over the thumbnail |
+| `eigen-tile-cursor` | the grid tile the keys act on | the row cursor's stripe on the tile's left edge, drawn over the thumbnail |
 
-A row or tile takes every class that holds, so a selected tile under the cursor shows the border and the stripe, and an open or selected one keeps its look under the pointer. A right-click or ⋮ selects its row without opening it, so the open row keeps its look.
+A row or tile takes every class that holds, so a selected tile under the cursor shows the border and the stripe, and an open or selected one keeps its look under the pointer. A right-click or ⋮ selects its row without opening it, so that row gets the stripe and the wash, and the open row keeps its look.
 
 The weekdays in Calendar's Custom recurrence, one joined `ToggleGroup`, show a picked day the same way, with the tile's full border and the row's wash (the owner, 23 Dec 2026). A solid fill would compete with the dialog's Done.
 

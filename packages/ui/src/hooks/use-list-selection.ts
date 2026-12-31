@@ -1,6 +1,7 @@
 // The selection of a list of rows, such as files, emails or people: a click selects one row, a
-// Shift-click a range from the anchor and a Cmd- or Ctrl-click toggles one. The list draws the
-// selected rows and its context menu, drag and keyboard act on them.
+// Shift-click a range from the anchor and a Cmd- or Ctrl-click toggles one. It also holds the cursor,
+// the row touched last, where the keys start. The list draws the selected rows and its context menu,
+// drag and keyboard act on them.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -9,7 +10,7 @@ type UseListSelectionOptions<T> = {
     getId: (item: T) => string;
     // The row whose detail the page has open, for a list where a click opens a row. The click also
     // selected that row. So when the detail closes and that row is the whole selection, the selection
-    // is dropped, and the closed row no longer looks selected.
+    // is dropped, and the closed row no longer looks selected. A cursor on that row goes too.
     openId?: string;
 };
 
@@ -25,11 +26,15 @@ export type UseListSelectionReturn<T> = {
     selectAll: () => void;
     setSelection: (ids: readonly string[]) => void;
     clearSelection: () => void;
+    // An id, so the cursor stays on its row through a new sort. The row may have left the list.
+    cursorId: string | null;
+    setCursor: (id: string | null) => void;
     handleItemClick: (id: string, e: React.MouseEvent) => void;
 };
 
 export function useListSelection<T>({ items, getId, openId }: UseListSelectionOptions<T>): UseListSelectionReturn<T> {
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+    const [cursorId, setCursor] = useState<string | null>(null);
     // The row a Shift-click range starts from. Only selectRange reads it and no render shows it, so a ref.
     const anchorRef = useRef<string | null>(null);
 
@@ -38,12 +43,15 @@ export function useListSelection<T>({ items, getId, openId }: UseListSelectionOp
     useEffect(() => {
         const closedId = lastOpenId.current;
         lastOpenId.current = openId;
+        if (openId) setCursor(openId);
         if (!closedId || openId) return;
+        setCursor((prev) => (prev === closedId ? null : prev));
         setSelectedIds((prev) => (prev.size === 1 && prev.has(closedId) ? new Set() : prev));
     }, [openId]);
 
     const select = useCallback((id: string) => {
         setSelectedIds(new Set([id]));
+        setCursor(id);
         anchorRef.current = id;
     }, []);
 
@@ -54,20 +62,21 @@ export function useListSelection<T>({ items, getId, openId }: UseListSelectionOp
             else next.add(id);
             return next;
         });
+        setCursor(id);
         anchorRef.current = id;
     }, []);
 
     const selectRange = useCallback(
         (toId: string) => {
-            const anchor = anchorRef.current;
-            if (!anchor) {
-                setSelectedIds(new Set([toId]));
-                anchorRef.current = toId;
+            setCursor(toId);
+            const toIndex = items.findIndex((i) => getId(i) === toId);
+            // A row that can't be selected, such as an account outside the organization, takes the cursor only.
+            if (toIndex === -1) return;
+            const anchorIndex = items.findIndex((i) => getId(i) === anchorRef.current);
+            if (anchorIndex === -1) {
+                select(toId);
                 return;
             }
-            const anchorIndex = items.findIndex((i) => getId(i) === anchor);
-            const toIndex = items.findIndex((i) => getId(i) === toId);
-            if (anchorIndex === -1 || toIndex === -1) return;
 
             const start = Math.min(anchorIndex, toIndex);
             const end = Math.max(anchorIndex, toIndex);
@@ -77,7 +86,7 @@ export function useListSelection<T>({ items, getId, openId }: UseListSelectionOp
             }
             setSelectedIds(ids);
         },
-        [items, getId],
+        [items, getId, select],
     );
 
     const selectAll = useCallback(() => {
@@ -122,6 +131,8 @@ export function useListSelection<T>({ items, getId, openId }: UseListSelectionOp
         selectAll,
         setSelection,
         clearSelection,
+        cursorId,
+        setCursor,
         handleItemClick,
     };
 }

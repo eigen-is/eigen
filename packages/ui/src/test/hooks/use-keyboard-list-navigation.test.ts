@@ -16,8 +16,8 @@ const { useListSelection } = await import('../../hooks/use-list-selection');
 type Row = { id: string };
 const ROWS: Row[] = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
 
-// The selection is a frozen stand-in for what useListSelection holds after ⌘A.
-function selectionOf(ids: string[]): UseListSelectionReturn<Row> {
+// The selection is a frozen stand-in for what useListSelection holds, after ⌘A when no cursor is given.
+function selectionOf(ids: string[], cursorId: string | null = null): UseListSelectionReturn<Row> {
     const selectedIds = new Set(ids);
     return {
         selectedIds,
@@ -31,6 +31,8 @@ function selectionOf(ids: string[]): UseListSelectionReturn<Row> {
         selectAll: () => {},
         setSelection: () => {},
         clearSelection: () => {},
+        cursorId,
+        setCursor: () => {},
         handleItemClick: () => {},
     };
 }
@@ -50,8 +52,8 @@ async function keydown(target: Element, key: string, init: KeyboardEventInit = {
 }
 
 // A list with one row that holds a ⋮ button, and a field portaled out of it to the body, the way a dialog opened from a row's menu sits in
-// the list's React tree but not in its DOM. The cursor is lifted (mail's mode) and starts on a known row; -1 is
-// the no-selection state every list starts in. A move opens nothing, as in Drive with no row open. Each callback is
+// the list's React tree but not in its DOM. The row at startIndex is open, so the cursor starts there; -1 is the state
+// every list starts in. A move opens nothing, as in Drive with no row open. Each callback is
 // recorded as `kind:id`. The list sits on a background with a menu of its own, as Drive's does, and its row opens its
 // own menu on a right-click.
 async function mountList(
@@ -62,19 +64,17 @@ async function mountList(
     const calls: string[] = [];
     function Harness() {
         const containerRef = useRef<HTMLDivElement>(null);
-        const [cursorIndex, setCursorIndex] = useState(startIndex);
         const { handleKeyDown } = useKeyboardListNavigation<Row>({
             items: ROWS,
+            activeId: ROWS[startIndex]?.id,
             getId: (item) => item.id,
             onSelect: (id) => calls.push(`open:${id}`),
             onQuickLook: (id) => calls.push(`look:${id}`),
-            onDelete: (item) => calls.push(`delete:${item.id}`),
+            onDelete: (items) => calls.push(`delete:${items.map((item) => item.id).join()}`),
             onMenu: (item, index) => calls.push(`menu:${item.id}@${index}`),
             shouldNotify: () => false,
             containerRef,
             selection,
-            cursorIndex,
-            onCursorChange: setCursorIndex,
             scrollToIndex,
         });
         return createElement(
@@ -126,15 +126,15 @@ async function mountList(
     };
 }
 
-async function press(key: string, cursorIndex: number, selection?: UseListSelectionReturn<Row>): Promise<string[]> {
-    const { calls, row, unmount } = await mountList(cursorIndex, selection);
+async function press(key: string, startIndex: number, selection?: UseListSelectionReturn<Row>): Promise<string[]> {
+    const { calls, row, unmount } = await mountList(startIndex, selection);
     await keydown(row, key);
     await unmount();
     return calls;
 }
 
 describe('useKeyboardListNavigation delete keys', () => {
-    test('Delete and Backspace both delete the row under the cursor', async () => {
+    test('Delete and Backspace both delete the open row', async () => {
         expect(await press('Delete', 1)).toEqual(['delete:b']);
         expect(await press('Backspace', 1)).toEqual(['delete:b']);
     });
@@ -145,13 +145,14 @@ describe('useKeyboardListNavigation delete keys', () => {
     });
 
     // ⌘A on a list nobody clicked yet selects every row while the cursor stays at -1.
-    test('a cursorless selection deletes from the first selected row', async () => {
-        expect(await press('Delete', -1, selectionOf(['a', 'b', 'c']))).toEqual(['delete:a']);
-        expect(await press('Backspace', -1, selectionOf(['b', 'c']))).toEqual(['delete:b']);
+    test('every selected row goes, wherever the cursor is', async () => {
+        expect(await press('Delete', -1, selectionOf(['a', 'b', 'c']))).toEqual(['delete:a,b,c']);
+        expect(await press('Backspace', 0, selectionOf(['b', 'c'], 'c'))).toEqual(['delete:b,c']);
     });
 
-    test('the cursor still wins over the selection', async () => {
-        expect(await press('Delete', 2, selectionOf(['a', 'b', 'c']))).toEqual(['delete:c']);
+    test('a row with the cursor alone stays, and the open one goes', async () => {
+        expect(await press('Delete', -1, selectionOf([], 'c'))).toEqual([]);
+        expect(await press('Delete', 0, selectionOf([], 'c'))).toEqual(['delete:a']);
     });
 });
 
@@ -172,7 +173,7 @@ describe('useKeyboardListNavigation Space and Enter', () => {
     });
 
     test('the cursor still wins over the selection', async () => {
-        expect(await press('Enter', 2, selectionOf(['a', 'b', 'c']))).toEqual(['open:c']);
+        expect(await press('Enter', 0, selectionOf(['a', 'b', 'c'], 'c'))).toEqual(['open:c']);
     });
 
     test('on the focused list itself, Enter opens and Space quick-looks', async () => {

@@ -232,6 +232,8 @@ export function AdminUsersTable({ users, usage, searchQuery, activeUserId, onRow
                             if (selectable) {
                                 selection.handleItemClick(u.id, e);
                                 if (e.shiftKey || e.metaKey || e.ctrlKey) return;
+                            } else {
+                                selection.setCursor(u.id);
                             }
                             onRowClick(u.id);
                         }}

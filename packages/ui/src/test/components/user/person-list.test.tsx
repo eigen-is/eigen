@@ -125,6 +125,86 @@ test('the cursor on another row than the open one has the stripe only', async ()
     expect(rows.map((row) => row.classList.contains('eigen-list-item-cursor'))).toEqual([false, true]);
 });
 
+// A contact book as its page holds it: a click opens a person, and each key's act is recorded as `kind:names`.
+async function renderBook() {
+    const calls: string[] = [];
+    let change = (_next: { people?: Person[]; query?: string; activeId?: string }) => {};
+    function Book() {
+        const [page, setPage] = useState<{ people: Person[]; query: string; activeId?: string }>({
+            people: ['Ada', 'Bob', 'Carl', 'Dora', 'Eve'].map((name) => ({ id: name, name })),
+            query: '',
+        });
+        change = (next) => setPage((prev) => ({ ...prev, ...next }));
+        return createElement(PersonList<Person>, {
+            items: page.people,
+            searchQuery: page.query,
+            activeId: page.activeId,
+            getId: (person) => person.id,
+            getName: (person) => person.name,
+            getSearchFields: (person) => [person.name],
+            onRowClick: (id) => {
+                calls.push(`open:${id}`);
+                change({ activeId: id });
+            },
+            renderPerson: (person) => createElement('span', null, person.name),
+            emptyState: null,
+            renderMenuItems: () => createElement(DropdownMenuItem, null, 'Menu'),
+            onDelete: (people) => calls.push(`delete:${people.map((p) => p.name).join()}`),
+        });
+    }
+    const { container } = await renderInDocument(createElement(Book));
+    const send = (target: Element | null | undefined, event: Event) =>
+        act(async () => void target?.dispatchEvent(event));
+    const keydown = (key: string) => new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    const row = (name: string) =>
+        [...container.querySelectorAll('.eigen-list-item')].find((r) => r.textContent === name);
+    return {
+        calls,
+        click: (name: string) => send(row(name), new MouseEvent('click', { bubbles: true })),
+        // Esc then closes the menu the right-click opened.
+        rightClick: async (name: string) => {
+            await send(row(name), contextMenuEvent('right-click'));
+            await send(document.querySelector('[role="menu"]'), keydown('Escape'));
+        },
+        press: (key: string) => send(container.querySelector('[tabindex="0"]'), keydown(key)),
+        change: (next: { people?: Person[]; query?: string; activeId?: string }) => act(async () => change(next)),
+    };
+}
+
+test('after a right-click, Delete and Enter act on that person and not on the open one', async () => {
+    const book = await renderBook();
+    await book.click('Ada');
+    await book.rightClick('Carl');
+    await book.press('Delete');
+    await book.press('Enter');
+    expect(book.calls).toEqual(['open:Ada', 'delete:Carl', 'open:Carl']);
+});
+
+test('Delete does nothing while a search hides the open person', async () => {
+    const book = await renderBook();
+    await book.click('Ada');
+    await book.change({ query: 'Carl' });
+    await book.press('Delete');
+    expect(book.calls).toEqual(['open:Ada']);
+});
+
+test('once the right-clicked person is deleted, the keys go on from the open one', async () => {
+    const book = await renderBook();
+    await book.click('Dora');
+    await book.rightClick('Bob');
+    await book.change({ people: ['Ada', 'Carl', 'Dora', 'Eve'].map((name) => ({ id: name, name })) });
+    await book.press('ArrowDown');
+    expect(book.calls).toEqual(['open:Dora', 'open:Eve']);
+});
+
+test('once the open person closes, Down starts at the first one', async () => {
+    const book = await renderBook();
+    await book.click('Carl');
+    await book.change({ activeId: undefined });
+    await book.press('ArrowDown');
+    expect(book.calls).toEqual(['open:Carl', 'open:Ada']);
+});
+
 test('the cursor walks the rows in the order they are drawn, a name under # included', async () => {
     const opened: string[] = [];
     const { container } = await renderInDocument(

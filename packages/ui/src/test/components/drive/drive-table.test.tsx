@@ -1,9 +1,15 @@
 // A Drive table row draws its states the way Mail's list does. The open row has the stripe and the wash, a selected
-// row has the wash, and the keyboard cursor on any other row has the stripe only. So once a right-click moves the
-// selection away from the cursor, only one row still looks selected.
+// row has the wash, and the row the keys act on has the stripe. A click, a right-click, a drag or a key moves that row,
+// so the keys never act on another row than the one that looks current.
 import { afterAll, afterEach, expect, spyOn, test } from 'bun:test';
+import { DELETE_HOTKEY } from '@workspace/lib/constants/hotkeys';
+import type { DrivePath } from '@workspace/lib/types/drive';
+import { Trash2 } from 'lucide-react';
+import type { DriveActionRunner } from '../../../components/drive/drive-action-runner';
+import { contextMenuEvent } from '../../context-menu-event';
 import { drivePath } from '../../drive-path';
 import { installHappyDom } from '../../happy-dom';
+import { rowLabel } from '../../menu-rows';
 import { renderInDocument } from '../../render-in-document';
 
 installHappyDom();
@@ -22,8 +28,10 @@ afterAll(() => {
     if (clientHeight) Object.defineProperty(elementPrototype, 'clientHeight', clientHeight);
 });
 
-const { act, createElement } = await import('react');
+const { act, createElement, useState } = await import('react');
 const { AuthProvider } = await import('@workspace/lib/auth');
+const { PreviewProvider } = await import('../../../components/preview-provider');
+const { DRIVE_CAPABILITIES } = await import('../../../components/drive/drive-capabilities');
 const { DriveTable } = await import('../../../components/drive/drive-table');
 
 let unmount = async () => {};
@@ -61,19 +69,148 @@ async function rightClick(index: number) {
     });
 }
 
-test('the cursor row keeps only the stripe once a right-click selects another row', async () => {
+test('a right-click takes the stripe along with the selection', async () => {
     const list = await renderTable();
     await act(async () => {
         list.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
     });
     expect(rowStates()).toEqual([['cursor', 'selected'], [], []]);
     await rightClick(2);
-    expect(rowStates()).toEqual([['cursor'], [], ['selected']]);
+    expect(rowStates()).toEqual([[], [], ['cursor', 'selected']]);
 });
 
 test('the open row has the full look, as after a plain click, and keeps it while another row is selected', async () => {
     await renderTable('b');
     expect(rowStates()).toEqual([[], ['active', 'selected'], []]);
     await rightClick(0);
-    expect(rowStates()).toEqual([['selected'], ['active'], []]);
+    expect(rowStates()).toEqual([['cursor', 'selected'], ['active'], []]);
+});
+
+const FILES = ['a', 'b', 'c', 'd', 'e'].map((id) =>
+    drivePath({ id, name: `${id}.txt`, type: 'file', mimeType: 'text/plain' }),
+);
+
+// Drive's listing as a page holds it: a click opens a row, and each thing a key does is recorded as `kind:ids`.
+async function renderListing() {
+    const calls: string[] = [];
+    let setItems = (_items: DrivePath[]) => {};
+    const actions: DriveActionRunner = {
+        capabilities: DRIVE_CAPABILITIES.browse,
+        actionsFor: () => [
+            {
+                id: 'trash',
+                label: 'Trash',
+                icon: Trash2,
+                group: 'destructive',
+                shortcut: DELETE_HOTKEY,
+                applies: () => true,
+            },
+        ],
+        run: (id, items) => calls.push(`${id}:${items.map((item) => item.id).join()}`),
+        onCreateEigenDoc: {},
+        dialogs: null,
+    };
+    function Listing() {
+        const [items, set] = useState(FILES);
+        const [activeItemId, setActiveItemId] = useState<string>();
+        setItems = set;
+        return createElement(DriveTable, {
+            items,
+            activeItemId,
+            ancestorBreadcrumb: [],
+            actions,
+            onItemClick: ({ id }) => {
+                calls.push(`open:${id}`);
+                setActiveItemId(id);
+            },
+            onQuickLook: ({ id }) => calls.push(`look:${id}`),
+        });
+    }
+    ({ unmount } = await renderInDocument(
+        createElement(AuthProvider, null, createElement(PreviewProvider, null, createElement(Listing))),
+    ));
+    const send = (selector: string, event: Event) =>
+        act(async () => void document.querySelector(selector)?.dispatchEvent(event));
+    const key = (selector: string, name: string, init: KeyboardEventInit = {}) =>
+        send(selector, new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init }));
+    const row = (id: string) => `[data-index="${FILES.findIndex((file) => file.id === id)}"] [role="row"]`;
+    return {
+        calls,
+        click: (id: string, init: MouseEventInit = {}) =>
+            send(row(id), new MouseEvent('click', { bubbles: true, ...init })),
+        // Esc then closes the menu the right-click opened.
+        rightClick: async (id: string) => {
+            await send(row(id), contextMenuEvent('right-click'));
+            await key('[role="menu"]', 'Escape');
+        },
+        press: (name: string, init?: KeyboardEventInit) => key('[role="grid"]', name, init),
+        pickTrash: () =>
+            act(async () => {
+                const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+                items.find((item) => rowLabel(item) === 'Trash')?.click();
+            }),
+        list: (ids: string) => act(async () => setItems(FILES.filter(({ id }) => ids.includes(id)))),
+        // The rows with the wash, which are the selected ones.
+        selected: () =>
+            [...document.querySelectorAll('.eigen-list-item-selected')].map((r) => r.textContent?.[0]).join(''),
+    };
+}
+
+test.each([
+    ['Delete', 'trash:c'],
+    ['Backspace', 'trash:c'],
+    ['Enter', 'open:c'],
+    [' ', 'look:c'],
+    ['ArrowDown', 'open:d'],
+    ['ArrowUp', 'open:b'],
+])('after a click on one file and a right-click on another, "%s" does %s', async (name, call) => {
+    const listing = await renderListing();
+    await listing.click('a');
+    await listing.rightClick('c');
+    // A refetch hands over the same files in a new array.
+    await listing.list('abcde');
+    listing.calls.length = 0;
+    await listing.press(name);
+    expect(listing.calls).toEqual([call]);
+});
+
+test('after a right-click on another file, the menu key opens the menu of that file', async () => {
+    const listing = await renderListing();
+    await listing.click('a');
+    await listing.rightClick('c');
+    listing.calls.length = 0;
+    await listing.press('ContextMenu');
+    await listing.pickTrash();
+    expect(listing.calls).toEqual(['trash:c']);
+});
+
+test('Shift and an arrow go on from the row a Shift-click ended on', async () => {
+    const listing = await renderListing();
+    await listing.click('a');
+    await listing.click('c', { shiftKey: true });
+    await listing.press('ArrowDown', { shiftKey: true });
+    expect(listing.selected()).toBe('abcd');
+    await listing.press('Delete');
+    expect(listing.calls).toEqual(['open:a', 'trash:a,b,c,d']);
+});
+
+test('once the right-clicked file is in the Trash, the keys go on from the open one', async () => {
+    const listing = await renderListing();
+    await listing.click('d');
+    await listing.rightClick('b');
+    await listing.list('acde');
+    listing.calls.length = 0;
+    await listing.press('Enter');
+    await listing.press('ArrowDown');
+    expect(listing.calls).toEqual(['open:d', 'open:e']);
+});
+
+test('a file Cmd-clicked off keeps the stripe for Enter, and Delete leaves it alone', async () => {
+    const listing = await renderListing();
+    await listing.click('c', { metaKey: true });
+    await listing.click('c', { metaKey: true });
+    await listing.press('Delete');
+    expect(listing.calls).toEqual([]);
+    await listing.press('Enter');
+    expect(listing.calls).toEqual(['open:c']);
 });
