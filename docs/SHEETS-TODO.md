@@ -93,6 +93,8 @@ Verified, user-visible, bounded.
 
 - [ ] **Escape in Filter by color loses the keyboard**: the focus goes to the page, so Tab goes on in the top bar while the filter menu is still open. Its popover opens from an anchor in `FilterMenu`; a `PopoverTrigger` would take the focus back, and tell a screen reader that it is open. **S**
 
+- [ ] **A press in the formula bar leaves an open filter menu open**: `ContentEditable` (`components/SheetOverlay/ContentEditable.tsx`) stops the click, and Radix then doesn't dismiss the menu, so it stays over the grid while the bar is typed in. **S**
+
 - [ ] **Filter by color opens off screen on a phone**: only a strip of 9 px of its menu shows at the left edge of a 390 px screen. It opens beside the filter menu (`side="right"` on the inner `PopoverContent` in `FilterMenu`), which is as wide as the phone, so there is no room on either side. Unfold the colors inside the menu, as **Filter by condition** does. **S**
 
 - [ ] **A filter by color drops the column's saved condition**: after **Text contains** `p` and then a filter by color, the menu opens with the condition on None, though the rows it hid stay hidden. `applyColors` (`FilterMenu`) stores the column's record without its condition, where Google Sheets keeps both. A record that holds the condition beside the rows the colors hide needs a rule for what the next Apply of either one works out anew. **M**
