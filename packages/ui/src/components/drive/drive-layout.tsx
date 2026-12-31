@@ -7,7 +7,7 @@ import { getDriveItemUrl } from '@workspace/lib/api';
 import { sortDrivePaths } from '@workspace/lib/drive';
 import type { DrivePath } from '@workspace/lib/types/drive';
 import type { DriveCapabilities } from '@workspace/lib/types/drive-view';
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import { Column, ColumnLayout } from '../layout/app/column-layout';
 import { useLayout } from '../layout/app/layout-context';
 import { LoadingState } from '../layout/app/loading-state';
@@ -27,7 +27,7 @@ export type DriveLayoutProps = {
     selectedPath?: DrivePath | null;
     currentPath?: DrivePath | null;
     onRowSelect: (path: DrivePath) => void;
-    onRowActivate: (path: DrivePath) => void;
+    onRowActivate: (path: DrivePath, sortedSiblings: readonly DrivePath[]) => void;
     onOpenSharedWithMe?: () => void;
     // Left out where there is no list to go back to, such as a visitor's lone file: no close button is drawn.
     onClose?: () => void;
@@ -35,7 +35,7 @@ export type DriveLayoutProps = {
     capabilities: DriveCapabilities;
     // The toolbar's title where there is no breadcrumb, such as in a filter by type or the watched feed.
     title?: string;
-    onQuickLook?: (path: DrivePath, sortedSiblings: DrivePath[]) => void;
+    onQuickLook?: (path: DrivePath, sortedSiblings: readonly DrivePath[]) => void;
     pid?: string;
     unreadPathIds?: ReadonlySet<string>;
     sort?: DriveSortControl;
@@ -65,27 +65,23 @@ export function DriveLayout({
     date,
 }: DriveLayoutProps) {
     const { isMobile } = useLayout();
-    const actions = useDriveActionRunner({
-        ownerId,
-        mountId,
-        currentPath,
-        capabilities,
-        onOpen: onRowActivate,
-        onAfterAction,
-    });
-
     const { key: sortKey, dir: sortDir } = useDriveSort(sort);
     const sortedContents = useMemo(
         () => sortDrivePaths(folderContents, sortKey, sortDir, date?.of),
         [folderContents, sortKey, sortDir, date],
     );
 
-    const wrappedQuickLook = useCallback(
-        (path: DrivePath) => {
-            onQuickLook?.(path, sortedContents);
-        },
-        [onQuickLook, sortedContents],
-    );
+    const activate = (path: DrivePath) => onRowActivate(path, sortedContents);
+    const quickLook = onQuickLook && ((path: DrivePath) => onQuickLook(path, sortedContents));
+
+    const actions = useDriveActionRunner({
+        ownerId,
+        mountId,
+        currentPath,
+        capabilities,
+        onOpen: activate,
+        onAfterAction,
+    });
 
     if (isLoading) {
         return <LoadingState />;
@@ -95,7 +91,7 @@ export function DriveLayout({
         items: sortedContents,
         error,
         onRowSelect,
-        onRowActivate,
+        onRowActivate: activate,
         activeRowId: pid,
         onCreateFolder: actions.onCreateFolder,
         onUploadFile: actions.onUploadFile,
@@ -108,7 +104,7 @@ export function DriveLayout({
         getItemHref: getDriveItemUrl,
         allowUpload: capabilities.canUpload,
         actions,
-        onQuickLook: onQuickLook ? wrappedQuickLook : undefined,
+        onQuickLook: quickLook,
         unreadPathIds,
         sort,
         date,
@@ -121,7 +117,7 @@ export function DriveLayout({
             pathId={pathId}
             showBreadcrumb={capabilities.showBreadcrumb}
             title={title}
-            onRowActivate={onRowActivate}
+            onRowActivate={activate}
             onOpenSharedWithMe={onOpenSharedWithMe}
             onCreateFolder={actions.onCreateFolder}
             onUploadFile={actions.onUploadFile}

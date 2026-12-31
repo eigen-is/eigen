@@ -31,7 +31,6 @@ function RecentRoute() {
     );
 
     const { onRowSelect, onRowActivate, onQuickLook, onClose } = useDriveListRoute({
-        items: recentPaths,
         capabilities: DRIVE_CAPABILITIES.readOnly,
         onOpenFolder: (path) =>
             navigate({

@@ -147,7 +147,7 @@ test('a row opens its item on a new entry, arrow keys replace it, and X goes bac
     expect(column()).toBeUndefined();
 });
 
-test('Esc closes the item a row opened, back to the closed list', async () => {
+test('Esc closes the item a row opened, back to the closed list, and an arrow key goes on from its row', async () => {
     const page = await open(FOLDER);
     await clickRow('bravo.txt');
     await settle(() =>
@@ -155,6 +155,10 @@ test('Esc closes the item a row opened, back to the closed list', async () => {
     );
     expect(page.search()).toEqual({});
     expect(page.index()).toBe(0);
+    await arrowDown();
+    const selected = files.filter(({ name }) => row(name)?.querySelector('.eigen-list-item-selected'));
+    expect(selected.map(({ name }) => name)).toEqual(['charlie.txt']);
+    expect(page.search()).toEqual({});
 });
 
 test('X on an item a link opened replaces it, so back after it does not reopen the item', async () => {

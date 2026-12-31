@@ -144,8 +144,8 @@ export function useKeyboardListNavigation<T>({
         else selection.select(id);
     };
 
-    // ⌘A on a list nobody clicked yet selects every row while the cursor is still at -1. Space, Enter, Delete and the
-    // menu key then act on the topmost selected row, and a list's onDelete may widen that to the whole selection.
+    // Rows can be selected with no cursor, such as after ⌘A in a fresh list or once the open row's detail closed. The
+    // arrows, Space, Enter, Delete and the menu key then start from the topmost one.
     const targetIndex = () =>
         selectedIndex >= 0 && selectedIndex < items.length
             ? selectedIndex
@@ -201,7 +201,7 @@ export function useKeyboardListNavigation<T>({
         const moveTo = (computeNext: (prev: number) => number) => {
             e.preventDefault();
             leaveControl();
-            const next = computeNext(selectedIndex);
+            const next = computeNext(targetIndex());
             if (next >= 0 && next !== selectedIndex) {
                 updateSelection(items[next], e);
                 if (!e.shiftKey) notify(items[next], next);
@@ -221,7 +221,7 @@ export function useKeyboardListNavigation<T>({
 
         switch (e.key) {
             case 'ArrowDown':
-                // With no row under the cursor, Down starts at the first row, also in a grid.
+                // With no row to go on from, Down starts at the first row, also in a grid.
                 moveTo((prev) => (prev < 0 ? 0 : Math.min(prev + columns, items.length - 1)));
                 break;
 

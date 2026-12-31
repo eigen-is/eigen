@@ -26,6 +26,8 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Replace in Sheets** — bold and colored words keep their look, and `'s-Hertogenbosch` its apostrophe, also after **Split text**. A date such as 15/06/2024, and a date or percent that shows less than its cell holds, such as 12.345% shown as 12%, stay as they are, and a notice says so
 - **Function names in Sheets** — typing `=N`, `=T` or `=OR` offers that function first, and the list closes when no function matches
 - **Edit data in charts** — a number can have any currency sign, before or after it, such as `₹5` or `5 €`
+- **Arrow keys in Drive** — after you close a file's details with Esc, the arrow keys go on from that file instead of jumping to the top of the list
+- **Next and previous in Drive's preview** — a file you open from the list is followed by the next one in that list, however you sorted it
 - **Storage bar** — Drive, Space and the document apps show how full your Drive is. Chat warns when it is nearly full, and Mail, Calendar and Contacts when the storage they share is. Before, the bar added the two limits up, so a full one could go unnoticed
 - **Progress bars** — a screen reader says what a bar measures and how full it is, such as an upload in Drive. Thanks to [Shreyansh Verma](https://github.com/shreyanshverma7)
 - **Sidebar on a tablet** — a screen reader reads the name of each icon in the sidebar, such as **Recent files** in Drive, and how much storage you use
