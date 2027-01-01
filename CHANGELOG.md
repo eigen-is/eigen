@@ -33,6 +33,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Next and previous in Drive's preview** — they follow the list as you sorted it, and the arrow keys keep working after you click to the first or last file
 - **Storage bar** — Drive, Space and the document apps show how full your Drive is. Chat warns when it is nearly full, and Mail, Calendar and Contacts when the storage they share is. Before, the bar added the two limits up, so a full one could go unnoticed
 - **Storage figures** — after **Delete history…** the storage bar shows the space you got back, and a user's details in Admin show the new limits after you change a quota
+- **Capitals from PowerPoint** — text that PowerPoint shows in capitals comes into Slides in capitals. Small capitals stay as typed, and the import says so
 - **Unread dots** — a screen reader says "Unread" at an email, chat, card, file or notification with a dot
 - **Progress bars** — a screen reader says what a bar measures and how full it is, such as an upload in Drive. Thanks to [Shreyansh Verma](https://github.com/shreyanshverma7)
 - **Sidebar on a tablet** — a screen reader reads the name of each icon in the sidebar, such as **Recent files** in Drive, and how much storage you use

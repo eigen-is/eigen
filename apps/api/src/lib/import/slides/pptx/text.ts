@@ -108,7 +108,13 @@ export function richTextOf(
             charge(t.children.length + raw.length);
             const value = raw.replace(/[\t\r\n]/g, ' ');
             const rPr = childOf(child, A_NS, 'rPr');
-            text.run(value, runStyleOf(rPr, inherited, context), linkOf(rPr, context.rels));
+            const cap = firstOf(runChainOf(rPr, inherited), (element) => xmlAttr(element, '', 'cap'));
+            if (cap === 'small' && value.trim()) lost('text-simplified');
+            text.run(
+                cap === 'all' ? value.toUpperCase() : value,
+                runStyleOf(rPr, inherited, context),
+                linkOf(rPr, context.rels),
+            );
             if (value) first ??= chain;
         }
     }
@@ -184,11 +190,16 @@ type TextRunContext = {
 // presentation's default.
 type Inherited = { shape: XmlElement[]; text: XmlElement[] };
 
+// What states a run's properties, nearest first.
+function runChainOf(rPr: XmlElement | undefined, inherited: Inherited): XmlElement[] {
+    return [...(rPr ? [rPr] : []), ...inherited.shape, ...inherited.text];
+}
+
 // The run's own properties, else what its level inherits. The shape style's fontRef color comes beneath the shape's
 // list styles and its font beneath every one, as LibreOffice draws it.
 function runStyleOf(rPr: XmlElement | undefined, inherited: Inherited, context: TextRunContext): RunStyle {
     const { theme, fontRef } = context;
-    const chain = [...(rPr ? [rPr] : []), ...inherited.shape, ...inherited.text];
+    const chain = runChainOf(rPr, inherited);
     const attr = (name: string) => firstOf(chain, (element) => xmlAttr(element, '', name));
     const number = (name: string) => {
         const value = Number(attr(name));
