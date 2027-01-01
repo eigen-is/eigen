@@ -123,9 +123,14 @@ describe('page breaks', () => {
         style('After', 'Standard', 'fo:break-after="page"'),
         style('First', 'Standard', '', '', 'style:master-page-name="Landscape"'),
         '<style:style style:name="Both" style:family="table"><style:table-properties fo:break-before="page" fo:break-after="page"/></style:style>',
+        '<style:style style:name="Paged" style:family="table" style:master-page-name="Landscape"/>',
         style('Same', 'First', '', '', 'style:master-page-name=""'),
     ].join('');
     const item = (...content: string[]) => `<text:list-item>${content.join('')}</text:list-item>`;
+    const row = (...cells: string[]) =>
+        `<table:table-row>${cells.map((content) => `<table:table-cell>${content}</table:table-cell>`).join('')}</table:table-row>`;
+    const table = (name: string, ...rows: string[]) =>
+        `<table:table table:style-name="${name}">${rows.join('')}</table:table>`;
     test.each<[string, string, string]>([
         ['before a paragraph', p('a') + p('b', 'Before'), 'p[a] pageBreak[] p[b]'],
         ['none before the first, which opens a page anyhow', p('a', 'Before') + p('b'), 'p[a] p[b]'],
@@ -148,6 +153,36 @@ describe('page breaks', () => {
             'before a list it stands before all of it',
             `${p('a')}<text:list>${item(`<text:list>${item(p('b', 'Before'))}</text:list>`)}</text:list>`,
             'p[a] pageBreak[] ul[li[p[b]]]',
+        ],
+        [
+            'none in a table whose page style opens the doc',
+            table('Paged', row(p('a', 'Before'), p('b'))),
+            'table[tr[td[p[a]] td[p[b]]]]',
+        ],
+        [
+            'one before a table whose page style starts a page further down',
+            p('a') + table('Paged', row(p('b', 'Before'))),
+            'p[a] pageBreak[] table[tr[td[p[b]]]]',
+        ],
+        [
+            'a table that only its page style starts keeps its first paragraph',
+            table('Paged', row(p('a') + p('b'))),
+            'table[tr[td[p[a] p[b]]]]',
+        ],
+        [
+            'a break further down in such a table stays',
+            table('Paged', row(p('a', 'Before') + p('b', 'Before'), p('c', 'Before'))) + p('d'),
+            'table[tr[td[p[a] pageBreak[] p[b]] td[pageBreak[] p[c]]]] p[d]',
+        ],
+        [
+            'and one in its second row',
+            table('Paged', row(p('a', 'Before')), row(p('b', 'Before'))),
+            'table[tr[td[p[a]]] tr[td[pageBreak[] p[b]]]]',
+        ],
+        [
+            'so does the first in a table that only breaks before itself',
+            p('a') + table('Both', row(p('b', 'Before'))),
+            'p[a] pageBreak[] table[tr[td[pageBreak[] p[b]]]] pageBreak[]',
         ],
     ])('%s', (_name, body, expected) => {
         expect(shape(body, LOOKS)).toBe(expected);
