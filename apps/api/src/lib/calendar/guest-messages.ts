@@ -7,7 +7,7 @@ import { guestKey } from '@workspace/lib/calendar/calendar-utils';
 import type { Attendee, CalendarEvent } from '@workspace/lib/types/calendar';
 import { cleanAddress } from '@workspace/lib/validation';
 import { computeOccurrenceTimes } from '../ical/wall-clock';
-import { dateOf } from './series';
+import { yieldedDate } from './series';
 import type { GuestMessage, Series } from './types';
 
 // One guest hears a CANCEL before a REQUEST, so a date that moved to a new slot is gone before it comes back.
@@ -38,10 +38,13 @@ export function guestMessages(before: Series | null, after: Series): GuestMessag
     }
 
     const holdsOthers = (date: CalendarEvent | null) => guestsOf(date).some((guest) => !onSeries.has(guestKey(guest)));
-    const days = new Set([...(held?.dates ?? []), ...after.dates].flatMap((date) => date.recurrenceDate ?? []));
+    // Grouped once, since a series can hold thousands of deleted dates.
+    const heldRows = Map.groupBy(held?.dates ?? [], (date) => date.recurrenceDate);
+    const afterRows = Map.groupBy(after.dates, (date) => date.recurrenceDate);
+    const days = new Set([...heldRows.keys(), ...afterRows.keys()].filter((day) => day !== null));
     for (const day of days) {
-        const is = dateOf(after, day);
-        const was = held && dateOf(held, day);
+        const is = afterRows.get(day)?.[0] ?? yieldedDate(after.master, day);
+        const was = held && (heldRows.get(day)?.[0] ?? yieldedDate(held.master, day));
         if (!holdsOthers(was) && !holdsOthers(is)) continue;
         // Dates pair by their original instant, so a series moved to another time holds new dates, not moved ones.
         const paired = !!held && slotOf(held, day) === slotOf(after, day);
