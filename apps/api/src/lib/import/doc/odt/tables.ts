@@ -18,7 +18,7 @@ import { hoistAlignment, storedFill, storedSide } from '../table-cells';
 import { columnWidths, fillerCell, fittedColumns, MAX_MERGED_ROWS } from '../table-grid';
 import type { Reader, Scope } from './package';
 import { readFlow, scopeInside } from './paragraphs';
-import { borderOf } from './styles';
+import { borderOf, firstStated } from './styles';
 
 type CellLook = Omit<CellAttrs, 'colspan' | 'rowspan' | 'colwidth'>;
 type Cell = { type: string; colspan: number; rowspan: number; look: CellLook; content: JSONContent[] };
@@ -56,8 +56,10 @@ export function readTable(reader: Reader, table: XmlElement, scope: Scope): JSON
             ? fittedColumns(widths, Number.POSITIVE_INFINITY).map((width) => Math.min(width, paperPx))
             : fittedColumns(widths, room);
     const fill = fillOf(reader, 'table', table);
-    const read = rows.flatMap(({ row, header }) => {
-        const cells = readRow(reader, { row, header }, grid, columnPx, fill, scope);
+    const style = reader.styles.chain('table', odfAttr(table, 'table:style-name'));
+    const startsPage = !!firstStated(style, 'style:master-page-name');
+    const read = rows.flatMap(({ row, header }, index) => {
+        const cells = readRow(reader, { row, header }, grid, columnPx, fill, scope, startsPage && index === 0);
         const content = cells.flatMap((cell) => (cell === 'covered' ? [] : cell.content));
         return repeated(reader, row, 'table:number-rows-repeated', cells, cells.length + sizeOf(content).weight);
     });
@@ -143,6 +145,7 @@ function readRow(
     columnPx: number[],
     tableFill: string | undefined,
     scope: Scope,
+    startsPage: boolean,
 ): Row {
     const cells: Row = [];
     const rowFill = fillOf(reader, 'table-row', row) || tableFill;
@@ -170,6 +173,8 @@ function readRow(
             // A plain cell lets the fill around it show.
             fill: isFill(fill) ? fill : scope.fill,
         });
+        // Word starts the page of a table twice, by the table's style and by the first paragraph in it.
+        if (startsPage && cells.length === 0 && content[0]?.type === 'pageBreak') content.shift();
         const type = header || isMarkedHeader(reader, element) ? 'tableHeader' : 'tableCell';
         const look: CellLook = { ...hoistAlignment(content), ...storedFill(type, fill) };
         for (const [attribute, side] of CELL_BORDER_SIDES) {
