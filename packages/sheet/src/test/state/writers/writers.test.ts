@@ -1706,4 +1706,16 @@ describe('the fill handle', () => {
         dragFill(ctx, apply, { row: [0, 0], column: [0, 1] }, { row: [0, 0], column: [0, 1] }, 'down');
         expect(batches).toEqual([]);
     });
+
+    test('a refused fill leaves the selection as it was', () => {
+        const { ctx, apply, batches } = grid({ id: 'S', cells: { A1: 'a', B1: 'b' }, merges: ['A3:B4'] });
+        dragFill(ctx, apply, { row: [0, 0], column: [0, 1] }, { row: [1, 2], column: [0, 1] }, 'down');
+        expect(batches).toEqual([]);
+        expect(ctx.warning).toBe('This edit would cut merged cells in two.');
+        expect(ctx.selections).toMatchObject([{ row: [0, 0], column: [0, 1], row_focus: 0, column_focus: 0 }]);
+
+        const blocked = grid(row);
+        dragFill(blocked.ctx, () => false, { row: [0, 0], column: [0, 1] }, { row: [1, 2], column: [0, 1] }, 'down');
+        expect(blocked.ctx.selections).toMatchObject([{ row: [0, 0], column: [0, 1], row_focus: 0, column_focus: 0 }]);
+    });
 });

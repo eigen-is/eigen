@@ -82,7 +82,7 @@ export function onFillEnd(
         rowsOut >= columnsOut
             ? [Math.min(top, row), left, Math.max(bottom, row), right]
             : [top, Math.min(left, column), bottom, Math.max(right, column)];
-    fill(ctx, apply, rectOf(last), target, true);
+    if (!fill(ctx, apply, rectOf(last), target, true)) return;
     ctx.selections = normalizeSelection(ctx, [
         {
             row: [target[0], target[2]],
