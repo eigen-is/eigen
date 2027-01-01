@@ -194,6 +194,17 @@ test('Save with nothing changed goes back to the view and writes nothing', async
     expect(button('Edit')).toBeDefined();
 });
 
+test('Edit stays out of the focus on open and takes it back after Cancel and Save', async () => {
+    await renderPage(Section);
+    expect(document.activeElement === button('Edit')).toBe(false);
+    await click('Edit');
+    await click('Cancel');
+    expect(document.activeElement === button('Edit')).toBe(true);
+    await click('Edit');
+    await click('Save');
+    expect(document.activeElement === button('Edit')).toBe(true);
+});
+
 const INTERNAL_ONLY_HINT = 'Only people with a mailbox on this server can send to it, in the team or not.';
 const OFF_HINT = 'The team has no address, so it gets no mail.';
 const COPIES_HINT = 'Each member gets a copy in their own inbox and answers from their own address.';

@@ -40,7 +40,8 @@ type UserDetailProps = {
 
 export function UserDetail({ user, usage, guest }: UserDetailProps) {
     const { user: me } = useAuth();
-    const [editing, setEditing] = useState(false);
+    // Undefined until the first opening, so Edit takes the focus back after Cancel or Save, not as the page loads.
+    const [editing, setEditing] = useState<boolean>();
     const [showMakeAdmin, setShowMakeAdmin] = useState(false);
     const [showResetPassword, setShowResetPassword] = useState(false);
     const [showSignOutEverywhere, setShowSignOutEverywhere] = useState(false);
@@ -77,6 +78,7 @@ export function UserDetail({ user, usage, guest }: UserDetailProps) {
                     editable &&
                     !editing && (
                         <Button
+                            autoFocus={editing === false}
                             variant="outline"
                             size="sm"
                             onClick={() => setEditing(true)}

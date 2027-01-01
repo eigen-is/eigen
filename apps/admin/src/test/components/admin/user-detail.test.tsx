@@ -293,6 +293,7 @@ test('Save of admin asks for a password when the row says a promotion needs one,
         const detail = await renderDetail({ ...account(USER, 'member'), sso, promotionNeedsPassword: true });
         await saveAsAdmin(detail);
         expect(prompt()?.textContent).toContain('From now on they sign in with this password.');
+        expect(prompt()?.contains(document.activeElement)).toBe(true);
         expect(setRole).not.toHaveBeenCalled();
         await pointerClick(promptButton('Make admin'));
         expect(setRole.mock.calls).toEqual([
@@ -367,6 +368,18 @@ test('Cancel closes the form and saves nothing, and Edit opens it again on the s
     expect(setRole).not.toHaveBeenCalled();
     await openForm(detail);
     expect(detail.querySelector('[role="combobox"]')?.textContent).toBe('Member');
+});
+
+test('Edit stays out of the focus on open and gets it back after Cancel and Save', async () => {
+    me = { id: 'admin-1' };
+    const detail = await renderDetail(account(USER, 'member'));
+    expect(document.activeElement === editButton(detail)).toBe(false);
+    await openForm(detail);
+    await pointerClick([...detail.querySelectorAll('button')].find((b) => b.textContent === 'Cancel'));
+    expect(document.activeElement === editButton(detail)).toBe(true);
+    await openForm(detail);
+    await pointerClick([...detail.querySelectorAll('button')].find((b) => b.textContent?.endsWith('Save')));
+    expect(document.activeElement === editButton(detail)).toBe(true);
 });
 
 // A detail section by its caption, such as Sign-in or the Danger zone, or undefined when it is not there.

@@ -68,7 +68,8 @@ type TeamSettingsDraft = {
 
 export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectionProps) {
     const ownerId = teamOwnerId(team.id);
-    const [editing, setEditing] = useState(false);
+    // Undefined until the first opening, so Edit takes the focus back after Cancel or Save, not as the page loads.
+    const [editing, setEditing] = useState<boolean>();
     // A fresh ?v= on each mount and after each change, so the editor never shows the browser's cached copy of the
     // avatar, which other pages accept for up to a day.
     const freshAvatarUrl = () => `p/avatar/${ownerId}?v=${Date.now()}`;
@@ -136,6 +137,7 @@ export function TeamSettingsSection({ team, organizationId }: TeamSettingsSectio
                 action={
                     // The form keeps what it opens with, so it waits for what is saved.
                     <Button
+                        autoFocus={editing === false}
                         variant="outline"
                         size="sm"
                         disabled={!settings || calendarsLoading}
