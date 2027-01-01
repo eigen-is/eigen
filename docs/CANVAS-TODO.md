@@ -18,6 +18,8 @@ The backlog for the canvas apps: Slides, Vector and the canvas engine they share
 
 - **pptx import: a picture's transparency** (S): The writer writes a picture's transparency (`a:alphaModFix`) and the reader never reads it, so a see-through picture comes in opaque, and a recolored one in its own colors, neither counted. When it is read, it must not fade the border twice: the export writes the opacity on the border's color too.
 
+- **odp import: text on a picture** (S): A picture in an odp can hold text of its own, inside its `draw:image`. `readPicture` (`apps/api/src/lib/import/slides/odp/shapes.ts`) never reads it, so the text is gone and isn't counted ([#74](https://github.com/eigen-is/eigen/issues/74)). Count it at least, or draw it as a text box over the picture through `readShape`'s `holder`. Text moved beside its picture with tabs would then land on the picture, as the reader turns a tab into a space.
+
 - **Canvas rich text: per-paragraph and per-run size, color and font** ([CANVAS.md](CANVAS.md)) (L): A text box or a shape stores its font, size and color as element fields (`packages/lib/src/vector/types.ts`), with only marks like bold inline. A pptx import takes the dominant run style, so mixed sizes or colors in one box come in uniform, and the editor can't mix them either. Parity with PowerPoint and Google Slides: per-run size, color and font and per-paragraph alignment and spacing, in the editor, HTML and PDF export, and the pptx writer and reader.
 
 - **Slides: a presenter view** (M): A slide has speaker notes ([SLIDES.md](SLIDES.md#speaker-notes-are-one-field-of-the-slide)), but present mode doesn't show them. A second window for the presenter with the notes, the next slide and a timer. Frozen-format: none.
