@@ -260,6 +260,34 @@ describe('run properties', () => {
         expect(found?.color).toBe('#4f81bd');
     });
 
+    // PowerPoint keeps the text as typed and draws it in capitals.
+    test('cap="all" writes the text in capitals, stated nearest first', () => {
+        const capped = (cap: string) => level(1, '', defRPr(` cap="${cap}"`));
+        const html = (cap: string, source: Source = {}) =>
+            textOf(`<a:p>${run('Quarterly report', cap && ` cap="${cap}"`)}</a:p>`, source)?.html;
+        const layout: Source = { inherited: [['', capped('all')]] };
+        expect(html('all')).toBe('<p>QUARTERLY REPORT</p>');
+        expect(html('', { lstStyle: capped('all') })).toBe('<p>QUARTERLY REPORT</p>');
+        expect(html('', layout)).toBe('<p>QUARTERLY REPORT</p>');
+        expect(html('', { listStyle: capped('all') })).toBe('<p>QUARTERLY REPORT</p>');
+        expect(html('none', layout)).toBe('<p>Quarterly report</p>');
+        expect(html('', { ...layout, lstStyle: capped('none') })).toBe('<p>Quarterly report</p>');
+    });
+
+    test('cap="small" stays as typed and counts as simplified where there is text to show', () => {
+        const read = (text: string, cap: string) => {
+            const codes: string[] = [];
+            const html = textOf(`<a:p>${run(text, ` cap="${cap}"`)}${run('.')}</a:p>`, {}, (code) =>
+                codes.push(code),
+            )?.html;
+            return { html, codes };
+        };
+        expect(read('Report', 'small')).toEqual({ html: '<p>Report.</p>', codes: ['text-simplified'] });
+        expect(read(' ', 'small').codes).toEqual([]);
+        expect(read('Report', 'all').codes).toEqual([]);
+        expect(read('Report', 'none').codes).toEqual([]);
+    });
+
     test('spc is letter spacing', () => {
         expect(textOf(para('spaced', ' spc="300"'))?.letterSpacing).toBe(6);
         expect(textOf(para('tight', ' spc="-150"'))?.letterSpacing).toBe(-3);
