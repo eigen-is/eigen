@@ -34,7 +34,7 @@ import {
     truncateRRule,
     withoutEnd,
 } from './recurrence';
-import { dateOf } from './series';
+import { dateOf, yieldedDate } from './series';
 import type { CreateEventArgs, Series } from './types';
 
 type Edits = Map<string | null, VEventEdit>;
@@ -144,8 +144,7 @@ function dateEdits(series: Series, key: string, patch: EventPatch | null, ctx: W
         return new Map([[key, { kind: 'exclusion', id: held?.id ?? crypto.randomUUID(), ctx }]]);
     }
     const kept = held && !excluded ? held : null;
-    // A cancelled date's row holds no description or location, so the date starts as its series yields it.
-    const date = kept ?? dateOf({ master: series.master, dates: [] }, key);
+    const date = kept ?? yieldedDate(series.master, key);
     validateEventInput({ startTime: fields.startTime ?? date.startTime, endTime: fields.endTime ?? date.endTime });
     if (kept) return new Map([[key, { kind: 'patch', patch: { ...moved(fields, kept), rrule: undefined }, ctx }]]);
     const own = { ...date, ...fields, recurrenceDate: key, data: { ...date.data, ...fields.data } };

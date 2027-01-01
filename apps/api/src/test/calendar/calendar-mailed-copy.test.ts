@@ -282,6 +282,31 @@ describe('a reply for one date of a mailed series', () => {
         expect(ics).toContain('SEQUENCE:3\r\n');
         expect(ics).toContain('RECURRENCE-ID:20270809T090000Z');
     });
+
+    // The answer states the revision the decline did, or the organizer's app can take it for an older one.
+    test.each([
+        ['an unmoved date', '2027-08-16', '1'],
+        ['a moved date', '2027-08-09', '3'],
+    ])('a guest who accepts %s they removed mails that answer too', async (_name, date, sequence) => {
+        const master = await invitedToSeries();
+        const path = `/calendar/${mira.id}/calendars/${calendarId}/events/${master.id}`;
+        expect((await call(mira, 'DELETE', `${path}?scope=this&occurrence=${date}`)).status).toBe(200);
+        const answer = { status: 'accepted', scope: 'this', recurrenceDate: date };
+        expect((await call(mira, 'PUT', `${path}/rsvp`, answer)).status).toBe(200);
+
+        // An answer leaves once the one before it has.
+        const replies = await eventually(async () => {
+            const mails = sent.mock.calls.map(([mail]) => mail);
+            return mails.length === 2 ? mails.map((mail) => mail.icalEvent?.content ?? '') : undefined;
+        }, 'both answers to leave');
+        expect(replies[0]).toContain('PARTSTAT=DECLINED');
+        expect(replies[1]).toContain('PARTSTAT=ACCEPTED');
+        expect(replies[1]).toContain('SUMMARY:Weekly sync\r\n');
+        for (const reply of replies) {
+            expect(reply).toContain(`SEQUENCE:${sequence}\r\n`);
+            expect(reply).toContain(`RECURRENCE-ID:${date.replaceAll('-', '')}T090000Z`);
+        }
+    });
 });
 
 // A whole-series CANCEL is ordered against the copy's master, as an update is (RFC 5546 § 2.1.5), so a greylisted

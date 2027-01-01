@@ -126,6 +126,25 @@ describe('guestMessages', () => {
         ]);
     });
 
+    test('a series with thousands of deleted dates reads each date a few times, not once per other date', () => {
+        const count = 2000;
+        let reads = 0;
+        const deleted = Array.from({ length: count }, (_, day) => {
+            const key = new Date(Date.UTC(2027, 1, 1 + day)).toISOString().slice(0, 10);
+            const row = date(key, { status: 'cancelled' });
+            return Object.defineProperty(row, 'recurrenceDate', {
+                get: () => {
+                    reads++;
+                    return key;
+                },
+            });
+        });
+        const daily = master({ rrule: 'FREQ=DAILY' });
+        const renamed = guestMessages(series(daily, ...deleted), series({ ...daily, title: 'Daily' }, ...deleted));
+        expect(told(renamed)).toEqual(['REQUEST ann@example.org series', 'REQUEST bob@example.org series']);
+        expect(reads).toBeLessThan(10 * count);
+    });
+
     test('a date nobody changed tells nobody', () => {
         const both = series(master(), date('2027-02-08'), date('2027-02-15', { status: 'cancelled' }));
         expect(guestMessages(both, series(both.master, ...both.dates))).toEqual([]);

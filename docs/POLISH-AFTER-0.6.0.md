@@ -15,7 +15,6 @@ Each row says why the patches keep coming, so the next bug there is a reason to 
 | Typing a formula in Sheets | 10 | The place of a picked cell is found by walking colored pieces of the page | Work on the text and one place in it | -200, high |
 | What a repeat rule may cost | 11 | Each limit predicts the cost from the rule's text | Count steps in our rrule patch and stop at a limit | -10, medium |
 | The open comment thread | 8 | Three fields describe one thread, each reset by hand | Two records, the thread on screen and the one asked for, with the next bug there. One record loses the text of a changed edit form when you choose Keep editing | 0, low |
-| Deleted dates of a series | 5 | Each deleted date is stored as an event | A list on the series' own row, a *migration* | not worked out |
 
 - **A formula being typed**: It works today, and a rewrite can break it. Take it with the next real bug there.
 - **Repeat rules**: Two readers disagree on whether it is settled. 278 random rules read in at most 40 ms; the worst save took 0.4 s, on a plain daily rule (run).

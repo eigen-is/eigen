@@ -1243,6 +1243,23 @@ describe('Occurrence edits of an invited series', () => {
         for (const other of back.filter((e) => e.occurrenceDate !== target)) expect(bobStatus(other)).toBe('accepted');
     });
 
+    test('a date the guest removed and then accepts again reaches the organizer as accepted', async () => {
+        const { series, target } = await seeded('Weekly Date Taken Back');
+        const bobMaster = findOrFail(await bobOccurrences(series.uid), (e) => !e.parentEventId);
+        const untilAliceSees = (status: string) =>
+            eventually(async () => {
+                const one = (await aliceOccurrences(series.uid)).find((e) => e.occurrenceDate === target);
+                return one && bobStatus(one) === status ? one : undefined;
+            }, `Bob's answer to reach Alice as ${status}`);
+        expect((await deleteAsBob(bobMaster.id, { scope: 'this', occurrence: target })).status).toBe(200);
+        await untilAliceSees('declined');
+
+        const answer = { status: 'accepted', scope: 'this', recurrenceDate: target };
+        expect((await rsvpAsBob(bobMaster.id, answer)).status).toBe(200);
+
+        await untilAliceSees('accepted');
+    });
+
     // The cut tells the organizer "declined" for the series, and a rescheduling brings that list back to Bob, but the
     // dates Bob kept keep the answer he gave them.
     test("a guest's cut keeps their answer on the dates they kept through a rescheduling", async () => {
