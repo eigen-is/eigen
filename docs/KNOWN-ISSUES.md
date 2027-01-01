@@ -44,7 +44,6 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Interface
 
-- **Cancel or Save on a page's edit form drops the focus** (S): Team settings and a user's page in Admin take away the button that had the focus, so a keyboard user starts over at the top. FORMS.md promises it goes back to what opened the form. `useFocusReturn` does this through `data-focus-key`, which the Edit button in Team settings lacks.
 - **A failed name lookup is asked again one person at a time** (S): A screen asks for all its people in one request (`user-batcher.ts`), but when that fails each person's query retries on a timer of its own, so Admin's users page with 190 people sends about 190 requests at once. The per-IP limit of 1,000 a minute can then refuse other work. Retry the request in the batcher, and set `retry: false` in `personQuery`.
 - **Dragging a scrollbar may not stop Follow in Safari and Firefox** (S): Not tried there. A press ends Follow (`onOwnInput`), and a browser that sends no press for its scrollbar pulls the view back until you press **Stop**. The wheel, a key and a click do end it.
 - **Following someone on a Stickies board is not tried on an iPhone** (S): Follow turns the board's snap off while it moves the board (`useBoardFollow`). If Safari on iOS keeps snapping, the board jumps between two columns.

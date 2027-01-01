@@ -36,6 +36,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 - **Unread dots** — a screen reader says "Unread" at an email, chat, card, file or notification with a dot
 - **Progress bars** — a screen reader says what a bar measures and how full it is, such as an upload in Drive. Thanks to [Shreyansh Verma](https://github.com/shreyanshverma7)
 - **Sidebar on a tablet** — a screen reader reads the name of each icon in the sidebar, such as **Recent files** in Drive, and how much storage you use
+- **Focus after editing in Admin** — after Cancel or Save, the focus goes back to the Edit button on a team or a user's page
 
 ## [0.6.0] - 2026-12-29
 
