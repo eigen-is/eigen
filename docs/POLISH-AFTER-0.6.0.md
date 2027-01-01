@@ -1,6 +1,6 @@
 # Polish right after 0.6.0
 
-What the audits of 28 December 2026 found and could wait until 0.6.0 was out: rebuilds of places we patched too often, small things to see, clean-ups without a visible effect, and slow or weak tests.
+What the audits of 28 December 2026 found and could wait until 0.6.0 was out: rebuilds of places we patched too often, clean-ups without a visible effect, and slow or weak tests.
 
 **One round is one subject**: a branch of its own, all reviews of the [orchestrate skill](../.claude/skills/orchestrate/SKILL.md), and the owner's yes before it lands, so `develop` can ship at any moment. A finished row goes in the commit that finishes it, and the file goes when it is empty.
 
@@ -24,14 +24,9 @@ Each row says why the patches keep coming, so the next bug there is a reason to 
 
 - [ ] **A login system without a domain, then Connect instead of "Allow SSO"** (S, then M, about 200 to 250 lines more and then about 260 fewer): the rule that an address's domain says who is a member goes, and the DNS record and member domains with it. It is a feature, so it is planned in [ROADMAP.md](ROADMAP.md#security-pack). Start with the five questions for the owner in [the proposal](proposals/PROPOSAL_SIGN_IN.md#questions-for-the-owner).
 
-## Small things to see
-
-- [ ] **New films for the About pages** (S each): cropping a picture, following someone, a chart with columns and a line, and the list of rules in Sheets.
-
 ## Clean-ups
 
 - [ ] **Admin's waitlist has no arrow keys** (XS), as the only list beside a detail.
-- [ ] **`elysia-rate-limit` does what our `WindowLimiter` does** (S, the owner's choice): one package less, but it guards sign-in.
 
 Looks double and should stay two: the row and the column header; the upload and the index queue; undo in Docs, canvas and Sheets; `nextCell` in the formula engine and in the grid; the Box, Frame, Gap and Rect types; the CalDAV and CardDAV routers; the XML escape inside `packages/math`.
 
