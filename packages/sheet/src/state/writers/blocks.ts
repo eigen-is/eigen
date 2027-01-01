@@ -28,9 +28,9 @@ import { laneSeries } from './series';
 // continues its series where `series`. As in Excel, the merges the rest covers give way to the source's, made again on
 // each tile they fit whole, and a target that would cut a merge in two is refused. A row the filter leaves out keeps
 // its place in the tiling and takes nothing.
-export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect, series: boolean): void {
+export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect, series: boolean): boolean {
     const sheet = ctx.book.sheet(ctx.currentSheetId);
-    if (!sheet || !ctx.allowEdit || refused(ctx, sheet, target)) return;
+    if (!sheet || !ctx.allowEdit || refused(ctx, sheet, target)) return false;
     const [top, left, bottom, right] = source;
     // A fill walks lanes, the columns of a fill down and the rows of one across, each along the tiling.
     const down = target[1] === left && target[3] === right;
@@ -73,11 +73,11 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect, ser
             }
         }
     }
-    if (held.length === 0) return;
+    if (held.length === 0) return false;
     const rules = blockRules(sheet, sheet, worn, kinds);
     if (typeof rules === 'string') {
         ctx.warning = rules;
-        return;
+        return false;
     }
     const made: Rect[] = [];
     for (const merge of sheet.mergesIn(source)) {
@@ -90,7 +90,7 @@ export function fill(ctx: Context, apply: Apply, source: Rect, target: Rect, ser
             if (shift !== 0 && !filtered.some(([out, back]) => out <= tile[2] && back >= tile[0])) made.push(tile);
         }
     }
-    apply(
+    return apply(
         replacingMerges(sheet, target, [...blockLooks(sheet, worn), blockInput(sheet, held), ...rules], made, source),
     );
 }

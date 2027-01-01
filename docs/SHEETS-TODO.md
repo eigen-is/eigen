@@ -119,7 +119,6 @@ Verified, user-visible, bounded.
 - [ ] **Split text and your cursor for others read the first of several ranges**: `splitText` (`state/writers/cells.ts`) and `afterSelectionChange` (`components/Workbook/host-reports.tsx`) take `selections[0]`, while the active cell is in the last range, so Split text splits column A when A1 and then D5 is selected. **S**
 - [ ] **Split text at a space makes an empty column at a line break in styled text**: rich text stores a line break as `\r\n`, and the space pattern of `getRegStr` (`state/modules/split-column.ts`) cuts at each of the two characters, where the `\n` of a plain text is one cut. **S**
 - [ ] **A header ⌘-clicked twice counts twice in the sum**: the line is held twice (`handleHeaderMouseDown` in `state/events/mouse-header.ts`), so the status bar doubles its sum and count (`calcSelectionInfo` in `state/modules/selection.ts`). Google Sheets keeps the line selected after the second click. **S**
-- [ ] **A refused fill still grows the selection**: a drag of the fill handle that would cut a merge writes nothing, but `onFillEnd` (`state/modules/fill-handle.ts`) selects the range all the same, half of the merge included. **S**
 
 ## Clipboard: put sheets on the shared system
 
