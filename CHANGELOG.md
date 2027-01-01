@@ -12,6 +12,7 @@ All notable user-visible changes to Eigen are documented in this file. Format fo
 
 ### Fixed
 
+- **Edit in Contacts** — Tab now reaches the Edit button of a contact in one press, not two, since it was a link around a button
 - **Pictures while others edit** — in Docs and Sheets, resizing a picture or chart no longer undoes what someone else changed on it meanwhile, and in Sheets neither does moving one
 - **Tables in Docs** — a table no longer fills up with empty columns when several people add rows, columns and text at the same moment
 - **Moving pictures and shapes** — in Docs, Sheets, Slides and Vector, a click with a shaky hand no longer moves what you click. In Sheets, the arrow keys move a selected picture or chart 1 pixel, or 5 with Shift
