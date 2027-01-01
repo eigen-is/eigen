@@ -10,7 +10,7 @@ import {
     processInboundImip,
     summarizeCalendarInvite,
 } from '../../lib/calendar/imip';
-import { dateOf } from '../../lib/calendar/series';
+import { yieldedDate } from '../../lib/calendar/series';
 import { getMailDomain } from '../../lib/config/server-config';
 import { getHome } from '../../lib/home/get-home';
 import { buildResource, parseIcs, serializeEventForImip, serializeResource } from '../../lib/ical';
@@ -320,7 +320,7 @@ describe('iMIP Outbound Email Composition', () => {
 
     test('composeRsvpReply scopes a scope:this reply to the original occurrence via RECURRENCE-ID', () => {
         const mail = composeRsvpReply(
-            dateOf({ master: RECURRING_EVENT, dates: [] }, '2026-04-08'),
+            yieldedDate(RECURRING_EVENT, '2026-04-08'),
             'bob@external.com',
             'Bob',
             'declined',
@@ -336,7 +336,7 @@ describe('iMIP Outbound Email Composition', () => {
 
     test("a one-date reply's mail names that date and no repeat rule", () => {
         const mail = composeRsvpReply(
-            dateOf({ master: RECURRING_EVENT, dates: [] }, '2026-04-08'),
+            yieldedDate(RECURRING_EVENT, '2026-04-08'),
             'bob@external.com',
             'Bob',
             'declined',

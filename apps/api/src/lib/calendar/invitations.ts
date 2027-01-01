@@ -46,7 +46,7 @@ import { answerOrganizer } from './invite-propagation';
 import { constrainRRule, isSeriesMove } from './recurrence';
 import { isStorableUid, prepareResource } from './resource-store';
 import * as schema from './schema';
-import { dateOf, seriesOf } from './series';
+import { dateOf, seriesOf, yieldedDate } from './series';
 import { exceptionEdit, moved } from './series-edit';
 import { buildCalendarEvent } from './sse-events';
 import type { InvitationLink, OccurrenceRef } from './types';
@@ -228,7 +228,9 @@ export async function rsvp(
     if (scope === 'this' && input.recurrenceDate) {
         const recurrenceDate = parseRecurrenceKey(input.recurrenceDate);
         if (!recurrenceDate) throw new ApiError(400, 'Invalid recurrenceDate');
-        const date = answered(dateOf(seriesOf(calendar, event), recurrenceDate));
+        const held = dateOf(seriesOf(calendar, event), recurrenceDate);
+        const isDeleted = held.status === 'cancelled';
+        const date = answered(isDeleted ? { ...yieldedDate(event, recurrenceDate), sequence: held.sequence } : held);
         await rsvpForOccurrence(calendar, eventId, who, input.status, { recurrenceDate, recurrenceId: null }, true);
         answerOrganizer(calendar, date, user, input.status, eventId);
     } else {

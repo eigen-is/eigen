@@ -8,8 +8,8 @@ Bugs and technical debt we know of and don't plan yet, grouped by area. Pick one
 
 ## Calendar
 
-- **A guest who deletes one date and then accepts it again sends no answer by mail** (S): The deleted date's row holds no link to the organizer, so only the decline goes out. Take the link from the series (`rsvpForOccurrence`).
 - **A file with thousands of deleted dates takes more disk than the quota counts** (S): Each deleted date is a row of its own, so a 595 KB CalDAV PUT with 35,000 of them counts as 4 MB and takes 28 MB. Reproduced; a mail is held to 1,000.
+- **A guest who deletes a moved date and accepts it again sees it at the series' time** (S): The organizer moved 9 August from 09:00 to 14:00; the guest's copy forgets that with the delete, so the date comes back at 09:00 until the organizer's next update (`rsvpForOccurrence`).
 - **A series in a time zone only its file defines drifts an hour across summer time** (M): Such as Outlook's "Customized Time Zone". It is expanded in UTC, while single events read right through `vtimezoneOffset` (`apps/api/src/lib/ical/vtimezone.ts`).
 - **A guest who has never signed in can miss the first changes to a series** (S): Invite a new account on the same server and rename one date and delete another right after it, and the guest's calendar shows neither, 3 of 3 times by API. With 3 seconds between the steps it is right, and a later move of the series repairs it. The cause is not known; start at the first delivery to a home that is still being made (`home-relay.ts`).
 - **Two windows that both edit a calendar's shares overwrite each other** (S): Edit calendar sends the whole list once it was edited, so the later save gives access back to someone the first removed. In the app only the calendar's owner can, in two tabs or on two devices. Send only what to add and remove, as Drive's Share does (`acceptShares` in `apps/api/src/lib/calendar/shares.ts`).
