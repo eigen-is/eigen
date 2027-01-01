@@ -22,7 +22,7 @@ Each row says why the patches keep coming, so the next bug there is a reason to 
 
 ## Sign-in
 
-- [ ] **A login system without a domain, then Connect instead of "Allow SSO"** (S, then M, about 200 to 250 lines more and then about 260 fewer): the rule that an address's domain says who is a member goes, and the DNS record and member domains with it. It is a feature, so it is planned in [ROADMAP.md](ROADMAP.md#security-pack). Start with the five questions for the owner in [the proposal](proposals/PROPOSAL_SIGN_IN.md#questions-for-the-owner).
+- [ ] **One simple way in, with SSO on any address** (L): the rule that an address's domain says who is a member goes, and the DNS record and "Allow SSO" with it. It is a feature, so it is planned in [ROADMAP.md](ROADMAP.md#security-pack), and [the proposal](proposals/PROPOSAL_SIGN_IN.md) has the design.
 
 ## Clean-ups
 
